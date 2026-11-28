@@ -129,7 +129,7 @@ describe('runde 1 med de rigtige Dreamteam-data — samme person under to navne'
     }
   });
   it('uden uid falder nøglen tilbage til navnet — og så er de to navne to personer', () => {
-    const uden = (x) => ({ ...x, top: x.top.map(({ uid, ...rest }) => rest) });
+    const uden = (x) => ({ ...x, top: x.top.map((r) => ({ ...r, uid: undefined })) });
     const q = rundeEt(uden(vm), uden(tour)).find((x) => x.tekst === 'Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?');
     expect(q.svar).toBe('3 (SAN003, Bibamus, Joe)');
     expect(personNoegle({ name: ' Joe ' })).toBe(personNoegle({ name: 'joe' }));
