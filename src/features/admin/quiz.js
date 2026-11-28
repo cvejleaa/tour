@@ -71,7 +71,30 @@ const aaben = (spil, tekst, svar) => ({ type: 'aaben', spil, tekst, svar });
  * Navnet alene er ingen nøgle: vinderen hed «Nr. 1» i Tour-appen og «No1.» i
  * VM-appen, og «top 5 i begge» talte ham derfor som to forskellige (28/11).
  */
-export const personNoegle = (r) => (r?.uid ? `uid:${r.uid}` : `navn:${String(r?.name || '').trim().toLocaleLowerCase('da')}`);
+const navnNorm = (n) => String(n || '').trim().toLocaleLowerCase('da');
+export const personNoegle = (r) => (r?.uid ? `uid:${r.uid}` : `navn:${navnNorm(r?.name)}`);
+
+/**
+ * Nøglen i BLANDET tilstand: eksporten kobler kun dem, hvis e-mail findes på
+ * platformen — så samme person kan have uid i det ene spil og intet i det
+ * andet. En række uden uid låner derfor uid'et fra en række med SAMME navn,
+ * når netop ét uid bærer det navn; ellers er navnet nøglen. Uden det lån ville
+ * «Joe» med uid i VM og uden i Touren tælle som to — værre end navne alene.
+ */
+export function noeglerFor(rows) {
+  const uidsPrNavn = new Map();
+  for (const r of rows || []) {
+    if (!r?.uid) continue;
+    const n = navnNorm(r.name);
+    if (!uidsPrNavn.has(n)) uidsPrNavn.set(n, new Set());
+    uidsPrNavn.get(n).add(r.uid);
+  }
+  return (r) => {
+    if (r?.uid) return `uid:${r.uid}`;
+    const kandidater = uidsPrNavn.get(navnNorm(r?.name));
+    return kandidater?.size === 1 ? `uid:${[...kandidater][0]}` : personNoegle(r);
+  };
+}
 
 export function rundeEt(vm, tour, antalLive = {}) {
   const kandidater = [];
@@ -79,11 +102,11 @@ export function rundeEt(vm, tour, antalLive = {}) {
   // noget forskelligt. QuizTab giver i forvejen platformens navn, når uid'et
   // kendes; her sikres det uanset, at samme nøgle aldrig står under to navne
   // (VM-navnet, første forekomst, vinder).
+  const alle = [...(vm?.top || []), ...(tour?.top || [])];
+  const noegle = noeglerFor(alle);
   const navnAf = new Map();
-  for (const r of [...(vm?.top || []), ...(tour?.top || [])]) {
-    if (!navnAf.has(personNoegle(r))) navnAf.set(personNoegle(r), r.name);
-  }
-  const ens = (top) => (top || []).map((r) => ({ ...r, name: navnAf.get(personNoegle(r)) }));
+  for (const r of alle) if (!navnAf.has(noegle(r))) navnAf.set(noegle(r), r.name);
+  const ens = (top) => (top || []).map((r) => ({ ...r, name: navnAf.get(noegle(r)) }));
   const vT = ens(vm?.top);
   const tT = ens(tour?.top);
   const alleNavne = [...navnAf.values()];
@@ -106,8 +129,8 @@ export function rundeEt(vm, tour, antalLive = {}) {
 
   // På tværs: hvem var i top 5 i BEGGE sommerens spil?
   if (vT.length && tT.length) {
-    const tourNoegler = new Set(tT.map(personNoegle));
-    const begge = vT.filter((r) => tourNoegler.has(personNoegle(r))).map((r) => r.name);
+    const tourNoegler = new Set(tT.map(noegle));
+    const begge = vT.filter((r) => tourNoegler.has(noegle(r))).map((r) => r.name);
     const kunEt = alleNavne.filter((n) => !begge.includes(n));
     if (begge.length === 1 && kunEt.length >= 1) {
       const valg = svarMuligheder(begge[0], kunEt, 'begge-top5');

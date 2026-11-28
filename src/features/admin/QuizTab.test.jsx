@@ -124,8 +124,8 @@ describe('QuizTab', () => {
     const BETS = mockGetDocs.getMockImplementation();
     mockGetDocs.mockImplementation((...args) => (erBrugerOpslag(args)
       ? Promise.resolve({ forEach: (fn) => [
-        { id: 'P1', data: () => ({ displayName: 'No1.' }) },
-        { id: 'P2', data: () => ({ displayName: 'San' }) },
+        { id: 'P1', data: () => ({ displayName: 'No1.', status: 'approved' }) },
+        { id: 'P2', data: () => ({ displayName: 'San', status: 'approved' }) },
       ].forEach(fn) })
       : (BETS ? BETS(...args) : Promise.resolve({ forEach: () => {} }))));
     await lav();
@@ -136,6 +136,56 @@ describe('QuizTab', () => {
     expect(svar('Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?')).toBe('Svar: 2 (No1., San)');
     expect(r1.textContent).not.toMatch(/Nr\. 1|SAN003/);
     expect(r1.textContent).toMatch(/Claude/); // uden profil: eksportens navn står
+  });
+
+  // Fald-tilbage-vejene i medPlatformNavne (TM-fund): hver af dem må ikke
+  // tømme runde 1 eller hænge fanen.
+  const legacyMedUid = (n = 2) => ({ ok: true, results: [
+    { source: 'vm', name: 'Dreamteam', memberCount: 7, top: Array.from({ length: n }, (_, i) => ({ rank: i + 1, name: `Gammel${i}`, points: 100 - i, uid: `U${i}` })) },
+    { source: 'tour', name: 'Dreamteam', memberCount: 5, top: [{ rank: 1, name: 'Gammel0', points: 9, uid: 'U0' }, { rank: 2, name: 'Tommy', points: 8, uid: null }] },
+  ] });
+  const medBrugere = (svar) => {
+    const BETS = mockGetDocs.getMockImplementation();
+    mockGetDocs.mockImplementation((...args) => (erBrugerOpslag(args) ? svar(args) : BETS(...args)));
+  };
+  const brugerKald = () => mockGetDocs.mock.calls.filter(erBrugerOpslag);
+
+  it('VM/Tour kunne ikke hentes → fejlen vises, runde 2 laves stadig, og ingen profiler slås op', async () => {
+    mockLegacy.mockResolvedValue({ ok: false, error: 'nægtet' });
+    await lav();
+    expect(screen.getByTestId('quiz-kilder').textContent).toMatch(/Kunne ikke hente VM\/Tour: nægtet/);
+    expect(screen.getByText('Hvem fører ligaen i Superligaen lige nu?')).toBeInTheDocument();
+    expect(brugerKald()).toHaveLength(0);
+  });
+
+  it('profilopslaget fejler → eksportens navne står, runde 1 er ikke tom', async () => {
+    mockLegacy.mockResolvedValue(legacyMedUid());
+    medBrugere(() => Promise.reject(new Error('net')));
+    await lav();
+    const [r1] = screen.getAllByTestId('quiz-runde');
+    expect(r1.textContent).toMatch(/Hvem vandt ligaen til VM 2026\?/);
+    expect(r1.textContent).toMatch(/Gammel0/);
+  });
+
+  it('blankt navn eller en ikke-godkendt profil overskriver ikke eksportens navn', async () => {
+    mockLegacy.mockResolvedValue(legacyMedUid());
+    medBrugere(() => Promise.resolve({ forEach: (fn) => [
+      { id: 'U0', data: () => ({ displayName: '   ', status: 'approved' }) },
+      { id: 'U1', data: () => ({ displayName: 'Squatter', status: 'pending' }) },
+    ].forEach(fn) }));
+    await lav();
+    const [r1] = screen.getAllByTestId('quiz-runde');
+    expect(r1.textContent).toMatch(/Gammel0/);
+    expect(r1.textContent).toMatch(/Gammel1/);
+    expect(r1.textContent).not.toMatch(/Squatter/);
+  });
+
+  it('mange profiler slås op i bidder af højst 30 (Firestores loft for «in»)', async () => {
+    mockLegacy.mockResolvedValue(legacyMedUid(31));
+    medBrugere(() => Promise.resolve({ forEach: () => {} }));
+    await lav();
+    const stoerrelser = brugerKald().map((args) => JSON.stringify(args).match(/"U\d+"/g).length);
+    expect(stoerrelser).toEqual([30, 1]);
   });
 
   it('kan udskrives', async () => {

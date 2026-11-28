@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { topRows, koblPlatformUid, rankRows } from './export-legacy-league-results.mjs';
+import { topRows, koblPlatformUid, rankRows, emailsFor, platformUids } from './export-legacy-league-results.mjs';
 
 describe('topRows', () => {
   it('bærer det gamle uid med til koblingen — og intet andet end rang, navn og point', () => {
@@ -42,5 +42,42 @@ describe('koblPlatformUid', () => {
     ], new Map([['t-x', 'ingen@eks.dk']]), platform);
     expect(ud.map((r) => r.uid)).toEqual([null, null, null]);
     expect(ud.map((r) => r.name)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+// Falsk Auth: getUsers tager højst 100 identifikatorer (som firebase-admin) og
+// svarer med dem, den kender. Kaldene gemmes, så bidderne kan efterprøves.
+function falskAuth(brugere) {
+  const kald = [];
+  return {
+    kald,
+    async getUsers(ids) {
+      if (ids.length > 100) throw new Error('over 100 identifikatorer');
+      kald.push(ids.length);
+      const users = ids.flatMap((id) => brugere.filter((b) => (id.uid ? b.uid === id.uid
+        : String(b.email || '').toLowerCase() === id.email)));
+      return { users, notFound: [] };
+    },
+  };
+}
+
+describe('emailsFor / platformUids (opslagene bag koblingen)', () => {
+  it('150 uid\'er slås op i bidder af højst 100; brugere uden e-mail udelades', async () => {
+    const brugere = Array.from({ length: 150 }, (_, i) => ({ uid: `u${i}`, email: i === 7 ? undefined : `p${i}@eks.dk` }));
+    const auth = falskAuth(brugere);
+    const ud = await emailsFor(auth, [...brugere.map((b) => b.uid), 'u1', null]);
+    expect(auth.kald).toEqual([100, 50]);
+    expect(ud.size).toBe(149);
+    expect(ud.has('u7')).toBe(false);
+  });
+
+  it('platformens e-mail med store bogstaver kobles stadig — nøglen er små bogstaver', async () => {
+    const auth = falskAuth([{ uid: 'P1', email: 'Vinder@Eks.DK' }]);
+    const ud = await platformUids(auth, [' vinder@eks.dk ', 'VINDER@eks.dk']);
+    expect(auth.kald).toEqual([1]); // samme adresse slås kun op én gang
+    expect([...ud.entries()]).toEqual([['vinder@eks.dk', 'P1']]);
+    // Og hele vejen: koblingen finder P1 for en gammel række med en tredje stavemåde.
+    const [r] = koblPlatformUid([{ rank: 1, name: 'Nr. 1', legacyUid: 'g', points: 1 }], new Map([['g', 'VINDER@EKS.dk']]), ud);
+    expect(r.uid).toBe('P1');
   });
 });

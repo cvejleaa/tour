@@ -56,8 +56,13 @@ async function medPlatformNavne(legacy) {
     for (let i = 0; i < uids.length; i += 30) {
       const snap = await getDocs(query(collection(db, COL.USERS), where(documentId(), 'in', uids.slice(i, i + 30))));
       snap.forEach((d) => {
-        const n = d.data()?.displayName;
-        if (typeof n === 'string' && n.trim()) navne[d.id] = n;
+        // Kun en GODKENDT profils navn: eksporten kobler over e-mailen, og en
+        // ny konto oprettet med en tidligere deltagers e-mail står som
+        // «pending», indtil en admin har godkendt den (Security-fund).
+        const u = d.data() || {};
+        if (u.status === 'approved' && typeof u.displayName === 'string' && u.displayName.trim()) {
+          navne[d.id] = u.displayName;
+        }
       });
     }
   } catch {

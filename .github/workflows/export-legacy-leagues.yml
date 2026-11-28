@@ -3,8 +3,11 @@ name: Eksportér gamle liga-slutstillinger (Tour + VM → spil-89af9)
 # Manuel udløsning: GitHub → Actions → denne workflow → Run workflow.
 # Læser alle GODKENDTE ligaer i de gamle spil (tour-85928 + vm2026-tip),
 # beregner slutstillingen med spillenes egen scoring-logik og skriver top 5
-# pr. liga til legacyLeagueResults i platformen. Bruges af "Indsæt top 5" i
-# admin → Send mail. Se scripts/export-legacy-league-results.mjs.
+# pr. liga til legacyLeagueResults i platformen. Hver plads kobles til
+# personens platform-uid over e-mailen (læser Auth i alle tre projekter;
+# e-mailen skrives og printes aldrig). Før skrivning printes en ordret
+# sikkerhedskopi af de gemte dokumenter. Bruges af "Indsæt top 5" i
+# admin → Send mail og af 🧠 Liga-quiz. Se scripts/export-legacy-league-results.mjs.
 #
 # Bruger de eksisterende repo-secrets fra migreringerne:
 #   FIREBASE_SERVICE_ACCOUNT       — service-account for tour-85928

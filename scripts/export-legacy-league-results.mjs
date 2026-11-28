@@ -102,8 +102,8 @@ export function koblPlatformUid(top, emailByLegacyUid, platformUidByEmail) {
   });
 }
 
-/** Slå e-mails op for en liste uid'er i ét Auth-projekt (100 ad gangen). */
-async function emailsFor(auth, uids) {
+/** Slå e-mails op for en liste uid'er i ét Auth-projekt (100 ad gangen — getUsers' loft). */
+export async function emailsFor(auth, uids) {
   const ud = new Map();
   const liste = [...new Set(uids.filter(Boolean))];
   for (let i = 0; i < liste.length; i += 100) {
@@ -113,8 +113,8 @@ async function emailsFor(auth, uids) {
   return ud;
 }
 
-/** Slå platform-uid'er op for en liste e-mails (100 ad gangen). */
-async function platformUids(auth, emails) {
+/** Slå platform-uid'er op for en liste e-mails (100 ad gangen). Nøglen er e-mailen med små bogstaver. */
+export async function platformUids(auth, emails) {
   const ud = new Map();
   const liste = [...new Set(emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
   for (let i = 0; i < liste.length; i += 100) {
@@ -234,13 +234,25 @@ async function main() {
     console.log(`Fandt ${tour.length} Tour-liga(er) + ${vm.length} VM-liga(er):`);
     for (const r of all) {
       console.log(`\n— ${r.sourceLabel}: ${r.name} (${r.memberCount} medlemmer)`);
-      // Platform-uid'et printes (det er ikke en e-mail og ses i forvejen af
-      // admin), så en dry-run kan vise, at «Nr. 1» og «No1.» er samme person.
+      // Platform-uid'et printes (det er ingen e-mail og giver ingen adgang
+      // uden login), så en tør-kørsel kan vise, at «Nr. 1» og «No1.» er samme
+      // person. Bemærk: loggen ses af alle med adgang til repoets Actions.
       for (const t of r.top) console.log(`   ${t.rank}. ${t.name} — ${t.points} point   platform-uid: ${t.uid ?? '✗ ikke fundet'}`);
     }
+    // SIKKERHEDSKOPI af det, der overskrives. Eksporten kan ikke rulles
+    // tilbage ved at køre den igen — den læser de gamle apps' tal, som de er
+    // NU — så de gemte dokumenter printes ordret, før noget skrives. Kun
+    // navne, placeringer og point; dokumenterne rummer ingen e-mails.
+    const spilDb = spilApp.firestore();
+    const foer = await spilDb.collection('legacyLeagueResults').get();
+    const kopi = foer.docs.map((d) => {
+      const { exportedAt, ...rest } = d.data();
+      return { ...rest, id: d.id, exportedAt: exportedAt?.toDate?.()?.toISOString() ?? null };
+    });
+    console.log(`\nSIKKERHEDSKOPI (${kopi.length} dokumenter før skrivning):\n${JSON.stringify(kopi)}`);
+
     if (DRY_RUN) { console.log('\nDRY_RUN — intet skrevet.'); return; }
 
-    const spilDb = spilApp.firestore();
     const batch = spilDb.batch();
     for (const r of all) {
       batch.set(spilDb.collection('legacyLeagueResults').doc(`${r.source}-${r.leagueId}`), {

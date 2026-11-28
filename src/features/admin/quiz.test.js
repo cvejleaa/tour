@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, PR_RUNDE } from './quiz';
+import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, noeglerFor, PR_RUNDE } from './quiz';
 
 const VM = {
   source: 'vm', name: 'Dreamteam', memberCount: 12,
@@ -134,6 +134,26 @@ describe('runde 1 med de rigtige Dreamteam-data — samme person under to navne'
     expect(q.svar).toBe('3 (SAN003, Bibamus, Joe)');
     expect(personNoegle({ name: ' Joe ' })).toBe(personNoegle({ name: 'joe' }));
     expect(personNoegle({ name: 'Joe', uid: 'P4' })).not.toBe(personNoegle({ name: 'Joe' }));
+  });
+});
+
+// Blandet tilstand (QC-fund): eksporten kobler kun dem, hvis e-mail findes på
+// platformen. «Joe» fandtes fx ikke — og havde han uid i det ene spil og ikke
+// i det andet, måtte han ikke af den grund tælle som to.
+describe('blandet uid/navn', () => {
+  const t = (rank, name, uid) => ({ rank, name, points: 100 - rank, uid });
+  const spoerg = (vm, tour) => rundeEt({ source: 'vm', memberCount: 5, top: vm }, { source: 'tour', memberCount: 5, top: tour })
+    .find((q) => /i top 5 i både VM 2026 og Tour de France\?$/.test(q.tekst)).svar;
+
+  it('uid på den ene side og intet på den anden → samme person, når navnet er det samme', () => {
+    // Én fælles → multiple choice-varianten («Hvem af disse …»), svaret er Joe.
+    expect(spoerg([t(1, 'Joe', 'P4'), t(2, 'Ole', 'P7')], [t(1, 'joe ', null), t(2, 'Tommy', null)])).toBe('Joe');
+  });
+  it('to FORSKELLIGE uid\'er med samme navn er to personer — og et navnløst lån er så tvetydigt', () => {
+    expect(spoerg([t(1, 'Joe', 'P4'), t(2, 'Ole', null)], [t(1, 'Joe', 'P9'), t(2, 'Tommy', null)])).toBe('0 — ingen');
+    const n = noeglerFor([t(1, 'Joe', 'P4'), t(2, 'Joe', 'P9')]);
+    expect(n(t(3, 'Joe', null))).toBe('navn:joe');
+    expect(n(t(3, 'Joe', 'P4'))).toBe('uid:P4');
   });
 });
 
