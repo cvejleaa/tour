@@ -17,6 +17,7 @@
  * ville være en løgn i quizzen. Runden fyldes op til 10, så langt data rækker.
  */
 import { fmtPoints } from '../../lib/daNum';
+import { chanceUdfald } from '../games/football/tipsHistory';
 
 export const PR_RUNDE = 10;
 
@@ -65,13 +66,50 @@ const aaben = (spil, tekst, svar) => ({ type: 'aaben', spil, tekst, svar });
  * @param {{...}|null} tour
  * @param {{superliga?: number, pl?: number}} antalLive  medlemstal i de levende spil
  */
+/**
+ * Hvem ER rækken? Platformens uid, når eksporten kender det — ellers navnet.
+ * Navnet alene er ingen nøgle: vinderen hed «Nr. 1» i Tour-appen og «No1.» i
+ * VM-appen, og «top 5 i begge» talte ham derfor som to forskellige (28/11).
+ */
+const navnNorm = (n) => String(n || '').trim().toLocaleLowerCase('da');
+export const personNoegle = (r) => (r?.uid ? `uid:${r.uid}` : `navn:${navnNorm(r?.name)}`);
+
+/**
+ * Nøglen i BLANDET tilstand: eksporten kobler kun dem, hvis e-mail findes på
+ * platformen — så samme person kan have uid i det ene spil og intet i det
+ * andet. En række uden uid låner derfor uid'et fra en række med SAMME navn,
+ * når netop ét uid bærer det navn; ellers er navnet nøglen. Uden det lån ville
+ * «Joe» med uid i VM og uden i Touren tælle som to — værre end navne alene.
+ */
+export function noeglerFor(rows) {
+  const uidsPrNavn = new Map();
+  for (const r of rows || []) {
+    if (!r?.uid) continue;
+    const n = navnNorm(r.name);
+    if (!uidsPrNavn.has(n)) uidsPrNavn.set(n, new Set());
+    uidsPrNavn.get(n).add(r.uid);
+  }
+  return (r) => {
+    if (r?.uid) return `uid:${r.uid}`;
+    const kandidater = uidsPrNavn.get(navnNorm(r?.name));
+    return kandidater?.size === 1 ? `uid:${[...kandidater][0]}` : personNoegle(r);
+  };
+}
+
 export function rundeEt(vm, tour, antalLive = {}) {
   const kandidater = [];
-  const vT = vm?.top || [];
-  const tT = tour?.top || [];
-  const vmNavne = vT.map((r) => r.name);
-  const tourNavne = tT.map((r) => r.name);
-  const alleNavne = [...vmNavne, ...tourNavne];
+  // Én person = ét navn i HELE runden, også når de gamle apps kaldte personen
+  // noget forskelligt. QuizTab giver i forvejen platformens navn, når uid'et
+  // kendes; her sikres det uanset, at samme nøgle aldrig står under to navne
+  // (VM-navnet, første forekomst, vinder).
+  const alle = [...(vm?.top || []), ...(tour?.top || [])];
+  const noegle = noeglerFor(alle);
+  const navnAf = new Map();
+  for (const r of alle) if (!navnAf.has(noegle(r))) navnAf.set(noegle(r), r.name);
+  const ens = (top) => (top || []).map((r) => ({ ...r, name: navnAf.get(noegle(r)) }));
+  const vT = ens(vm?.top);
+  const tT = ens(tour?.top);
+  const alleNavne = [...navnAf.values()];
 
   if (vT.length) {
     kandidater.push(hvemPaaPlads(vT, 1, 'Hvem vandt ligaen til VM 2026?', 'VM 2026', alleNavne));
@@ -91,8 +129,9 @@ export function rundeEt(vm, tour, antalLive = {}) {
 
   // På tværs: hvem var i top 5 i BEGGE sommerens spil?
   if (vT.length && tT.length) {
-    const begge = vmNavne.filter((n) => tourNavne.includes(n));
-    const kunEt = [...new Set(alleNavne)].filter((n) => !begge.includes(n));
+    const tourNoegler = new Set(tT.map(noegle));
+    const begge = vT.filter((r) => tourNoegler.has(noegle(r))).map((r) => r.name);
+    const kunEt = alleNavne.filter((n) => !begge.includes(n));
     if (begge.length === 1 && kunEt.length >= 1) {
       const valg = svarMuligheder(begge[0], kunEt, 'begge-top5');
       if (valg) kandidater.push({ type: 'valg', spil: 'VM + Tour', tekst: 'Hvem af disse sluttede i top 5 i både VM 2026 og Tour de France?', svar: begge[0], valg });
@@ -153,14 +192,16 @@ export function tipStatistik(bets, matches, startRunde = null) {
       s.ramt += 1;
       ramtePrKamp.set(m.id, (ramtePrKamp.get(m.id) || 0) + 1);
     }
-    const stake = Number(b.chanceStake) || 0;
     const point = Number(b.points);
-    if (stake > 0 && Number.isFinite(point)) {
+    // Chancens del af ÉT tip — samme helper som tipshistorikkens
+    // «(heraf ⚡ +9)», så quizzen og spillerens egen skærm siger det samme.
+    // (At trække rå odds[pick] fra, som her før, ramte ved siden af: serveren
+    // runder oddsene til én decimal, før de bliver point.) Kun afregnede
+    // Chancer tæller — en uden odds blev hverken vundet eller tabt.
+    const udfald = chanceUdfald(b, m);
+    if (udfald?.afregnet) {
       s.chancer += 1;
-      // Serverens points = tip + chance; et tabt tip giver 0 for tippet, så
-      // dets points ER chance-tabet. Ramt: points − kampens odds for udfaldet.
-      const tip = ramt && Number.isFinite(m.odds?.[b.pick]) ? Number(m.odds[b.pick]) : 0;
-      s.chanceNetto = Math.round((s.chanceNetto + point - tip) * 10) / 10;
+      s.chanceNetto = Math.round((s.chanceNetto + udfald.delta) * 10) / 10;
     }
     if (Number.isFinite(point) && (!bedsteKamp || point > bedsteKamp.point)) {
       bedsteKamp = { uid: b.uid, point, kamp: `${m.home}–${m.away}`, matchId: m.id };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, PR_RUNDE } from './quiz';
+import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, noeglerFor, PR_RUNDE } from './quiz';
 
 const VM = {
   source: 'vm', name: 'Dreamteam', memberCount: 12,
@@ -104,6 +104,59 @@ describe('runde 1 (VM + Tour)', () => {
   });
 });
 
+// Dreamteams RIGTIGE top 5 (legacyLeagueResults, læst 28/11 med
+// scripts/quiz-tjek.mjs). Vinderen af begge spil hed «No1.» til VM og «Nr. 1»
+// i Touren — samme person (P1). Quizzen svarede «3» på «top 5 i begge», fordi
+// den sammenlignede navne; rigtigt er 4.
+describe('runde 1 med de rigtige Dreamteam-data — samme person under to navne', () => {
+  const t = (rank, name, points, uid) => ({ rank, name, points, uid });
+  const vm = { source: 'vm', name: 'Dreamteam', memberCount: 7, top: [
+    t(1, 'No1.', 342, 'P1'), t(2, 'SAN003', 330, 'P2'), t(3, 'Bibamus', 321, 'P3'), t(4, 'Joe', 317, 'P4'), t(5, 'Claude', 276, 'P5'),
+  ] };
+  const tour = { source: 'tour', name: 'Dreamteam', memberCount: 5, top: [
+    t(1, 'Nr. 1', 103, 'P1'), t(2, 'Bibamus', 100, 'P3'), t(3, 'SAN003', 99, 'P2'), t(4, 'Tommy', 88, 'P6'), t(5, 'Joe', 72, 'P4'),
+  ] };
+  const r = rundeEt(vm, tour);
+  const find = (x) => r.find((q) => q.tekst === x);
+
+  it('«top 5 i begge» tæller vinderen af begge spil med: 4, ikke 3', () => {
+    expect(find('Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?').svar).toBe('4 (No1., SAN003, Bibamus, Joe)');
+  });
+  it('samme person står aldrig under to navne i svarmulighederne', () => {
+    for (const q of r.filter((x) => x.type === 'valg')) {
+      expect(q.valg.includes('No1.') && q.valg.includes('Nr. 1')).toBe(false);
+      expect(q.valg).not.toContain('Nr. 1'); // VM-navnet (første forekomst) vinder
+    }
+  });
+  it('uden uid falder nøglen tilbage til navnet — og så er de to navne to personer', () => {
+    const uden = (x) => ({ ...x, top: x.top.map((r) => ({ ...r, uid: undefined })) });
+    const q = rundeEt(uden(vm), uden(tour)).find((x) => x.tekst === 'Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?');
+    expect(q.svar).toBe('3 (SAN003, Bibamus, Joe)');
+    expect(personNoegle({ name: ' Joe ' })).toBe(personNoegle({ name: 'joe' }));
+    expect(personNoegle({ name: 'Joe', uid: 'P4' })).not.toBe(personNoegle({ name: 'Joe' }));
+  });
+});
+
+// Blandet tilstand (QC-fund): eksporten kobler kun dem, hvis e-mail findes på
+// platformen. «Joe» fandtes fx ikke — og havde han uid i det ene spil og ikke
+// i det andet, måtte han ikke af den grund tælle som to.
+describe('blandet uid/navn', () => {
+  const t = (rank, name, uid) => ({ rank, name, points: 100 - rank, uid });
+  const spoerg = (vm, tour) => rundeEt({ source: 'vm', memberCount: 5, top: vm }, { source: 'tour', memberCount: 5, top: tour })
+    .find((q) => /i top 5 i både VM 2026 og Tour de France\?$/.test(q.tekst)).svar;
+
+  it('uid på den ene side og intet på den anden → samme person, når navnet er det samme', () => {
+    // Én fælles → multiple choice-varianten («Hvem af disse …»), svaret er Joe.
+    expect(spoerg([t(1, 'Joe', 'P4'), t(2, 'Ole', 'P7')], [t(1, 'joe ', null), t(2, 'Tommy', null)])).toBe('Joe');
+  });
+  it('to FORSKELLIGE uid\'er med samme navn er to personer — og et navnløst lån er så tvetydigt', () => {
+    expect(spoerg([t(1, 'Joe', 'P4'), t(2, 'Ole', null)], [t(1, 'Joe', 'P9'), t(2, 'Tommy', null)])).toBe('0 — ingen');
+    const n = noeglerFor([t(1, 'Joe', 'P4'), t(2, 'Joe', 'P9')]);
+    expect(n(t(3, 'Joe', null))).toBe('navn:joe');
+    expect(n(t(3, 'Joe', 'P4'))).toBe('uid:P4');
+  });
+});
+
 describe('tipStatistik', () => {
   it('tæller kun afgjorte kampe og regner Chancens netto', () => {
     const { pr, bedsteKamp, mestRamte } = tipStatistik(SL.bets, SL.matches);
@@ -113,6 +166,14 @@ describe('tipStatistik', () => {
     expect(bedsteKamp).toMatchObject({ uid: 'a', point: 13, kamp: 'AGF–OB' });
     expect(bedsteKamp.delt).toBeUndefined();
     expect(mestRamte).toMatchObject({ kamp: 'FCK–Brøndby', n: 2, delt: true }); // m1 og m2 har begge 2
+  });
+  it('Chancens netto er samme tal som tipshistorikkens «heraf ⚡» — serveren runder oddsene', () => {
+    // Ramt til odds 2,04: tippet giver 2,0 (én decimal), indsats 5 vinder
+    // round(5 × 1,04) = 5 → points 7,0. Chancens del er 5 — ikke 7 − 2,04.
+    // Uden odds på udfaldet er Chancen hverken vundet eller tabt og tæller ikke.
+    const m = [kamp('x', 'A', 'B', '1', { 1: 2.04, X: 3, 2: 4 }), kamp('y', 'C', 'D', '1', { X: 3 })];
+    const { pr } = tipStatistik([bet('a', 'x', '1', 7, 5), bet('a', 'y', '1', 0, 4)], m);
+    expect(pr.get('a')).toEqual({ tippet: 2, ramt: 2, chancer: 1, chanceNetto: 5 });
   });
   it('startrunden skærer tidligere runder fra', () => {
     const m = [kamp('x', 'A', 'B', '1', { 1: 2 }, 1), kamp('y', 'C', 'D', '1', { 1: 2 }, 5)];

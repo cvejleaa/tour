@@ -71,11 +71,57 @@ export function vmLeagueStandings(league, membersById, leagueBonusByUid = {}) {
   return { name: (league && league.name) || 'Liga', memberCount: sorted.length, rows: rankRows(sorted) };
 }
 
-/** Top-N rækker klar til Firestore ({rank, name, points}). */
+/**
+ * Top-N rækker klar til Firestore ({rank, name, points, legacyUid}).
+ * legacyUid er uid'et i den GAMLE app — det oversættes til platformens uid af
+ * `koblPlatformUid`, før der skrives, og skrives ikke selv.
+ */
 export function topRows(rows, n = 5) {
-  return rows.slice(0, n).map(({ rank, name, points }) => ({
-    rank, name, points: Math.round(Number(points) * 10) / 10,
+  return rows.slice(0, n).map(({ rank, name, points, uid }) => ({
+    rank, name, legacyUid: uid ?? null, points: Math.round(Number(points) * 10) / 10,
   }));
+}
+
+/**
+ * Hvem er hvem på PLATFORMEN? Den samme person har ét uid i Tour-appen, et
+ * andet i VM-appen og et tredje (eller Tourens) på platformen — og navnet er
+ * ingen nøgle: vinderen hed «Nr. 1» i Touren og «No1.» til VM, så Liga-quizzen
+ * talte ham som to (28/11). Koblingen går over e-mailen, som migreringen
+ * (migrate-vm-users.mjs) også flettede på. E-mailen selv skrives ALDRIG — kun
+ * platformens uid, eller null når personen ikke findes dér.
+ *
+ * REN FUNKTION: rækker + to opslag ind, rækker med `uid` ud (legacyUid fjernet).
+ * @param {Array<{legacyUid:string|null}>} top
+ * @param {Map<string,string>} emailByLegacyUid   – gammelt uid → e-mail
+ * @param {Map<string,string>} platformUidByEmail – e-mail (små bogstaver) → platform-uid
+ */
+export function koblPlatformUid(top, emailByLegacyUid, platformUidByEmail) {
+  return (top || []).map(({ legacyUid, ...r }) => {
+    const email = legacyUid ? String(emailByLegacyUid.get(legacyUid) || '').trim().toLowerCase() : '';
+    return { ...r, uid: (email && platformUidByEmail.get(email)) || null };
+  });
+}
+
+/** Slå e-mails op for en liste uid'er i ét Auth-projekt (100 ad gangen — getUsers' loft). */
+export async function emailsFor(auth, uids) {
+  const ud = new Map();
+  const liste = [...new Set(uids.filter(Boolean))];
+  for (let i = 0; i < liste.length; i += 100) {
+    const res = await auth.getUsers(liste.slice(i, i + 100).map((uid) => ({ uid })));
+    for (const u of res.users) if (u.email) ud.set(u.uid, u.email);
+  }
+  return ud;
+}
+
+/** Slå platform-uid'er op for en liste e-mails (100 ad gangen). Nøglen er e-mailen med små bogstaver. */
+export async function platformUids(auth, emails) {
+  const ud = new Map();
+  const liste = [...new Set(emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+  for (let i = 0; i < liste.length; i += 100) {
+    const res = await auth.getUsers(liste.slice(i, i + 100).map((email) => ({ email })));
+    for (const u of res.users) if (u.email) ud.set(u.email.toLowerCase(), u.uid);
+  }
+  return ud;
 }
 
 async function loadAll(db, col) {
@@ -175,15 +221,38 @@ async function main() {
 
   try {
     const [tour, vm] = await Promise.all([exportTour(tourApp.firestore()), exportVm(vmApp.firestore())]);
-    const all = [...tour, ...vm];
+    // Kobl hver top-række til platformens uid (over e-mailen; se koblPlatformUid).
+    const legacyUids = (rs) => rs.flatMap((r) => r.top.map((t) => t.legacyUid));
+    const [tourMails, vmMails] = await Promise.all([
+      emailsFor(tourApp.auth(), legacyUids(tour)), emailsFor(vmApp.auth(), legacyUids(vm)),
+    ]);
+    const platform = await platformUids(spilApp.auth(), [...tourMails.values(), ...vmMails.values()]);
+    const all = [
+      ...tour.map((r) => ({ ...r, top: koblPlatformUid(r.top, tourMails, platform) })),
+      ...vm.map((r) => ({ ...r, top: koblPlatformUid(r.top, vmMails, platform) })),
+    ];
     console.log(`Fandt ${tour.length} Tour-liga(er) + ${vm.length} VM-liga(er):`);
     for (const r of all) {
       console.log(`\n— ${r.sourceLabel}: ${r.name} (${r.memberCount} medlemmer)`);
-      for (const t of r.top) console.log(`   ${t.rank}. ${t.name} — ${t.points} point`);
+      // Platform-uid'et printes (det er ingen e-mail og giver ingen adgang
+      // uden login), så en tør-kørsel kan vise, at «Nr. 1» og «No1.» er samme
+      // person. Bemærk: loggen ses af alle med adgang til repoets Actions.
+      for (const t of r.top) console.log(`   ${t.rank}. ${t.name} — ${t.points} point   platform-uid: ${t.uid ?? '✗ ikke fundet'}`);
     }
+    // SIKKERHEDSKOPI af det, der overskrives. Eksporten kan ikke rulles
+    // tilbage ved at køre den igen — den læser de gamle apps' tal, som de er
+    // NU — så de gemte dokumenter printes ordret, før noget skrives. Kun
+    // navne, placeringer og point; dokumenterne rummer ingen e-mails.
+    const spilDb = spilApp.firestore();
+    const foer = await spilDb.collection('legacyLeagueResults').get();
+    const kopi = foer.docs.map((d) => {
+      const { exportedAt, ...rest } = d.data();
+      return { ...rest, id: d.id, exportedAt: exportedAt?.toDate?.()?.toISOString() ?? null };
+    });
+    console.log(`\nSIKKERHEDSKOPI (${kopi.length} dokumenter før skrivning):\n${JSON.stringify(kopi)}`);
+
     if (DRY_RUN) { console.log('\nDRY_RUN — intet skrevet.'); return; }
 
-    const spilDb = spilApp.firestore();
     const batch = spilDb.batch();
     for (const r of all) {
       batch.set(spilDb.collection('legacyLeagueResults').doc(`${r.source}-${r.leagueId}`), {

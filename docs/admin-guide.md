@@ -242,8 +242,15 @@ ligaens navn og tryk **Lav quizzen**.
 
 - **Runde 1 · Sommerens spil**: VM 2026 og Tour de France. De to spil kørte i
   hver sin gamle app, så der kendes kun ligaens **top 5 og antal deltagere**
-  (`legacyLeagueResults`, eksporteret af *Export legacy leagues*). Er ligaen
-  ikke eksporteret, springes spillet over.
+  (`legacyLeagueResults`, eksporteret af *Eksportér gamle liga-slutstillinger*).
+  Er ligaen ikke eksporteret, springes spillet over.
+- **Samme person under to navne.** De gamle apps kaldte ofte samme person noget
+  forskelligt (fx «Nr. 1» i Touren og «No1.» til VM). Eksporten kobler hver
+  top 5-plads til personens **platformskonto over e-mailen**, og quizzen viser
+  så platformens nuværende navn begge steder (kun for godkendte profiler).
+  Findes personen ikke på platformen, står det gamle navn, og samme navn i
+  begge spil regnes som samme person. Koblingen kommer først med, når
+  eksporten er kørt igen efter 28/11 2026.
 - **Runde 2 · Sæsonen lige nu**: Superligaen og Premier League, regnet af
   ligaens stilling (samme tal som Stilling-fanen), ligamedlemmernes tips og
   kampene — hver gang du trykker, så quizzen altid er dagsaktuel.
