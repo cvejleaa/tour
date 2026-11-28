@@ -65,13 +65,27 @@ const aaben = (spil, tekst, svar) => ({ type: 'aaben', spil, tekst, svar });
  * @param {{...}|null} tour
  * @param {{superliga?: number, pl?: number}} antalLive  medlemstal i de levende spil
  */
+/**
+ * Hvem ER rækken? Platformens uid, når eksporten kender det — ellers navnet.
+ * Navnet alene er ingen nøgle: vinderen hed «Nr. 1» i Tour-appen og «No1.» i
+ * VM-appen, og «top 5 i begge» talte ham derfor som to forskellige (28/11).
+ */
+export const personNoegle = (r) => (r?.uid ? `uid:${r.uid}` : `navn:${String(r?.name || '').trim().toLocaleLowerCase('da')}`);
+
 export function rundeEt(vm, tour, antalLive = {}) {
   const kandidater = [];
-  const vT = vm?.top || [];
-  const tT = tour?.top || [];
-  const vmNavne = vT.map((r) => r.name);
-  const tourNavne = tT.map((r) => r.name);
-  const alleNavne = [...vmNavne, ...tourNavne];
+  // Én person = ét navn i HELE runden, også når de gamle apps kaldte personen
+  // noget forskelligt. QuizTab giver i forvejen platformens navn, når uid'et
+  // kendes; her sikres det uanset, at samme nøgle aldrig står under to navne
+  // (VM-navnet, første forekomst, vinder).
+  const navnAf = new Map();
+  for (const r of [...(vm?.top || []), ...(tour?.top || [])]) {
+    if (!navnAf.has(personNoegle(r))) navnAf.set(personNoegle(r), r.name);
+  }
+  const ens = (top) => (top || []).map((r) => ({ ...r, name: navnAf.get(personNoegle(r)) }));
+  const vT = ens(vm?.top);
+  const tT = ens(tour?.top);
+  const alleNavne = [...navnAf.values()];
 
   if (vT.length) {
     kandidater.push(hvemPaaPlads(vT, 1, 'Hvem vandt ligaen til VM 2026?', 'VM 2026', alleNavne));
@@ -91,8 +105,9 @@ export function rundeEt(vm, tour, antalLive = {}) {
 
   // På tværs: hvem var i top 5 i BEGGE sommerens spil?
   if (vT.length && tT.length) {
-    const begge = vmNavne.filter((n) => tourNavne.includes(n));
-    const kunEt = [...new Set(alleNavne)].filter((n) => !begge.includes(n));
+    const tourNoegler = new Set(tT.map(personNoegle));
+    const begge = vT.filter((r) => tourNoegler.has(personNoegle(r))).map((r) => r.name);
+    const kunEt = alleNavne.filter((n) => !begge.includes(n));
     if (begge.length === 1 && kunEt.length >= 1) {
       const valg = svarMuligheder(begge[0], kunEt, 'begge-top5');
       if (valg) kandidater.push({ type: 'valg', spil: 'VM + Tour', tekst: 'Hvem af disse sluttede i top 5 i både VM 2026 og Tour de France?', svar: begge[0], valg });

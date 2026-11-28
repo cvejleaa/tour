@@ -14,7 +14,7 @@
  * Selve spørgsmålene laves af den rene funktion `lavQuiz` (quiz.js).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { COL } from '../../lib/constants';
 import { useGames } from '../games/useGames';
@@ -42,6 +42,37 @@ async function hentTips(gameId, uids) {
 }
 
 /**
+ * VM og Tour med PLATFORMENS navne. De gamle apps kaldte samme person noget
+ * forskelligt («Nr. 1» i Touren, «No1.» til VM); når eksporten kender
+ * personens platform-uid, står det nuværende navn — det samme, som runde 2
+ * bruger. Uden uid, eller kan profilen ikke læses, står det gamle navn.
+ */
+async function medPlatformNavne(legacy) {
+  if (!legacy?.ok) return legacy;
+  const uids = [...new Set(legacy.results.flatMap((r) => (r.top || []).map((t) => t.uid)).filter(Boolean))];
+  if (!uids.length) return legacy;
+  const navne = {};
+  try {
+    for (let i = 0; i < uids.length; i += 30) {
+      const snap = await getDocs(query(collection(db, COL.USERS), where(documentId(), 'in', uids.slice(i, i + 30))));
+      snap.forEach((d) => {
+        const n = d.data()?.displayName;
+        if (typeof n === 'string' && n.trim()) navne[d.id] = n;
+      });
+    }
+  } catch {
+    return legacy;
+  }
+  return {
+    ...legacy,
+    results: legacy.results.map((r) => ({
+      ...r,
+      top: (r.top || []).map((t) => (t.uid && navne[t.uid] ? { ...t, name: navne[t.uid] } : t)),
+    })),
+  };
+}
+
+/**
  * Henter ét levende spils data for ligaen og melder det op.
  * Renderer intet — den findes, fordi hooks skal kaldes pr. spil.
  */
@@ -58,7 +89,12 @@ function LevendeLiga({ gameId, ligaNavn, onData }) {
   );
   // Effekten følger INDHOLD, ikke objekt-identitet: et nyt array med samme
   // tal må ikke starte en ny hentning (og en ny onData → gentegning → løkke).
-  const dataKey = rows.map((r) => `${r.uid}:${r.totalPoints}`).sort().join(',')
+  //
+  // NAVNET HØRER MED. Profilerne (navnene) kommer i deres eget abonnement og
+  // kan lande EFTER pointene — useGameStandings melder ikke «henter» igen, når
+  // nye spillere kommer til. Fulgte nøglen kun uid og point, blev quizzen
+  // stående med «Ukendt spiller» som fører af Superligaen (28/11).
+  const dataKey = rows.map((r) => `${r.uid}:${r.totalPoints}:${r.name}`).sort().join(',')
     + `|${(matches || []).length}|${liga?.id ?? ''}|${liga?.startRound ?? ''}`;
   const seneste = useRef({ rows, matches, liga });
   seneste.current = { rows, matches, liga };
@@ -128,7 +164,7 @@ export default function QuizTab() {
     setLevende({});
     setAktivNavn(navn);
     setKoersel((k) => k + 1);
-    fetchLegacyResults().then((r) => setLegacy(r));
+    fetchLegacyResults().then(medPlatformNavne).then((r) => setLegacy(r));
   }
 
   const onData = useMemo(() => (gameId, data) => setLevende((s) => ({ ...s, [gameId]: data })), []);

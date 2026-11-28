@@ -12,8 +12,12 @@
 //   2. For Superligaen og PL: ALLE ligaer med navnet, deres startrunde og
 //      medlemmer, og ligaens stilling regnet med SAMME moduler som Stilling-
 //      fanen (rankStandings → subsetRanking/ligaRanking).
+//   3. HELE QUIZZEN med svar, lavet af den SAMME rene funktion som fanen
+//      (lavQuiz i src/features/admin/quiz.js) på de data — så hvert svar kan
+//      holdes op mod tallene ovenfor.
 //
-// BRUG: SPIL_SA=/sti/til/sa.json node scripts/quiz-tjek.mjs --liga Dreamteam
+// BRUG (vite-node, fordi quiz.js importerer uden filendelse som resten af src):
+//   SPIL_SA=/sti/til/sa.json LIGA=Dreamteam npx vite-node scripts/quiz-tjek.mjs
 // ---------------------------------------------------------------------------
 
 import { readFileSync } from 'fs';
@@ -21,12 +25,13 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { rankStandings, ligaRanking } from '../src/features/games/gameStandings.js';
 import { ligaPointFor, harRundeVektor, vektorStemmer } from '../src/lib/ligaPoint.js';
+import { lavQuiz } from '../src/features/admin/quiz.js';
 
 const arg = (navn, std) => {
   const i = process.argv.indexOf(`--${navn}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : std;
 };
-const LIGA = arg('liga', 'Dreamteam');
+const LIGA = process.env.LIGA || arg('liga', 'Dreamteam');
 const norm = (s) => String(s || '').trim().toLocaleLowerCase('da');
 
 const saPath = process.env.SPIL_SA;
@@ -51,12 +56,21 @@ async function main() {
   // 1. De gamle spil.
   const legacy = await db.collection('legacyLeagueResults').get();
   console.log(`\n=== legacyLeagueResults (${legacy.size} dokumenter) ===`);
+  const gamle = {};
   for (const d of legacy.docs) {
     const r = d.data();
-    if (!norm(r.name).includes(norm(LIGA).slice(0, 5))) continue;
+    if (norm(r.name) !== norm(LIGA)) continue;
+    // Samme navne-opslag som QuizTab (medPlatformNavne): platformens navn,
+    // når eksporten kender personens uid.
+    const profiler = await brugere((r.top || []).map((t) => t.uid).filter(Boolean));
+    const top = (r.top || []).map((t) => (profiler[t.uid]?.displayName ? { ...t, name: profiler[t.uid].displayName } : t));
+    gamle[r.source] = { ...r, top };
     console.log(`\n— ${r.source} · «${r.name}» (doc ${d.id}, liga ${r.leagueId}) · ${r.memberCount} medlemmer`);
-    for (const t of r.top || []) console.log(`   ${t.rank}. ${JSON.stringify(t.name)} — ${t.points}`);
+    for (const t of r.top || []) {
+      console.log(`   ${t.rank}. ${JSON.stringify(t.name)} — ${t.points}   uid=${t.uid ?? '–'}  platform-navn=${JSON.stringify(profiler[t.uid]?.displayName ?? null)}`);
+    }
   }
+  const levende = {};
 
   // 2. Spillene.
   const games = await db.collection('games').get();
@@ -85,8 +99,32 @@ async function main() {
       }
       const uden = uids.filter((u) => !players.some((p) => p.uid === u));
       if (uden.length) console.log(`  medlemmer UDEN players-dokument: ${uden.map((u) => users[u]?.displayName || u).join(', ')}`);
+
+      // Tips og kampe, som QuizTab henter dem (ligamedlemmernes tips).
+      const bets = [];
+      for (let i = 0; i < uids.length; i += 30) {
+        const snap = await db.collection('games').doc(g.id).collection('bets').where('uid', 'in', uids.slice(i, i + 30)).get();
+        snap.forEach((b) => bets.push({ ...b.data(), id: b.id }));
+      }
+      const matches = (await db.collection('games').doc(g.id).collection('matches').get()).docs.map((m) => ({ ...m.data(), id: m.id }));
+      console.log(`  tips: ${bets.length}   kampe: ${matches.length} (heraf med facit: ${matches.filter((m) => m.result).length})`);
+      const slot = g.id.startsWith('superliga') ? 'sl' : g.id.startsWith('pl') ? 'pl' : null;
+      if (slot && !levende[slot]) {
+        levende[slot] = { rows: rang, bets, matches, startRound: Number.isFinite(liga.startRound) ? liga.startRound : null };
+      }
     }
   }
+
+  console.log(`\n${'='.repeat(66)}\nQUIZZEN, SOM FANEN LAVER DEN (lavQuiz)\n${'='.repeat(66)}`);
+  const quiz = lavQuiz({ vm: gamle.vm || null, tour: gamle.tour || null, sl: levende.sl || null, pl: levende.pl || null });
+  quiz.forEach((runde, ri) => {
+    console.log(`\n${runde.titel}  (${runde.spoergsmaal.length} spørgsmål)`);
+    runde.spoergsmaal.forEach((q, i) => {
+      console.log(`\n  ${ri * 10 + i + 1}. [${q.spil} · ${q.type === 'valg' ? 'MC' : 'åben'}] ${q.tekst}`);
+      if (q.valg) console.log(`     valg: ${q.valg.join(' | ')}`);
+      console.log(`     SVAR: ${q.svar}`);
+    });
+  });
 }
 
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

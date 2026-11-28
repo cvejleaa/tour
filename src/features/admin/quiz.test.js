@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, PR_RUNDE } from './quiz';
+import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, PR_RUNDE } from './quiz';
 
 const VM = {
   source: 'vm', name: 'Dreamteam', memberCount: 12,
@@ -101,6 +101,39 @@ describe('runde 1 (VM + Tour)', () => {
   });
   it('uden data: tom runde, ingen fejl', () => {
     expect(rundeEt(null, null)).toEqual([]);
+  });
+});
+
+// Dreamteams RIGTIGE top 5 (legacyLeagueResults, læst 28/11 med
+// scripts/quiz-tjek.mjs). Vinderen af begge spil hed «No1.» til VM og «Nr. 1»
+// i Touren — samme person (P1). Quizzen svarede «3» på «top 5 i begge», fordi
+// den sammenlignede navne; rigtigt er 4.
+describe('runde 1 med de rigtige Dreamteam-data — samme person under to navne', () => {
+  const t = (rank, name, points, uid) => ({ rank, name, points, uid });
+  const vm = { source: 'vm', name: 'Dreamteam', memberCount: 7, top: [
+    t(1, 'No1.', 342, 'P1'), t(2, 'SAN003', 330, 'P2'), t(3, 'Bibamus', 321, 'P3'), t(4, 'Joe', 317, 'P4'), t(5, 'Claude', 276, 'P5'),
+  ] };
+  const tour = { source: 'tour', name: 'Dreamteam', memberCount: 5, top: [
+    t(1, 'Nr. 1', 103, 'P1'), t(2, 'Bibamus', 100, 'P3'), t(3, 'SAN003', 99, 'P2'), t(4, 'Tommy', 88, 'P6'), t(5, 'Joe', 72, 'P4'),
+  ] };
+  const r = rundeEt(vm, tour);
+  const find = (x) => r.find((q) => q.tekst === x);
+
+  it('«top 5 i begge» tæller vinderen af begge spil med: 4, ikke 3', () => {
+    expect(find('Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?').svar).toBe('4 (No1., SAN003, Bibamus, Joe)');
+  });
+  it('samme person står aldrig under to navne i svarmulighederne', () => {
+    for (const q of r.filter((x) => x.type === 'valg')) {
+      expect(q.valg.includes('No1.') && q.valg.includes('Nr. 1')).toBe(false);
+      expect(q.valg).not.toContain('Nr. 1'); // VM-navnet (første forekomst) vinder
+    }
+  });
+  it('uden uid falder nøglen tilbage til navnet — og så er de to navne to personer', () => {
+    const uden = (x) => ({ ...x, top: x.top.map(({ uid, ...rest }) => rest) });
+    const q = rundeEt(uden(vm), uden(tour)).find((x) => x.tekst === 'Hvor mange sluttede i top 5 i både VM 2026 og Tour de France?');
+    expect(q.svar).toBe('3 (SAN003, Bibamus, Joe)');
+    expect(personNoegle({ name: ' Joe ' })).toBe(personNoegle({ name: 'joe' }));
+    expect(personNoegle({ name: 'Joe', uid: 'P4' })).not.toBe(personNoegle({ name: 'Joe' }));
   });
 });
 
