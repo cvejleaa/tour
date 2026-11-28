@@ -17,6 +17,7 @@
  * ville være en løgn i quizzen. Runden fyldes op til 10, så langt data rækker.
  */
 import { fmtPoints } from '../../lib/daNum';
+import { chanceUdfald } from '../games/football/tipsHistory';
 
 export const PR_RUNDE = 10;
 
@@ -168,14 +169,16 @@ export function tipStatistik(bets, matches, startRunde = null) {
       s.ramt += 1;
       ramtePrKamp.set(m.id, (ramtePrKamp.get(m.id) || 0) + 1);
     }
-    const stake = Number(b.chanceStake) || 0;
     const point = Number(b.points);
-    if (stake > 0 && Number.isFinite(point)) {
+    // Chancens del af ÉT tip — samme helper som tipshistorikkens
+    // «(heraf ⚡ +9)», så quizzen og spillerens egen skærm siger det samme.
+    // (At trække rå odds[pick] fra, som her før, ramte ved siden af: serveren
+    // runder oddsene til én decimal, før de bliver point.) Kun afregnede
+    // Chancer tæller — en uden odds blev hverken vundet eller tabt.
+    const udfald = chanceUdfald(b, m);
+    if (udfald?.afregnet) {
       s.chancer += 1;
-      // Serverens points = tip + chance; et tabt tip giver 0 for tippet, så
-      // dets points ER chance-tabet. Ramt: points − kampens odds for udfaldet.
-      const tip = ramt && Number.isFinite(m.odds?.[b.pick]) ? Number(m.odds[b.pick]) : 0;
-      s.chanceNetto = Math.round((s.chanceNetto + point - tip) * 10) / 10;
+      s.chanceNetto = Math.round((s.chanceNetto + udfald.delta) * 10) / 10;
     }
     if (Number.isFinite(point) && (!bedsteKamp || point > bedsteKamp.point)) {
       bedsteKamp = { uid: b.uid, point, kamp: `${m.home}–${m.away}`, matchId: m.id };

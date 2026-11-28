@@ -147,6 +147,14 @@ describe('tipStatistik', () => {
     expect(bedsteKamp.delt).toBeUndefined();
     expect(mestRamte).toMatchObject({ kamp: 'FCK–Brøndby', n: 2, delt: true }); // m1 og m2 har begge 2
   });
+  it('Chancens netto er samme tal som tipshistorikkens «heraf ⚡» — serveren runder oddsene', () => {
+    // Ramt til odds 2,04: tippet giver 2,0 (én decimal), indsats 5 vinder
+    // round(5 × 1,04) = 5 → points 7,0. Chancens del er 5 — ikke 7 − 2,04.
+    // Uden odds på udfaldet er Chancen hverken vundet eller tabt og tæller ikke.
+    const m = [kamp('x', 'A', 'B', '1', { 1: 2.04, X: 3, 2: 4 }), kamp('y', 'C', 'D', '1', { X: 3 })];
+    const { pr } = tipStatistik([bet('a', 'x', '1', 7, 5), bet('a', 'y', '1', 0, 4)], m);
+    expect(pr.get('a')).toEqual({ tippet: 2, ramt: 2, chancer: 1, chanceNetto: 5 });
+  });
   it('startrunden skærer tidligere runder fra', () => {
     const m = [kamp('x', 'A', 'B', '1', { 1: 2 }, 1), kamp('y', 'C', 'D', '1', { 1: 2 }, 5)];
     const { pr } = tipStatistik([bet('a', 'x', '1', 2), bet('a', 'y', '1', 2)], m, 3);
