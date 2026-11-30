@@ -1,14 +1,14 @@
 {
- "generatedAt": "2026-11-23T15:34:49.029Z",
+ "generatedAt": "2026-11-30T16:22:40.335Z",
  "e2eMedregnet": true,
  "renderMaalt": true,
  "totals": {
-  "elementer": 481,
-  "aktiverede": 221,
-  "renderede": 416,
-  "logposter": 1150,
-  "interaktioner": 974,
-  "filer": 76
+  "elementer": 487,
+  "aktiverede": 227,
+  "renderede": 422,
+  "logposter": 1182,
+  "interaktioner": 1005,
+  "filer": 77
  },
  "elementer": [
   {
@@ -2083,6 +2083,102 @@
     "src/features/admin/ManuelFacit.test.jsx"
    ],
    "renderAntal": 2,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 142,
+   "kolonne": 7,
+   "tag": "button",
+   "type": "button",
+   "tekst": null,
+   "komponent": "Spoergsmaal",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 198,
+   "kolonne": 7,
+   "tag": "form",
+   "type": null,
+   "tekst": null,
+   "komponent": "QuizTab",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 204,
+   "kolonne": 9,
+   "tag": "input",
+   "type": null,
+   "tekst": null,
+   "komponent": "QuizTab",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 205,
+   "kolonne": 9,
+   "tag": "button",
+   "type": "submit",
+   "tekst": "Lav quizzen",
+   "komponent": "QuizTab",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 223,
+   "kolonne": 13,
+   "tag": "button",
+   "type": "button",
+   "tekst": null,
+   "komponent": "QuizTab",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
+   "status": "roert"
+  },
+  {
+   "fil": "src/features/admin/QuizTab.jsx",
+   "linje": 226,
+   "kolonne": 13,
+   "tag": "button",
+   "type": "button",
+   "tekst": "🖨️ Udskriv",
+   "komponent": "QuizTab",
+   "app": "faelles",
+   "aktiveret": true,
+   "tests": [
+    "src/features/admin/QuizTab.test.jsx"
+   ],
+   "renderAntal": 1,
    "status": "roert"
   },
   {
@@ -4323,7 +4419,7 @@
   },
   {
    "fil": "src/features/games/football/FootballHelp.jsx",
-   "linje": 883,
+   "linje": 916,
    "kolonne": 40,
    "tag": "Link",
    "type": null,
@@ -5529,7 +5625,7 @@
   },
   {
    "fil": "src/pages/AdminPage.jsx",
-   "linje": 134,
+   "linje": 139,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -5722,7 +5818,7 @@
     "e2e/platform/vendtilbage.spec.js",
     "src/pages/GamesPage.test.jsx"
    ],
-   "renderAntal": 5,
+   "renderAntal": 6,
    "status": "roert"
   },
   {

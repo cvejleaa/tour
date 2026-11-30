@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-23T15:34:49.029Z",
+  "generatedAt": "2026-11-30T16:22:40.335Z",
   "totals": {
-    "files": 325,
-    "tests": 6790,
-    "passed": 6790,
+    "files": 328,
+    "tests": 6844,
+    "passed": 6844,
     "failed": 0
   },
   "suites": [
@@ -139,6 +139,38 @@
         },
         {
           "name": "den RIGTIGE depGraph.json — paritet mellem niveauerne › gruppe-kanterne er præcis aggregeringen af fil-kanterne, og hver fil-kant peger på en kendt fil",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/export-legacy-league-results.test.mjs",
+      "area": "frontend",
+      "passed": 6,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "topRows › bærer det gamle uid med til koblingen — og intet andet end rang, navn og point",
+          "status": "passed"
+        },
+        {
+          "name": "koblPlatformUid › samme person i begge apps får SAMME platform-uid, uanset navn og store bogstaver",
+          "status": "passed"
+        },
+        {
+          "name": "koblPlatformUid › skriver aldrig e-mailen eller det gamle uid — kun platformens uid",
+          "status": "passed"
+        },
+        {
+          "name": "koblPlatformUid › ukendt på platformen, uden e-mail eller uden gammelt uid → uid null (navnet står tilbage)",
+          "status": "passed"
+        },
+        {
+          "name": "emailsFor / platformUids (opslagene bag koblingen) › 150 uid'er slås op i bidder af højst 100; brugere uden e-mail udelades",
+          "status": "passed"
+        },
+        {
+          "name": "emailsFor / platformUids (opslagene bag koblingen) › platformens e-mail med store bogstaver kobles stadig — nøglen er små bogstaver",
           "status": "passed"
         }
       ]
@@ -6860,6 +6892,138 @@
       ]
     },
     {
+      "file": "src/features/admin/quiz.test.js",
+      "area": "frontend",
+      "passed": 18,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "svarMuligheder › fire muligheder med det rigtige blandt dem, stabilt for samme nøgle",
+          "status": "passed"
+        },
+        {
+          "name": "svarMuligheder › null uden andre navne",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 (VM + Tour) › har 10 spørgsmål, blandet multiple choice og åbne",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 (VM + Tour) › svarene kommer af dataene",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 (VM + Tour) › multiple choice har altid det rigtige svar blandt mulighederne",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 (VM + Tour) › en delt førsteplads giver intet «hvem vandt»-spørgsmål",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 (VM + Tour) › uden data: tom runde, ingen fejl",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 med de rigtige Dreamteam-data — samme person under to navne › «top 5 i begge» tæller vinderen af begge spil med: 4, ikke 3",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 med de rigtige Dreamteam-data — samme person under to navne › samme person står aldrig under to navne i svarmulighederne",
+          "status": "passed"
+        },
+        {
+          "name": "runde 1 med de rigtige Dreamteam-data — samme person under to navne › uden uid falder nøglen tilbage til navnet — og så er de to navne to personer",
+          "status": "passed"
+        },
+        {
+          "name": "blandet uid/navn › uid på den ene side og intet på den anden → samme person, når navnet er det samme",
+          "status": "passed"
+        },
+        {
+          "name": "blandet uid/navn › to FORSKELLIGE uid'er med samme navn er to personer — og et navnløst lån er så tvetydigt",
+          "status": "passed"
+        },
+        {
+          "name": "tipStatistik › tæller kun afgjorte kampe og regner Chancens netto",
+          "status": "passed"
+        },
+        {
+          "name": "tipStatistik › Chancens netto er samme tal som tipshistorikkens «heraf ⚡» — serveren runder oddsene",
+          "status": "passed"
+        },
+        {
+          "name": "tipStatistik › startrunden skærer tidligere runder fra",
+          "status": "passed"
+        },
+        {
+          "name": "runde 2 (Superligaen + PL) › har 10 spørgsmål med svar af dataene",
+          "status": "passed"
+        },
+        {
+          "name": "runde 2 (Superligaen + PL) › multiple choice har altid det rigtige svar blandt mulighederne",
+          "status": "passed"
+        },
+        {
+          "name": "lavQuiz › to runder",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "src/features/admin/QuizTab.test.jsx",
+      "area": "frontend",
+      "passed": 11,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "QuizTab › laver to runder for ligaen «Dreamteam» — navnet matches uden forskel på store/små bogstaver og mellemrum",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › svarene er skjult, indtil man beder om dem — ét ad gangen eller alle",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › et nyt tryk på samme liga henter forfra og ender med en quiz igen",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › navne, der lander efter pointene, når frem til quizzen",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › VM og Tour får platformens navne, når eksporten kender uid'et",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › VM/Tour kunne ikke hentes → fejlen vises, runde 2 laves stadig, og ingen profiler slås op",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › profilopslaget fejler → eksportens navne står, runde 1 er ikke tom",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › blankt navn eller en ikke-godkendt profil overskriver ikke eksportens navn",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › mange profiler slås op i bidder af højst 30 (Firestores loft for «in»)",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › kan udskrives",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › en ukendt liga giver ingen spørgsmål om de levende spil og siger hvorfor",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "src/features/admin/regelbrev.test.js",
       "area": "frontend",
       "passed": 15,
@@ -8838,7 +9002,7 @@
     {
       "file": "src/features/games/football/FootballHelp.test.jsx",
       "area": "frontend",
-      "passed": 38,
+      "passed": 40,
       "failed": 0,
       "tests": [
         {
@@ -8974,11 +9138,11 @@
           "status": "passed"
         },
         {
-          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Superligaen: kun pulje-rubrikken og hvem-tippede-sætningen er ændret",
+          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen og chance-mærket er ændret",
           "status": "passed"
         },
         {
-          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings) og hvem-tippede-sætningen",
+          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen og chance-mærket",
           "status": "passed"
         },
         {
@@ -8991,6 +9155,14 @@
         },
         {
           "name": "guiden forklarer «stadig med» — kun for runde-puljen › Superligaen og Premier League: ingen af sætningerne",
+          "status": "passed"
+        },
+        {
+          "name": "guiden forklarer chance-mærket i Mine tips › siger at parentesen er en del af totalen, og at indsatsen ikke lægges til",
+          "status": "passed"
+        },
+        {
+          "name": "guiden forklarer chance-mærket i Mine tips › eksemplerne er dem, historikken faktisk tegner",
           "status": "passed"
         }
       ]
@@ -12194,7 +12366,7 @@
     {
       "file": "src/features/games/football/TipsHistorik.test.jsx",
       "area": "frontend",
-      "passed": 23,
+      "passed": 34,
       "failed": 0,
       "tests": [
         {
@@ -12254,7 +12426,11 @@
           "status": "passed"
         },
         {
-          "name": "TipsHistorik — chancens udfald pr. kamp › forklarer fordelingen, når en chance er vundet",
+          "name": "TipsHistorik — chancens udfald pr. kamp › viser fordelingen på mærket, når en chance er vundet",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — chancens udfald pr. kamp › viser hvorfor samme tip på samme kamp gav forskellige point",
           "status": "passed"
         },
         {
@@ -12274,6 +12450,10 @@
           "status": "passed"
         },
         {
+          "name": "TipsHistorik — chancens udfald pr. kamp › stabler delingen under 600 px og bryder aldrig midt i en del",
+          "status": "passed"
+        },
+        {
           "name": "TipsHistorik — holdnavn › viser det fulde holdnavn",
           "status": "passed"
         },
@@ -12288,13 +12468,49 @@
         {
           "name": "TipsHistorik — holdnavn › falder tilbage på kampens eget navn, når holdlisten mangler",
           "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › en ramt Chance: boks, indsats uden fortegn og delta med fortegn",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › en tabt Chance: samme N i indsatsen og i mærket",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › en forfalsket indsats på 100 står som 8 — og 100 står ingen steder",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › en indsats på 0,9 er ingen Chance — ingen indsats-linje",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › «sat på spil» står kun på Chance-rækkerne",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › ikke spillet, venter på serveren og uden odds: indsatsen står, mærket gætter ikke",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › en ikke-tippet kamp har en streg, ikke en tom boks",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › boksen er neutral, og indsats-linjen brydes kun mellem ord",
+          "status": "passed"
+        },
+        {
+          "name": "TipsHistorik — tippet i en boks og indsatsen med ord › holder «⚡ 8» og «på spil» sammen med hårde mellemrum",
+          "status": "passed"
         }
       ]
     },
     {
       "file": "src/features/games/football/tipsHistory.test.js",
       "area": "frontend",
-      "passed": 22,
+      "passed": 28,
       "failed": 0,
       "tests": [
         {
@@ -12383,6 +12599,30 @@
         },
         {
           "name": "chanceUdfald — facit før pointene › skelner de to grunde fra hinanden",
+          "status": "passed"
+        },
+        {
+          "name": "afregnetIndsats — spejl af serverens clampStake uden saldo › giver præcis det, serveren afregner med — for hver slags værdi",
+          "status": "passed"
+        },
+        {
+          "name": "afregnetIndsats — spejl af serverens clampStake uden saldo › et tabt tip koster præcis den viste indsats",
+          "status": "passed"
+        },
+        {
+          "name": "afregnetIndsats — spejl af serverens clampStake uden saldo › klipper til loftet, runder ned og giver 0 for alt under 1",
+          "status": "passed"
+        },
+        {
+          "name": "buildTipsHistory — chanceIndsats og isChance følger den afregnede indsats › en forfalsket indsats på 100 står som 8 — og er stadig en Chance",
+          "status": "passed"
+        },
+        {
+          "name": "buildTipsHistory — chanceIndsats og isChance følger den afregnede indsats › en indsats på 0,9 er ingen Chance",
+          "status": "passed"
+        },
+        {
+          "name": "buildTipsHistory — chanceIndsats og isChance følger den afregnede indsats › en almindelig indsats står uændret",
           "status": "passed"
         }
       ]
