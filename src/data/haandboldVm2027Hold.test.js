@@ -6,6 +6,7 @@
  * en kode på det FORKERTE hold ville give en kamp med det forkerte land, og
  * det ser rigtigt ud. Derfor står de 32 par skrevet ud her.
  */
+import { HAANDBOLD_EM2026_DAMER_HOLD } from './haandboldEm2026DamerHold';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -231,8 +232,9 @@ describe('iso2: visningens nøgle til landeflaget', () => {
     expect(afvig).toEqual(['Kap Verde: Cabo Verde ≠ Cape Verde']);
   });
 
-  it('bundtet rummer præcis holdfilens koder — hverken flere eller færre', () => {
-    expect([...LANDEFLAG_KODER].sort()).toEqual(HAANDBOLD_VM2027_HOLD.map((t) => t.iso2).sort());
+  it('bundtet rummer præcis holdfilernes koder (VM 2027 + dame-EM 2026) — hverken flere eller færre', () => {
+    const alle = new Set([...HAANDBOLD_VM2027_HOLD, ...HAANDBOLD_EM2026_DAMER_HOLD].map((t) => t.iso2));
+    expect([...LANDEFLAG_KODER].sort()).toEqual([...alle].sort());
   });
 
   it('hele holdlisten har landeflag (evnen bliver sand i produktion)', () => {

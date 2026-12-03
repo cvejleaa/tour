@@ -2,6 +2,10 @@
 // scripts/haandbold-historik.mjs — færdige kampe fra herre-VM 2019-2025 og
 // EM 2020-2026 (Wikipedia) → scripts/haandbold-historik.json, måledata til D4
 // (håndboldprofilen: Elo-K, uafgjort-model, startstyrker).
+// Med --damer: kvinde-EM 2018-2024 og kvinde-VM 2019-2025 →
+// scripts/haandbold-historik-damer.json (dame-EM 2026's start-Elo;
+// TURNERINGER_DAMER i scripts/lib/haandboldHistorik.mjs). Alle regler
+// nedenfor gælder ens for begge.
 //
 // HVAD DEN GØR: henter hver turneringsside ÉN gang via MediaWiki API'et
 // (scripts/lib/wikiHent.mjs: beskrivende User-Agent, mindst 1 s mellem kald)
@@ -30,6 +34,7 @@
 //   node scripts/haandbold-historik.mjs --filer /sti/til/mappe   # NØDVEJ: gemte sider, intet kald
 //   node scripts/haandbold-historik.mjs --skriv --ud /tmp/x.json # skriv et andet sted (testene)
 //   node scripts/haandbold-historik.mjs --skriv --tillad-anden-side   # se ERKLÆREDE SIDER nedenfor
+//   node scripts/haandbold-historik.mjs --damer [--skriv]      # damerne → haandbold-historik-damer.json
 //
 // NØDVEJEN (--filer). Svarer Wikipedia 429, så gem siderne selv og læs dem
 // herfra — der sendes da intet kald. Mappen har én fil pr. turnering:
@@ -67,20 +72,22 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { lavWikiHenter, parseScriptArgs, laesGemtSide } from './lib/wikiHent.mjs';
 import {
-  TURNERINGER, udtraekKampe, resume, gemteFiler, sidensTidszone, ubrugteFiler, andenSideAfvisninger,
+  HISTORIKKER, MIN_SPILLEDE, udtraekKampe, resume, gemteFiler, sidensTidszone, ubrugteFiler, andenSideAfvisninger,
 } from './lib/haandboldHistorik.mjs';
 import { wikiSideUrl } from './lib/haandboldProgram.mjs';
 
 const ROD = join(dirname(fileURLToPath(import.meta.url)), '..');
-const UD = join(ROD, 'scripts', 'haandbold-historik.json');
 
 async function main() {
-  const args = parseScriptArgs(process.argv.slice(2), { vaerdier: ['turneringer', 'cache', 'filer', 'ud'], flag: ['skriv', 'tillad-anden-side'] });
+  const args = parseScriptArgs(process.argv.slice(2), { vaerdier: ['turneringer', 'cache', 'filer', 'ud'], flag: ['skriv', 'tillad-anden-side', 'damer'] });
+  const saet = args.flag.has('damer') ? HISTORIKKER.damer : HISTORIKKER.herrer;
+  const TURNERINGER = saet.turneringer;
+  const UD = join(ROD, 'scripts', saet.fil);
   const ud = args.ud ? resolve(process.cwd(), args.ud) : UD;
   // En delmængde må ikke overskrive den committede historik (QC, D4): CI's
   // test af FIL.turneringer ville fange det, men først efter skrivningen.
   if (args.flag.has('skriv') && args.turneringer && !args.ud) {
-    throw new Error('--skriv med --turneringer ville overskrive scripts/haandbold-historik.json med en delmængde. '
+    throw new Error(`--skriv med --turneringer ville overskrive scripts/${saet.fil} med en delmængde. `
       + 'Giv --ud <fil> — eller drop --turneringer for at skrive alle otte. Intet er skrevet.');
   }
   if (args.filer && args.cache) throw new Error('--filer og --cache udelukker hinanden: --filer læser kun mappen og henter intet.');
@@ -99,7 +106,7 @@ async function main() {
   if (args.filer) {
     const mappe = resolve(process.cwd(), args.filer);
     const indhold = readdirSync(mappe);
-    const { ukendte, ikkeValgte } = ubrugteFiler(indhold, valgte);
+    const { ukendte, ikkeValgte } = ubrugteFiler(indhold, valgte, TURNERINGER);
     if (ukendte.length) {
       throw new Error(`mappen har ${ukendte.length === 1 ? 'en fil' : `${ukendte.length} filer`}, som ingen turnering eller erklæret side hedder: `
         + `${ukendte.join(', ')}. Kendte navne: ${TURNERINGER.flatMap((t) => [t.noegle, ...Object.values(t.transklusioner ?? {})]).join(', ')} `
@@ -141,6 +148,8 @@ async function main() {
     const andre = andreSider(t);
     const r = udtraekKampe(side.wikitekst, t.noegle, {
       andreSider: Object.fromEntries(Object.entries(andre).map(([titel, a]) => [titel, a.wikitekst])),
+      minSpillede: t.minSpillede ?? MIN_SPILLEDE,
+      rettelser: t.rettelser ?? [],
     });
     const res = resume(r.kampe);
     const tz = sidensTidszone(side.wikitekst);
@@ -150,6 +159,7 @@ async function main() {
     // Tidszonen står UNDER turneringens linje — før stod den over, og så lignede
     // den en note til turneringen ovenfor.
     if (tz.fejl) console.log(`   (tidszone ukendt — tid er lokal uden forskydning: ${tz.fejl})`);
+    for (const x of r.rettet) console.log(`   ↳ rettet ordret ${x.gange}× «${x.fra}» → «${x.til}» (TURNERINGER_DAMER.rettelser)`);
     for (const x of r.transkluderet) console.log(`   ↳ afsnittet «${x.afsnit}» indsat fra «${x.side}» (${andre[x.side].fil})`);
     const ART = { walkover: 'WALKOVER', andenSide: 'AFVIST (anden side)', ulaeselig: 'AFVIST' };
     for (const a of r.afviste) console.log(`   ⚠️  ${ART[a.art]} ${a.sektion}${a.nr ? ` nr. ${a.nr}` : ''}: ${a.grund}`);
@@ -185,6 +195,7 @@ async function main() {
           fil: andre[x.side].fil,
         })),
       } : {}),
+      ...(r.rettet.length ? { rettet: r.rettet } : {}),
       ikkeSpillet: r.ikkeSpillet,
       afviste: r.afviste,
     });
@@ -197,7 +208,7 @@ async function main() {
   console.log(`\nI alt ${kampe.length} kampe fra ${kilder.length} turneringer`
     + `${afviste ? ` · ${afviste} AFVIST (se ovenfor)` : ''}${walkovers ? ` · ${walkovers} walkover (ikke spillet)` : ''}.`);
   if (!args.flag.has('skriv')) {
-    console.log('Tør-kørsel — intet skrevet. Kør med --skriv for at skrive scripts/haandbold-historik.json.\n');
+    console.log(`Tør-kørsel — intet skrevet. Kør med --skriv for at skrive scripts/${saet.fil}.\n`);
     return;
   }
   // ÉN vagt for «en kamp står på en anden side»: her, lige før skrivningen —
@@ -211,7 +222,7 @@ async function main() {
       + ', eller med --tillad-anden-side, hvis kampen bevidst skal stå som afvist. Intet er skrevet.');
   }
   const fil = {
-    _note: `Færdige kampe fra ${kilder.map((k) => k.noegle).join(', ')} (herrer), bygget af scripts/haandbold-historik.mjs fra Wikipedia; `
+    _note: saet.koen === 'damer' ? noteDamer(kilder) : `Færdige kampe fra ${kilder.map((k) => k.noegle).join(', ')} (herrer), bygget af scripts/haandbold-historik.mjs fra Wikipedia; `
       + 'indholdet er CC BY-SA 4.0 (kilder med revision nedenfor). efter60 = stillingen efter ordinær tid (det, der tippes på); '
       + 'slut = inkl. forlængelse/straffekast; afgjort = null | forlaenget | straffe. Holdene er Wikipedias koder, '
       + 'undtagen COR (det fælles koreanske hold, VM 2019) og RUS for «Russian Handball Federation» (VM 2021), '
@@ -230,6 +241,19 @@ async function main() {
   };
   writeFileSync(ud, `${JSON.stringify(fil, null, 0).replace(/\},\{"turnering"/g, '},\n{"turnering"')}\n`);
   console.log(`✅ skrev ${ud}\n`);
+}
+
+function noteDamer(kilder) {
+  return `Færdige kampe fra ${kilder.map((k) => k.noegle).join(', ')} (damer: kem = kvinde-EM, kvm = kvinde-VM), `
+    + 'bygget af scripts/haandbold-historik.mjs --damer fra Wikipedia; indholdet er CC BY-SA 4.0 (kilder med revision nedenfor). '
+    + 'efter60 = stillingen efter ordinær tid; slut = inkl. forlængelse/straffekast; afgjort = null | forlaenget | straffe. '
+    + 'Holdene er Wikipedias koder ({{hbw|KODE}}), undtagen RUS for «Russian Handball Federation» (kvm2021), '
+    + 'og Færøerne er FRO overalt (SAMME_HOLD). kilder[].rettet = ordrette rettelser af siden, før den blev læst '
+    + '(TURNERINGER_DAMER[].rettelser i scripts/lib/haandboldHistorik.mjs). '
+    + 'dato/tid er turneringens lokale tid (kilder[].forskydningMin). kilder[].vej = api | fil. '
+    + 'Afviste kampe står under kilder[].afviste med grund og art (walkover | andenSide | ulaeselig); '
+    + 'kilder[].infoboksKampe er sidens eget kamptal, og læste + afviste (uden walkovers) giver præcis det. '
+    + 'RET ALDRIG I HÅNDEN: kør scriptet igen.';
 }
 
 main().catch((e) => { console.error(`\n⚠️  ${e.message}\n   Intet er skrevet.\n`); process.exit(1); });

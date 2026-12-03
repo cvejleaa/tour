@@ -193,7 +193,7 @@ kampe i stedet for 10, og afregningen venter for evigt på et resultat, der aldr
 kommer. `firestore.rules` har `allow delete: if false` på kampe, og ingen
 admin-flade rører `matches`. Den slags kræver et skræddersyet script.
 
-## Håndbold-VM 2027: programmet og historikken (Wikipedia)
+## Håndbold-VM 2027 og dame-EM 2026: programmet og historikken (Wikipedia)
 
 To scripts henter fra Wikipedia (IHF afviser automatiske hentninger fra Googles
 net). De skriver **kun filer i repoet** og intet i databasen. Der kræves ingen
@@ -206,6 +206,14 @@ NODE_USE_ENV_PROXY=1 node scripts/haandbold-program.mjs            # hent og vis
 node scripts/haandbold-program.mjs --fil side.wikitext             # læs en gemt kopi i stedet
 node scripts/haandbold-program.mjs --skriv                         # skriv filerne
 ```
+
+**Dame-EM 2026** (`hem2026-damer`) bygges af samme script med
+`--turnering em2026d` (fx `node scripts/haandbold-program.mjs --turnering
+em2026d --skriv`): `scripts/haandbold-em2026-damer-program.json` (36 kampe) og
+fixturen `scripts/testdata/wiki-em2026-damer.wikitext`. Holdene står i
+`src/data/haandboldEm2026DamerHold.js`, formatet i `EM2026_DAMER_FORMAT`
+(`scripts/lib/haandboldProgram.mjs`). Kampen om 5. pladsen er IKKE med endnu
+(se formatets kommentar).
 
 `--skriv` skriver `scripts/haandbold-vm2027-program.json` (48 kampe med
 kickoff i UTC, dansk holdnavn, gruppe og id `r{dag}-{hjemmekode}-{udekode}`,

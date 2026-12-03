@@ -259,4 +259,64 @@ export const GAMES = [
     },
     puljeLockRound: 1,
   },
+  {
+    // HÅNDBOLD-EM 2026 (DAMER), Tjekkiet/Polen/Rumænien/Slovakiet/Tyrkiet
+    // 3.-20. december 2026. SAMME MASKINERI SOM HÅNDBOLD-VM 2027 (posten
+    // nedenfor — læs kommentarerne dér om hvert felt): et kampspil med
+    // sporten på `sport`, oprettet SKJULT (joinable: false; synligheden slås
+    // til fra Spil-tidsplan), ingen `season` og ingen `sync` (facit sættes i
+    // hånden, ✍️ under Spil-tidsplan; navngivet i src/test/synkHuller.js).
+    id: 'hem2026-damer',
+    name: 'Dame-EM i håndbold 2026', shortName: 'Dame-EM', emoji: '🤾‍♀️',
+    type: 'football', sport: 'haandbold',
+    status: 'open', joinable: false,
+    order: 6,
+    // FASEKALENDEREN — én runde pr. spilledag til og med hovedrunden;
+    // semifinalerne og finaledagen er hver én runde. Kopieret ordret fra
+    // `faser` i scripts/haandbold-em2026-damer-program.json (games.test.mjs
+    // binder de to). Ingen kvartfinaler i dette format.
+    // KAMPEN OM 5. PLADSEN (18/12) er ikke med endnu: ejeren vil have den på
+    // finaledagen (3/12 2026), men faseKampe kan i dag hverken lægge en kamp
+    // fra 18/12 i runde 16 eller parre to treere — opfølgning før 18/12.
+    faser: [
+      { navn: 'Indledende runde', bestemt: 'Den indledende runde', fra: 1, til: 7, start: '2026-12-03', antalKampe: 36 },
+      { navn: 'Hovedrunde', bestemt: 'Hovedrunden', fra: 8, til: 14, start: '2026-12-10', antalKampe: 24 },
+      { navn: 'Semifinaler', bestemt: 'Semifinalerne', fra: 15, til: 15, start: '2026-12-18', antalKampe: 2, knockout: true },
+      { navn: 'Finaledag', bestemt: 'Finaledagen', fra: 16, til: 16, start: '2026-12-20', antalKampe: 2, knockout: true },
+    ],
+    // GRUPPERNE — kopieret ordret fra `grupper` i programfilen (som VM 2027).
+    grupper: {
+      point: { sejr: 2, uafgjort: 1 },
+      faser: [
+        {
+          fase: 'Indledende runde',
+          videre: 2,
+          grupper: [
+            { navn: 'A', hold: ['Slovenien', 'Island', 'Ungarn', 'Montenegro'] },
+            { navn: 'B', hold: ['Schweiz', 'Nordmakedonien', 'Norge', 'Rumænien'] },
+            { navn: 'C', hold: ['Tyrkiet', 'Grækenland', 'Danmark', 'Spanien'] },
+            { navn: 'D', hold: ['Østrig', 'Kroatien', 'Holland', 'Tjekkiet'] },
+            { navn: 'E', hold: ['Frankrig', 'Polen', 'Færøerne', 'Ukraine'] },
+            { navn: 'F', hold: ['Sverige', 'Tyskland', 'Slovakiet', 'Serbien'] },
+          ],
+        },
+        {
+          fase: 'Hovedrunde',
+          videre: 2,
+          grupper: [
+            { navn: 'I', fra: ['A', 'B', 'C'] },
+            { navn: 'II', fra: ['D', 'E', 'F'] },
+          ],
+        },
+      ],
+    },
+    // 🏆 SEMIFINALISTERNE — som VM 2027. Deadlinen sætter admin under
+    // Spil-tidsplan til første kamp efter åbningen (ejeren 3/12 2026: spillet
+    // åbner samme dag, som turneringen starter).
+    pulje: {
+      poolSize: 4, facitKilde: 'runde', facitFase: 'Semifinaler', maksStartRunde: 1,
+      labels: { overskrift: '🏆 Semifinalisterne' },
+    },
+    puljeLockRound: 1,
+  },
 ];

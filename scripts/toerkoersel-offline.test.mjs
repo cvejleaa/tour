@@ -11,7 +11,7 @@ describe('toerkoersel-offline', () => {
     const ud = linjer.join('\n');
     expect(skrivninger).toBe(0);
     expect(matches).toHaveLength(48);
-    expect(ud).toContain('TØR-KØRSEL — 5 spil i scripts/games.mjs: 1 oprettes, 0 ændres, 4 uændrede.');
+    expect(ud).toContain('TØR-KØRSEL — 6 spil i scripts/games.mjs: 1 oprettes, 0 ændres, 5 uændrede.');
     expect(ud).toContain('  • hvm2027 — Håndbold-VM 2027: OPRETTES');
     expect(ud).toContain('Odds-loft 25: 11 udfald i 11 af 48 kampe står til loftet');
     // Deadlinen, ejeren skal sætte i hånden, er rundens første kickoff.
@@ -21,11 +21,11 @@ describe('toerkoersel-offline', () => {
     expect(ud.trimEnd().endsWith('SKRIVNINGER I ALT: 0')).toBe(true);
   });
 
-  it('tom database: alle fem spil oprettes — stadig 0 skrivninger', async () => {
+  it('tom database: alle seks spil oprettes — stadig 0 skrivninger', async () => {
     const linjer = [];
     const { skrivninger } = await toerkoersel({ scenarie: 'tom', log: (s) => linjer.push(s) });
     expect(skrivninger).toBe(0);
-    expect(linjer.join('\n')).toContain('5 oprettes, 0 ændres, 0 uændrede.');
+    expect(linjer.join('\n')).toContain('6 oprettes, 0 ændres, 0 uændrede.');
   });
 
   // Tælleren er beviset for «0 skrivninger» — den skal selv kunne tælle.

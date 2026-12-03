@@ -42,15 +42,35 @@ import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lavWikiHenter, parseScriptArgs, laesGemtSide } from './lib/wikiHent.mjs';
 import { beskaarTilKampe } from './lib/wikiHandball.mjs';
-import { byggProgram, programFil } from './lib/haandboldProgram.mjs';
+import { byggProgram, programFil, VM2027_FORMAT, EM2026_DAMER_FORMAT } from './lib/haandboldProgram.mjs';
+import { HAANDBOLD_VM2027_HOLD } from '../src/data/haandboldVm2027Hold.js';
+import { HAANDBOLD_EM2026_DAMER_HOLD } from '../src/data/haandboldEm2026DamerHold.js';
 
 const ROD = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SIDE = "2027 World Men's Handball Championship";
-const UD_PROGRAM = join(ROD, 'scripts', 'haandbold-vm2027-program.json');
-const UD_FIXTURE = join(ROD, 'scripts', 'testdata', 'wiki-vm2027.wikitext');
+
+// Turneringerne, scriptet kender. --turnering vælger (standard: vm2027).
+const TURNERINGER = {
+  vm2027: {
+    side: "2027 World Men's Handball Championship",
+    program: join(ROD, 'scripts', 'haandbold-vm2027-program.json'),
+    fixture: join(ROD, 'scripts', 'testdata', 'wiki-vm2027.wikitext'),
+    format: VM2027_FORMAT,
+    hold: HAANDBOLD_VM2027_HOLD,
+  },
+  em2026d: {
+    side: "2026 European Women's Handball Championship",
+    program: join(ROD, 'scripts', 'haandbold-em2026-damer-program.json'),
+    fixture: join(ROD, 'scripts', 'testdata', 'wiki-em2026-damer.wikitext'),
+    format: EM2026_DAMER_FORMAT,
+    hold: HAANDBOLD_EM2026_DAMER_HOLD,
+  },
+};
 
 async function main() {
-  const args = parseScriptArgs(process.argv.slice(2), { vaerdier: ['fil'], flag: ['skriv'] });
+  const args = parseScriptArgs(process.argv.slice(2), { vaerdier: ['fil', 'turnering'], flag: ['skriv'] });
+  const t = TURNERINGER[args.turnering || 'vm2027'];
+  if (!t) throw new Error(`Ukendt turnering «${args.turnering}» — kendte: ${Object.keys(TURNERINGER).join(', ')}.`);
+  const { side: SIDE, program: UD_PROGRAM, fixture: UD_FIXTURE, format, hold } = t;
 
   let side;
   if (args.fil) {
@@ -67,8 +87,8 @@ async function main() {
   }
 
   const beskaaret = beskaarTilKampe(side.wikitekst);
-  const p = byggProgram(beskaaret);
-  const fil = programFil(p, { titel: side.titel, revid: side.revid, hentet: side.hentet });
+  const p = byggProgram(beskaaret, { hold, format });
+  const fil = programFil(p, { titel: side.titel, revid: side.revid, hentet: side.hentet, format });
 
   console.log(`\n${fil.fixtures.length} kampe i den indledende runde · ${fil.faser.length} faser`);
   for (const f of fil.faser) {

@@ -257,18 +257,20 @@ describe('SYNCED_GAMES ⇄ scripts/games.mjs', () => {
     }
   });
 
-  it('Håndbold-VM er hullet: ingen synk-evne nogen steder, men vogtet af facit-vagten', () => {
-    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027']);
-    const hvm = GAMES.find((g) => g.id === 'hvm2027');
-    expect(hvm).not.toHaveProperty('sync');
-    expect(SYNCED_GAMES.some((x) => x.gameId === 'hvm2027')).toBe(false);
-    expect(harResultatSynk(hvm)).toBe(false);
-    expect(harKickoffSynk(hvm)).toBe(false);
-    // Facit forventes — og så er det facit-vagten, ikke sweep'et, der vogter.
-    expect(forventerFacit(hvm)).toBe(true);
+  it('Håndbold-VM og dame-EM er huller: ingen synk-evne nogen steder, men vogtet af facit-vagten', () => {
+    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027', 'hem2026-damer']);
     const { aktive, lukkes } = spilUdenSynk(GAMES, SYNCED_GAMES.map((g) => g.gameId));
-    expect(aktive.map((g) => g.id)).toEqual(['hvm2027']);
-    expect(lukkes.map((g) => g.id)).not.toContain('hvm2027');
+    expect(aktive.map((g) => g.id)).toEqual(['hvm2027', 'hem2026-damer']);
+    for (const id of ['hvm2027', 'hem2026-damer']) {
+      const g = GAMES.find((x) => x.id === id);
+      expect(g, id).not.toHaveProperty('sync');
+      expect(SYNCED_GAMES.some((x) => x.gameId === id), id).toBe(false);
+      expect(harResultatSynk(g), id).toBe(false);
+      expect(harKickoffSynk(g), id).toBe(false);
+      // Facit forventes — og så er det facit-vagten, ikke sweep'et, der vogter.
+      expect(forventerFacit(g), id).toBe(true);
+      expect(lukkes.map((x) => x.id)).not.toContain(id);
+    }
   });
 
   it('hver post i SYNCED_GAMES peger på en provider, der findes', () => {

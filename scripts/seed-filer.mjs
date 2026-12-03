@@ -49,6 +49,13 @@ export const SEED_FILER = Object.freeze({
     fixtures: 'scripts/haandbold-vm2027-program.json',
     runder: '1-7',
   }),
+  // Dame-EM 2026: samme regel — kun den indledende runde (spilledag 1-7, 36
+  // kampe); hovedrunde og knockout lægges ind med 📥, når holdene kendes.
+  'hem2026-damer': Object.freeze({
+    teams: 'src/data/haandboldEm2026DamerHold.js',
+    fixtures: 'scripts/haandbold-em2026-damer-program.json',
+    runder: '1-7',
+  }),
 });
 
 // De argumenter, opslaget kan levere. Er BLOT ÉT af dem givet på

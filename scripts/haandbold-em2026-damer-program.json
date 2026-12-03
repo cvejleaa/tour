@@ -1,0 +1,427 @@
+{
+ "_note": "Håndbold-EM 2026 (damer), den indledende runde: 36 kampe. Bygget af scripts/haandbold-program.mjs fra Wikipedia («2026 European Women's Handball Championship», revision ukendt, hentet 2026-12-03); indholdet er CC BY-SA 4.0. kickoff er UTC (siden angiver lokal tid UTC+1). id = r{runde}-{hjemmekode}-{udekode}, runde = spilledag med mindst én medtaget kamp (semifinalerne og finaledagen er dog hver én runde, også over flere datoer: sidsteDato). kickoffSenest står kun, hvor siden har et tidsvindue — deadline er da det tidligste. kickoffSenest og gruppe når IKKE kampene i databasen (seed-football skriver kun round, home, away, kickoff, Elo og odds); vinduet huskes kun her, men gruppen når spillet via grupper. faser og grupper er game.faser og game.grupper (holdene i programrækkefølge) og kopieres ordret til scripts/games.mjs. RET ALDRIG I HÅNDEN: kør scriptet igen.",
+ "kilde": {
+  "side": "2026 European Women's Handball Championship",
+  "url": "https://en.wikipedia.org/wiki/2026_European_Women's_Handball_Championship",
+  "revid": null,
+  "hentet": "2026-12-03T08:34:32.409Z",
+  "licens": "CC BY-SA 4.0"
+ },
+ "faser": [
+  {
+   "navn": "Indledende runde",
+   "bestemt": "Den indledende runde",
+   "fra": 1,
+   "til": 7,
+   "start": "2026-12-03",
+   "antalKampe": 36
+  },
+  {
+   "navn": "Hovedrunde",
+   "bestemt": "Hovedrunden",
+   "fra": 8,
+   "til": 14,
+   "start": "2026-12-10",
+   "antalKampe": 24
+  },
+  {
+   "navn": "Semifinaler",
+   "bestemt": "Semifinalerne",
+   "fra": 15,
+   "til": 15,
+   "start": "2026-12-18",
+   "antalKampe": 2,
+   "knockout": true
+  },
+  {
+   "navn": "Finaledag",
+   "bestemt": "Finaledagen",
+   "fra": 16,
+   "til": 16,
+   "start": "2026-12-20",
+   "antalKampe": 2,
+   "knockout": true
+  }
+ ],
+ "grupper": {
+  "point": {
+   "sejr": 2,
+   "uafgjort": 1
+  },
+  "faser": [
+   {
+    "fase": "Indledende runde",
+    "videre": 2,
+    "grupper": [
+     {
+      "navn": "A",
+      "hold": [
+       "Slovenien",
+       "Island",
+       "Ungarn",
+       "Montenegro"
+      ]
+     },
+     {
+      "navn": "B",
+      "hold": [
+       "Schweiz",
+       "Nordmakedonien",
+       "Norge",
+       "Rumænien"
+      ]
+     },
+     {
+      "navn": "C",
+      "hold": [
+       "Tyrkiet",
+       "Grækenland",
+       "Danmark",
+       "Spanien"
+      ]
+     },
+     {
+      "navn": "D",
+      "hold": [
+       "Østrig",
+       "Kroatien",
+       "Holland",
+       "Tjekkiet"
+      ]
+     },
+     {
+      "navn": "E",
+      "hold": [
+       "Frankrig",
+       "Polen",
+       "Færøerne",
+       "Ukraine"
+      ]
+     },
+     {
+      "navn": "F",
+      "hold": [
+       "Sverige",
+       "Tyskland",
+       "Slovakiet",
+       "Serbien"
+      ]
+     }
+    ]
+   },
+   {
+    "fase": "Hovedrunde",
+    "videre": 2,
+    "grupper": [
+     {
+      "navn": "I",
+      "fra": [
+       "A",
+       "B",
+       "C"
+      ]
+     },
+     {
+      "navn": "II",
+      "fra": [
+       "D",
+       "E",
+       "F"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "usikreTider": [],
+ "fixtures": [
+  {
+   "id": "r1-tur-gre",
+   "round": 1,
+   "home": "Tyrkiet",
+   "away": "Grækenland",
+   "kickoff": "2026-12-03T15:30:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r1-slo-isl",
+   "round": 1,
+   "home": "Slovenien",
+   "away": "Island",
+   "kickoff": "2026-12-03T16:30:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r1-den-esp",
+   "round": 1,
+   "home": "Danmark",
+   "away": "Spanien",
+   "kickoff": "2026-12-03T18:00:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r1-hun-mne",
+   "round": 1,
+   "home": "Ungarn",
+   "away": "Montenegro",
+   "kickoff": "2026-12-03T19:00:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r2-sui-mkd",
+   "round": 2,
+   "home": "Schweiz",
+   "away": "Nordmakedonien",
+   "kickoff": "2026-12-04T16:30:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r2-aut-cro",
+   "round": 2,
+   "home": "Østrig",
+   "away": "Kroatien",
+   "kickoff": "2026-12-04T17:00:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r2-swe-ger",
+   "round": 2,
+   "home": "Sverige",
+   "away": "Tyskland",
+   "kickoff": "2026-12-04T17:00:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r2-nor-rou",
+   "round": 2,
+   "home": "Norge",
+   "away": "Rumænien",
+   "kickoff": "2026-12-04T19:00:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r2-ned-cze",
+   "round": 2,
+   "home": "Holland",
+   "away": "Tjekkiet",
+   "kickoff": "2026-12-04T19:30:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r2-svk-srb",
+   "round": 2,
+   "home": "Slovakiet",
+   "away": "Serbien",
+   "kickoff": "2026-12-04T19:30:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r3-esp-gre",
+   "round": 3,
+   "home": "Spanien",
+   "away": "Grækenland",
+   "kickoff": "2026-12-05T15:30:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r3-mne-isl",
+   "round": 3,
+   "home": "Montenegro",
+   "away": "Island",
+   "kickoff": "2026-12-05T16:30:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r3-fra-pol",
+   "round": 3,
+   "home": "Frankrig",
+   "away": "Polen",
+   "kickoff": "2026-12-05T17:00:00Z",
+   "gruppe": "E"
+  },
+  {
+   "id": "r3-den-tur",
+   "round": 3,
+   "home": "Danmark",
+   "away": "Tyrkiet",
+   "kickoff": "2026-12-05T18:00:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r3-hun-slo",
+   "round": 3,
+   "home": "Ungarn",
+   "away": "Slovenien",
+   "kickoff": "2026-12-05T19:00:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r3-fro-ukr",
+   "round": 3,
+   "home": "Færøerne",
+   "away": "Ukraine",
+   "kickoff": "2026-12-05T19:30:00Z",
+   "gruppe": "E"
+  },
+  {
+   "id": "r4-rou-mkd",
+   "round": 4,
+   "home": "Rumænien",
+   "away": "Nordmakedonien",
+   "kickoff": "2026-12-06T16:30:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r4-cze-cro",
+   "round": 4,
+   "home": "Tjekkiet",
+   "away": "Kroatien",
+   "kickoff": "2026-12-06T17:00:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r4-ger-srb",
+   "round": 4,
+   "home": "Tyskland",
+   "away": "Serbien",
+   "kickoff": "2026-12-06T17:00:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r4-nor-sui",
+   "round": 4,
+   "home": "Norge",
+   "away": "Schweiz",
+   "kickoff": "2026-12-06T19:00:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r4-ned-aut",
+   "round": 4,
+   "home": "Holland",
+   "away": "Østrig",
+   "kickoff": "2026-12-06T19:30:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r4-swe-svk",
+   "round": 4,
+   "home": "Sverige",
+   "away": "Slovakiet",
+   "kickoff": "2026-12-06T19:30:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r5-tur-esp",
+   "round": 5,
+   "home": "Tyrkiet",
+   "away": "Spanien",
+   "kickoff": "2026-12-07T15:30:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r5-slo-mne",
+   "round": 5,
+   "home": "Slovenien",
+   "away": "Montenegro",
+   "kickoff": "2026-12-07T16:30:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r5-pol-ukr",
+   "round": 5,
+   "home": "Polen",
+   "away": "Ukraine",
+   "kickoff": "2026-12-07T17:00:00Z",
+   "gruppe": "E"
+  },
+  {
+   "id": "r5-gre-den",
+   "round": 5,
+   "home": "Grækenland",
+   "away": "Danmark",
+   "kickoff": "2026-12-07T18:00:00Z",
+   "gruppe": "C"
+  },
+  {
+   "id": "r5-isl-hun",
+   "round": 5,
+   "home": "Island",
+   "away": "Ungarn",
+   "kickoff": "2026-12-07T19:00:00Z",
+   "gruppe": "A"
+  },
+  {
+   "id": "r5-fra-fro",
+   "round": 5,
+   "home": "Frankrig",
+   "away": "Færøerne",
+   "kickoff": "2026-12-07T19:30:00Z",
+   "gruppe": "E"
+  },
+  {
+   "id": "r6-sui-rou",
+   "round": 6,
+   "home": "Schweiz",
+   "away": "Rumænien",
+   "kickoff": "2026-12-08T16:30:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r6-aut-cze",
+   "round": 6,
+   "home": "Østrig",
+   "away": "Tjekkiet",
+   "kickoff": "2026-12-08T17:00:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r6-svk-ger",
+   "round": 6,
+   "home": "Slovakiet",
+   "away": "Tyskland",
+   "kickoff": "2026-12-08T17:00:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r6-mkd-nor",
+   "round": 6,
+   "home": "Nordmakedonien",
+   "away": "Norge",
+   "kickoff": "2026-12-08T19:00:00Z",
+   "gruppe": "B"
+  },
+  {
+   "id": "r6-cro-ned",
+   "round": 6,
+   "home": "Kroatien",
+   "away": "Holland",
+   "kickoff": "2026-12-08T19:30:00Z",
+   "gruppe": "D"
+  },
+  {
+   "id": "r6-srb-swe",
+   "round": 6,
+   "home": "Serbien",
+   "away": "Sverige",
+   "kickoff": "2026-12-08T19:30:00Z",
+   "gruppe": "F"
+  },
+  {
+   "id": "r7-fro-pol",
+   "round": 7,
+   "home": "Færøerne",
+   "away": "Polen",
+   "kickoff": "2026-12-09T17:00:00Z",
+   "gruppe": "E"
+  },
+  {
+   "id": "r7-ukr-fra",
+   "round": 7,
+   "home": "Ukraine",
+   "away": "Frankrig",
+   "kickoff": "2026-12-09T19:30:00Z",
+   "gruppe": "E"
+  }
+ ]
+}

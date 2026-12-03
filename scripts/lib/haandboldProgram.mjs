@@ -70,6 +70,35 @@ export const VM2027_FORMAT = {
   point: { sejr: 2, uafgjort: 1 },
   videre: { indledende: 3, hoved: 2 },
   hovedgrupper: { I: ['A', 'B'], II: ['C', 'D'], III: ['E', 'F'], IV: ['G', 'H'] },
+  faser: VM_FASER,
+  titel: 'Håndbold-VM 2027 (herrer)',
+  holdFil: 'src/data/haandboldVm2027Hold.js',
+};
+
+// DAME-EM 2026 (24 hold, 6 grupper à 4 → 2 hovedrundegrupper à 6 → semi-
+// finaler). Ingen kvartfinaler. Samme regler som VM 2027 ellers — det er
+// samme maskineri, og hver konstant efterprøves mod siden på samme måde.
+// Placeringskampen om 5. pladsen (18/12) er IKKE med i programmet:
+// ejeren vil have den med på finaledagen (3/12 2026), men faseKampe
+// (functions-platform/faseKampe.js V4 og V9) kan i dag hverken lægge en kamp
+// fra 18/12 i finaledagens runde eller parre to treere fra hovedrunden. Det
+// er en opfølgning før 18/12 — ikke noget, programmet må gætte sig til.
+export const EM2026_DAMER_FASER = VM_FASER.filter((f) => f.noegle !== 'kvart');
+export const EM2026_DAMER_FORMAT = {
+  antalHold: 24,
+  grupper: ['A', 'B', 'C', 'D', 'E', 'F'],
+  holdPrGruppe: 4,
+  kampe: { indledende: 36, hoved: 24, semi: 2, finale: 2 },
+  // Siden: «All times are UTC+1» — Tjekkiet, Polen og Slovakiet er CET i
+  // december. (Rumænien og Tyrkiet er det ikke, men siden skriver ALLE tider
+  // i UTC+1; zonen her er sidens påstand, efterprøvet dag for dag.)
+  tidszone: 'Europe/Berlin',
+  point: { sejr: 2, uafgjort: 1 },
+  videre: { indledende: 2, hoved: 2 },
+  hovedgrupper: { I: ['A', 'B', 'C'], II: ['D', 'E', 'F'] },
+  faser: EM2026_DAMER_FASER,
+  titel: 'Håndbold-EM 2026 (damer)',
+  holdFil: 'src/data/haandboldEm2026DamerHold.js',
 };
 
 /**
@@ -308,7 +337,7 @@ function tjekTabel(t, videre, format) {
  *   fixtures SORTERET (kickoff, id), med `gruppe`
  */
 export function byggGrupper({ tabeller, fixtures, hold, format }) {
-  const navnFor = (noegle) => VM_FASER.find((f) => f.noegle === noegle).navn;
+  const navnFor = (noegle) => (format.faser || VM_FASER).find((f) => f.noegle === noegle).navn;
   const medlemmer = new Map(format.grupper.map((g) => [g, []]));
   const gruppeAf = new Map();
   for (const fx of fixtures) {
@@ -333,7 +362,7 @@ export function byggGrupper({ tabeller, fixtures, hold, format }) {
     tjekTabel(t, format.videre.indledende, format);
     const paaSiden = t.koder.map((kode) => {
       const h = holdForKode(kode, hold);
-      if (!h) throw new Error(`${t.hvor}: holdkoden «${kode}» i team_order findes ikke i src/data/haandboldVm2027Hold.js — ret holdfilen (hbKode/aliaser), der gættes ikke.`);
+      if (!h) throw new Error(`${t.hvor}: holdkoden «${kode}» i team_order findes ikke i ${format.holdFil} — ret holdfilen (hbKode/aliaser), der gættes ikke.`);
       return h.name;
     });
     const kampene = medlemmer.get(g);
@@ -384,11 +413,11 @@ export function byggGrupper({ tabeller, fixtures, hold, format }) {
 }
 
 /** Holdet for en kode — eller kast. Aldrig en pladsholder i den indledende runde. */
-function holdEllerKast(side, kamp, hold) {
+function holdEllerKast(side, kamp, hold, holdFil = VM2027_FORMAT.holdFil) {
   const hvor = `Kamp nr. ${kamp.nr} (${kamp.sektion.join(' › ')})`;
   if (!side?.kode) throw new Error(`${hvor}: holdet er ${side?.pladsholder ? `pladsholderen «${side.pladsholder}»` : 'tomt'} — den indledende runde skal have rigtige hold.`);
   const t = holdForKode(side.kode, hold);
-  if (!t) throw new Error(`${hvor}: holdkoden «${side.kode}» findes ikke i src/data/haandboldVm2027Hold.js — ret holdfilen (hbKode/aliaser), der gættes ikke.`);
+  if (!t) throw new Error(`${hvor}: holdkoden «${side.kode}» findes ikke i ${holdFil} — ret holdfilen (hbKode/aliaser), der gættes ikke.`);
   return t;
 }
 
@@ -407,15 +436,15 @@ export function byggProgram(wikitekst, { hold = HAANDBOLD_VM2027_HOLD, format = 
     const fundet = kampe.filter((k) => k.fase === fase).length;
     if (fundet !== n) throw new Error(`Fasen «${fase}» har ${fundet} kampe på siden, men formatet siger ${n}. Intet er skrevet.`);
   }
-  const { faser, rundeForDato } = byggFaser(kampe);
+  const { faser, rundeForDato } = byggFaser(kampe, format.faser || VM_FASER);
 
   const indledende = kampe.filter((k) => k.fase === 'indledende');
   const fixtures = [];
   const usikreTider = [];
   const pr = new Map(); // gruppe → {hold:Set, kampe:n, pr hold}
   for (const k of indledende) {
-    const h = holdEllerKast(k.hjemme, k, hold);
-    const u = holdEllerKast(k.ude, k, hold);
+    const h = holdEllerKast(k.hjemme, k, hold, format.holdFil);
+    const u = holdEllerKast(k.ude, k, hold, format.holdFil);
     if (h === u) throw new Error(`Kamp nr. ${k.nr}: ${h.name} møder sig selv.`);
     if (!k.tid) {
       throw new Error(`Kamp nr. ${k.nr} (${h.name}–${u.name}, ${k.dato}) har intet tidspunkt. `
@@ -480,24 +509,24 @@ export function utcTekst(min) {
 /** Wikipedias adresse for en side (til kildeangivelsen). */
 export const wikiSideUrl = (titel) => `https://en.wikipedia.org/wiki/${encodeURIComponent(String(titel).replace(/ /g, '_')).replace(/%27/g, "'")}`;
 
-// Noten nævner de faser, der er én runde — afledt af VM_FASER, ikke skrevet.
-const ENRUNDE_NAVNE = (() => {
-  const n = VM_FASER.filter((f) => f.enRunde).map((f) => f.bestemt.toLowerCase());
+// Noten nævner de faser, der er én runde — afledt af faserne, ikke skrevet.
+const enRundeNavne = (faser = VM_FASER) => {
+  const n = faser.filter((f) => f.enRunde).map((f) => f.bestemt.toLowerCase());
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} og ${n.at(-1)}` : n.join('');
-})();
+};
 
 /**
  * Filen, scriptet skriver (scripts/haandbold-vm2027-program.json). seed-football
  * læser `fixtures` og viser `_note`; `faser` og `grupper` kopieres ordret til
  * scripts/games.mjs (game.faser og game.grupper — games.test.mjs binder dem).
  */
-export function programFil(p, { titel, revid = null, hentet = null }) {
+export function programFil(p, { titel, revid = null, hentet = null, format = VM2027_FORMAT }) {
   const dato = hentet ? String(hentet).slice(0, 10) : 'ukendt dato';
   return {
-    _note: `Håndbold-VM 2027 (herrer), den indledende runde: ${p.fixtures.length} kampe. Bygget af scripts/haandbold-program.mjs `
+    _note: `${format.titel}, den indledende runde: ${p.fixtures.length} kampe. Bygget af scripts/haandbold-program.mjs `
       + `fra Wikipedia («${titel}», revision ${revid ?? 'ukendt'}, hentet ${dato}); indholdet er CC BY-SA 4.0. `
       + `kickoff er UTC (siden angiver lokal tid ${utcTekst(p.forskydningMin)}). id = r{runde}-{hjemmekode}-{udekode}, runde = spilledag med mindst én medtaget kamp `
-      + `(${ENRUNDE_NAVNE} er dog hver én runde, også over flere datoer: sidsteDato). `
+      + `(${enRundeNavne(format.faser)} er dog hver én runde, også over flere datoer: sidsteDato). `
       + 'kickoffSenest står kun, hvor siden har et tidsvindue — deadline er da det tidligste. '
       + 'kickoffSenest og gruppe når IKKE kampene i databasen (seed-football skriver kun round, home, away, kickoff, Elo og odds); vinduet huskes kun her, '
       + 'men gruppen når spillet via grupper. faser og grupper er game.faser og game.grupper (holdene i programrækkefølge) og kopieres ordret til scripts/games.mjs. '

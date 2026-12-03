@@ -1,0 +1,1652 @@
+<!-- Fixture til scripts/lib/haandboldProgram.test.mjs. Kilde: Wikipedia, «2026 European Women's Handball Championship» (https://en.wikipedia.org/wiki/2026_European_Women's_Handball_Championship), revision ukendt, hentet 2026-12-03T08:34:32.409Z. Indholdet er CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Beskåret til kampene af scripts/haandbold-program.mjs --skriv; ret aldrig i hånden. -->
+==Preliminary round==
+''All times are [[Central European Time|UTC+1]].''<ref>{{Cite web|url=https://www.eurohandball.com/en/news/en/ehf-confirms-throw-off-times-for-women-s-ehf-euro-2026/|title=EHF confirms throw-off times for Women’s EHF EURO 2026|date=22 April 2026|website=eurohandball.com}}</ref>
+
+===Tiebreakers===
+In the group stages (preliminary and main rounds), teams are ranked according to points (2 points for a win, 1 point for a draw, 0 points for a loss). If two or more teams have the same number of points, the ranking will be determined as follows:
+;During the round matches:
+# Superior goal difference from all group matches;
+# Higher number of goals scored in all group matches;
+# Alphabetical order.
+;After completion of the round matches:
+#Highest number of points in matches between the teams directly involved;
+#Superior goal difference in matches between the teams directly involved;
+#Highest number of goals scored in matches between the teams directly involved;
+#Superior goal difference in all matches of the group;
+#Highest number of plus goals in all matches of the group;
+If the ranking of one of these teams is determined, the above criteria are consecutively followed until the ranking of all teams is determined. If no ranking can be determined, a decision shall be obtained by EHF through drawing of lots.
+
+===Group A===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=3 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=HUN, MNE, SLO, ISL
+
+|win_HUN=0 |draw_HUN=0 |loss_HUN=0 |gf_HUN=0 |ga_HUN=0
+|win_MNE=0 |draw_MNE=0 |loss_MNE=0 |gf_MNE=0 |ga_MNE=0
+|win_SLO=0 |draw_SLO=0 |loss_SLO=0 |gf_SLO=0 |ga_SLO=0
+|win_ISL=0 |draw_ISL=0 |loss_ISL=0 |gf_ISL=0 |ga_ISL=0
+
+|name_HUN={{hbw|HUN}}
+|name_MNE={{hbw|MNE}}
+|name_SLO={{hbw|SLO}}
+|name_ISL={{hbw|ISL}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=3 December 2026
+|time=17:30
+|team1={{hbw-rt|SLO}}
+|score=
+|team2={{hbw|ISL}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101001/Slovenia-Iceland/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=Lidacka, Lesiak
+|refnat=POL
+}}
+{{handballbox
+|date=3 December 2026
+|time=20:00
+|team1={{hbw-rt|HUN}}
+|score=
+|team2={{hbw|MNE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101002/Hungary-Montenegro/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=Bolic, Hurich
+|refnat=AUT
+}}
+----
+{{handballbox
+|date=5 December 2026
+|time=17:30
+|team1={{hbw-rt|MNE}}
+|score=
+|team2={{hbw|ISL}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101004/Montenegro-Iceland/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=5 December 2026
+|time=20:00
+|team1={{hbw-rt|HUN}}
+|score=
+|team2={{hbw|SLO}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101003/Hungary-Slovenia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=7 December 2026
+|time=17:30
+|team1={{hbw-rt|SLO}}
+|score=
+|team2={{hbw|MNE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101006/Slovenia-Montenegro/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=7 December 2026
+|time=20:00
+|team1={{hbw-rt|ISL}}
+|score=
+|team2={{hbw|HUN}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101005/Iceland-Hungary/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Oradea Arena]], [[Oradea]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group B===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=4 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=NOR, ROU, SUI, MKD
+
+|win_NOR=0 |draw_NOR=0 |loss_NOR=0 |gf_NOR=0 |ga_NOR=0
+|win_ROU=0 |draw_ROU=0 |loss_ROU=0 |gf_ROU=0 |ga_ROU=0 |status_ROU=H
+|win_SUI=0 |draw_SUI=0 |loss_SUI=0 |gf_SUI=0 |ga_SUI=0
+|win_MKD=0 |draw_MKD=0 |loss_MKD=0 |gf_MKD=0 |ga_MKD=0
+
+|name_NOR={{hbw|NOR}}
+|name_ROU={{hbw|ROU}}
+|name_SUI={{hbw|SUI}}
+|name_MKD={{hbw|MKD}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=4 December 2026
+|time=17:30
+|team1={{hbw-rt|SUI}}
+|score=
+|team2={{hbw|MKD}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101007/Switzerland-NorthMacedonia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=Barysas, Petrušis
+|refnat=LTU
+}}
+{{handballbox
+|date=4 December 2026
+|time=20:00
+|team1={{hbw-rt|NOR}}
+|score=
+|team2={{hbw|ROU}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101008/Norway-Romania/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=Weijmans, Wolbertus
+|refnat=NED
+}}
+----
+{{handballbox
+|date=6 December 2026
+|time=17:30
+|team1={{hbw-rt|ROU}}
+|score=
+|team2={{hbw|MKD}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101010/Romania-NorthMacedonia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=6 December 2026
+|time=20:00
+|team1={{hbw-rt|NOR}}
+|score=
+|team2={{hbw|SUI}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101009/Norway-Switzerland/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=8 December 2026
+|time=17:30
+|team1={{hbw-rt|SUI}}
+|score=
+|team2={{hbw|ROU}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101012/Switzerland-Romania/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=8 December 2026
+|time=20:00
+|team1={{hbw-rt|MKD}}
+|score=
+|team2={{hbw|NOR}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101011/NorthMacedonia-Norway/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group C===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=3 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=DEN, ESP, TUR, GRE
+
+|win_DEN=0 |draw_DEN=0 |loss_DEN=0 |gf_DEN=0 |ga_DEN=0
+|win_ESP=0 |draw_ESP=0 |loss_ESP=0 |gf_ESP=0 |ga_ESP=0
+|win_TUR=0 |draw_TUR=0 |loss_TUR=0 |gf_TUR=0 |ga_TUR=0 |status_TUR=H
+|win_GRE=0 |draw_GRE=0 |loss_GRE=0 |gf_GRE=0 |ga_GRE=0
+
+|name_DEN={{hbw|DEN}}
+|name_ESP={{hbw|ESP}}
+|name_TUR={{hbw|TUR}}
+|name_GRE={{hbw|GRE}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=3 December 2026
+|time=16:30
+|team1={{hbw-rt|TUR}}
+|score=
+|team2={{hbw|GRE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101013/T%C3%BCrkiye-Greece/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=Antić, Jakovljević
+|refnat=SRB
+}}
+{{handballbox
+|date=3 December 2026
+|time=19:00
+|team1={{hbw-rt|DEN}}
+|score=
+|team2={{hbw|ESP}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101014/Denmark-Spain/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=Covalciuc, Covalciuc
+|refnat=MDA
+}}
+----
+{{handballbox
+|date=5 December 2026
+|time=16:30
+|team1={{hbw-rt|ESP}}
+|score=
+|team2={{hbw|GRE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101016/Spain-Greece/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=5 December 2026
+|time=19:00
+|team1={{hbw-rt|DEN}}
+|score=
+|team2={{hbw|TUR}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101015/Denmark-T%C3%BCrkiye/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=7 December 2026
+|time=16:30
+|team1={{hbw-rt|TUR}}
+|score=
+|team2={{hbw|ESP}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101018/T%C3%BCrkiye-Spain/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=7 December 2026
+|time=19:00
+|team1={{hbw-rt|GRE}}
+|score=
+|team2={{hbw|DEN}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101017/Greece-Denmark/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Antalya Sports Hall]], [[Antalya]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group D===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=4 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=NED, CZE, AUT, CRO
+
+|win_NED=0 |draw_NED=0 |loss_NED=0 |gf_NED=0 |ga_NED=0
+|win_CZE=0 |draw_CZE=0 |loss_CZE=0 |gf_CZE=0 |ga_CZE=0 |status_CZE=H
+|win_AUT=0 |draw_AUT=0 |loss_AUT=0 |gf_AUT=0 |ga_AUT=0
+|win_CRO=0 |draw_CRO=0 |loss_CRO=0 |gf_CRO=0 |ga_CRO=0
+
+|name_NED={{hbw|NED}}
+|name_CZE={{hbw|CZE}}
+|name_AUT={{hbw|AUT}}
+|name_CRO={{hbw|CRO}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=4 December 2026
+|time=18:00
+|team1={{hbw-rt|AUT}}
+|score=
+|team2={{hbw|CRO}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101019/Austria-Croatia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=Oyarzun, Zaragüeta
+|refnat=ESP
+}}
+{{handballbox
+|date=4 December 2026
+|time=20:30
+|team1={{hbw-rt|NED}}
+|score=
+|team2={{hbw|CZE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101020/Netherlands-Czechia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=Bozhinovski, Nachevski
+|refnat=MKD
+}}
+----
+{{handballbox
+|date=6 December 2026
+|time=18:00
+|team1={{hbw-rt|CZE}}
+|score=
+|team2={{hbw|CRO}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101022/Czechia-Croatia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=6 December 2026
+|time=20:30
+|team1={{hbw-rt|NED}}
+|score=
+|team2={{hbw|AUT}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101021/Netherlands-Austria/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=8 December 2026
+|time=18:00
+|team1={{hbw-rt|AUT}}
+|score=
+|team2={{hbw|CZE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101024/Austria-Czechia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=8 December 2026
+|time=20:30
+|team1={{hbw-rt|CRO}}
+|score=
+|team2={{hbw|NED}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101023/Croatia-Netherlands/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Arena Brno]], [[Brno]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group E===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=5 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=FRA, POL, FRO, UKR
+
+|win_FRA=0 |draw_FRA=0 |loss_FRA=0 |gf_FRA=0 |ga_FRA=0
+|win_POL=0 |draw_POL=0 |loss_POL=0 |gf_POL=0 |ga_POL=0 |status_POL=H
+|win_FRO=0 |draw_FRO=0 |loss_FRO=0 |gf_FRO=0 |ga_FRO=0
+|win_UKR=0 |draw_UKR=0 |loss_UKR=0 |gf_UKR=0 |ga_UKR=0
+
+|name_FRA={{hbw|FRA}}
+|name_POL={{hbw|POL}}
+|name_FRO={{hbw|FRO}}
+|name_UKR={{hbw|UKR}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=5 December 2026
+|time=18:00
+|team1={{hbw-rt|FRA}}
+|score=
+|team2={{hbw|POL}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101026/France-Poland/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=Balvan, Praštalo
+|refnat=BIH
+}}
+{{handballbox
+|date=5 December 2026
+|time=20:30
+|team1={{hbw-rt|FRO}}
+|score=
+|team2={{hbw|UKR}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101025/FaroeIslands-Ukraine/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=Martins, Martins
+|refnat=POR
+}}
+----
+{{handballbox
+|date=7 December 2026
+|time=18:00
+|team1={{hbw-rt|POL}}
+|score=
+|team2={{hbw|UKR}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101028/Poland-Ukraine/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=7 December 2026
+|time=20:30
+|team1={{hbw-rt|FRA}}
+|score=
+|team2={{hbw|FRO}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101027/France-FaroeIslands/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=9 December 2026
+|time=18:00
+|team1={{hbw-rt|FRO}}
+|score=
+|team2={{hbw|POL}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101030/FaroeIslands-Poland/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=9 December 2026
+|time=20:30
+|team1={{hbw-rt|UKR}}
+|score=
+|team2={{hbw|FRA}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101029/Ukraine-France/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group F===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=4 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=SWE, GER, SVK, SRB
+
+|win_SWE=0 |draw_SWE=0 |loss_SWE=0 |gf_SWE=0 |ga_SWE=0
+|win_GER=0 |draw_GER=0 |loss_GER=0 |gf_GER=0 |ga_GER=0
+|win_SVK=0 |draw_SVK=0 |loss_SVK=0 |gf_SVK=0 |ga_SVK=0 |status_SVK=H
+|win_SRB=0 |draw_SRB=0 |loss_SRB=0 |gf_SRB=0 |ga_SRB=0
+
+|name_SWE={{hbw|SWE}}
+|name_GER={{hbw|GER}}
+|name_SVK={{hbw|SVK}}
+|name_SRB={{hbw|SRB}}
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q
+
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Main round|Main round]]
+}}
+
+{{handballbox
+|date=4 December 2026
+|time=18:00
+|team1={{hbw-rt|SWE}}
+|score=
+|team2={{hbw|GER}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101032/Sweden-Germany/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=Backović, Palačković
+|refnat=SLO
+}}
+{{handballbox
+|date=4 December 2026
+|time=20:30
+|team1={{hbw-rt|SVK}}
+|score=
+|team2={{hbw|SRB}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101031/Slovakia-Serbia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=Nygaard, Primdahl
+|refnat=DEN
+}}
+----
+{{handballbox
+|date=6 December 2026
+|time=18:00
+|team1={{hbw-rt|GER}}
+|score=
+|team2={{hbw|SRB}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101034/Germany-Serbia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=6 December 2026
+|time=20:30
+|team1={{hbw-rt|SWE}}
+|score=
+|team2={{hbw|SVK}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101033/Sweden-Slovakia/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=8 December 2026
+|time=18:00
+|team1={{hbw-rt|SVK}}
+|score=
+|team2={{hbw|GER}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101036/Slovakia-Germany/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=8 December 2026
+|time=20:30
+|team1={{hbw-rt|SRB}}
+|score=
+|team2={{hbw|SWE}}
+|report=https://ehfeuro.eurohandball.com/women/2026/matches/details/202612010101035/Serbia-Sweden/
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Tipos aréna]], [[Bratislava]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+==Main round==
+Points and goals gained in the preliminary group against teams that advance will be transferred to the main round.
+
+===Group I===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=10 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=A1, B1, C1, A2, B2, C2
+
+|win_A1=0 |draw_A1=0 |loss_A1=0 |gf_A1=0 |ga_A1=0
+|win_B1=0 |draw_B1=0 |loss_B1=0 |gf_B1=0 |ga_B1=0
+|win_C1=0 |draw_C1=0 |loss_C1=0 |gf_C1=0 |ga_C1=0
+|win_A2=0 |draw_A2=0 |loss_A2=0 |gf_A2=0 |ga_A2=0
+|win_B2=0 |draw_B2=0 |loss_B2=0 |gf_B2=0 |ga_B2=0
+|win_C2=0 |draw_C2=0 |loss_C2=0 |gf_C2=0 |ga_C2=0
+
+|name_A1=A1
+|name_B1=B1
+|name_C1=C1
+|name_A2=A2
+|name_B2=B2
+|name_C2=C2
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q |result3=F
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Semifinals|Semifinals]]
+|col_F=yellow1|text_F=[[#Fifth place game|Fifth place game]]
+}}
+
+{{handballbox
+|date=10 December 2026
+|time=
+|team1=C1
+|score=
+|team2=B2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=10 December 2026
+|time=
+|team1=A2
+|score=
+|team2=C2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=10 December 2026
+|time=
+|team1=A1
+|score=
+|team2=B1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=12 December 2026
+|time=
+|team1=C1
+|score=
+|team2=B1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=12 December 2026
+|time=
+|team1=A1
+|score=
+|team2=C2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=12 December 2026
+|time=
+|team1=A2
+|score=
+|team2=B2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=14 December 2026
+|time=
+|team1=A1
+|score=
+|team2=B2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=14 December 2026
+|time=
+|team1=A2
+|score=
+|team2=C1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=14 December 2026
+|time=
+|team1=B1
+|score=
+|team2=C2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=A1
+|score=
+|team2=C1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=A2
+|score=
+|team2=B1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=B2
+|score=
+|team2=C2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[BTarena]], [[Cluj-Napoca]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Group II===
+{{#invoke:Sports table|main|style=WDL
+|update=future |start_date=11 December 2026
+|source=[https://ehfeuro.eurohandball.com/women/2026/standings/Xg2Ubz1_S9dxy0p0unxCBg/FinalTournament/ EHF]
+|winpoints=2
+
+|team_order=D1, E1, F1, D2, E2, F2
+
+|win_D1=0 |draw_D1=0 |loss_D1=0 |gf_D1=0 |ga_D1=0
+|win_E1=0 |draw_E1=0 |loss_E1=0 |gf_E1=0 |ga_E1=0
+|win_F1=0 |draw_F1=0 |loss_F1=0 |gf_F1=0 |ga_F1=0
+|win_D2=0 |draw_D2=0 |loss_D2=0 |gf_D2=0 |ga_D2=0
+|win_E2=0 |draw_E2=0 |loss_E2=0 |gf_E2=0 |ga_E2=0
+|win_F2=0 |draw_F2=0 |loss_F2=0 |gf_F2=0 |ga_F2=0
+
+|name_D1=D1
+|name_E1=E1
+|name_F1=F1
+|name_D2=D2
+|name_E2=E2
+|name_F2=F2
+
+|class_rules = 1) points; 2) head-to-head points; 3) head-to-head goal difference; 4) head-to-head number of goals scored; 5) goal difference.
+
+|result1=Q |result2=Q |result3=F
+|res_col_header=Q
+|col_Q=green1 |text_Q=[[#Semifinals|Semifinals]]
+|col_F=yellow1|text_F=[[#Fifth place game|Fifth place game]]
+}}
+
+{{handballbox
+|date=11 December 2026
+|time=
+|team1=F1
+|score=
+|team2=E2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=11 December 2026
+|time=
+|team1=D2
+|score=
+|team2=F2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=11 December 2026
+|time=
+|team1=D1
+|score=
+|team2=E1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=13 December 2026
+|time=
+|team1=F1
+|score=
+|team2=E1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=13 December 2026
+|time=
+|team1=D1
+|score=
+|team2=F2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=13 December 2026
+|time=
+|team1=D2
+|score=
+|team2=E2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=D1
+|score=
+|team2=E2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=D2
+|score=
+|team2=F1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=15 December 2026
+|time=
+|team1=E1
+|score=
+|team2=F2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=16 December 2026
+|time=
+|team1=D1
+|score=
+|team2=F1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=16 December 2026
+|time=
+|team1=D2
+|score=
+|team2=E1
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+{{handballbox
+|date=16 December 2026
+|time=
+|team1=E2
+|score=
+|team2=F2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+==Knockout stage==
+===Bracket===
+{{#invoke:RoundN|N4
+|widescore=yes|bold_winner=high
+|3rdplace=yes
+<!-- Date-Place/Team 1/Score 1/Team 2/Score 2 -->
+<!-- semi finals -->
+|18 December|I1||II2|
+|18 December|II1||I2|
+<!-- final -->
+|20 December||||
+<!-- third place -->
+|20 December||||
+}}
+
+===Semifinals===
+{{handballbox
+|date=18 December 2026
+|time=17:45
+|team1=
+|score=
+|team2=
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+----
+{{handballbox
+|date=18 December 2026
+|time=20:30
+|team1=
+|score=
+|team2=
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Fifth place game===
+{{handballbox
+|date=18 December 2026
+|time=15:00
+|team1=I3
+|score=
+|team2=II3
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Third place game===
+{{handballbox
+|date=20 December 2026
+|time=15:15
+|team1=LSF1
+|score=
+|team2=LSF2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
+===Final===
+{{handballbox
+|date=20 December 2026
+|time=18:00
+|team1=WSF1
+|score=
+|team2=WSF2
+|report=
+|goals1=
+|goals2=
+|HT=
+|twomin1=
+|yellow1=
+|red1=
+|twomin2=
+|yellow2=
+|red2=
+|stadium=[[Spodek]], [[Katowice]]
+|attendance=
+|referee=
+|refnat=
+}}
+
