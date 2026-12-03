@@ -273,3 +273,50 @@ describe('Drift: linjen og den ene alarm', () => {
     expect(fetchForSpil(db, FV, { gameId: 'superliga2627' })).toBeUndefined();
   });
 });
+
+describe('MUTATIONSHULLER — knapperne, cache-fejl, standardlevetid og advarselsgrænse', () => {
+  it('fetchForSpil med {manuel:true}: knappen må til 92, skemaet stoppes ved 75 (samme døgn, samme dokument)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NU);
+    vi.stubGlobal('fetch', kilde());
+    try {
+      const g = { gameId: 'hem2026-damer', kvote: { kilde: 'highlightly' } };
+      const db = fakeDb({ dag: '2026-12-03', brugt: 80 });
+      await expect(fetchForSpil(db, FV, g)('https://x/a')).rejects.toThrow(/KVOTE:/);
+      await expect(fetchForSpil(db, FV, g, { manuel: true })('https://x/a')).resolves.toMatchObject({ ok: true });
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it('en fejlet cache-skrivning koster IKKE det betalte svar (vagten kaster ikke, svaret leveres)', async () => {
+    const db = fakeDb();
+    const basis = db.collection;
+    db.collection = (n) => {
+      const c = basis(n);
+      const ref = c.doc();
+      return { doc: () => ({ ...ref, set: async () => { throw new Error('skriv fejlede'); } }) };
+    };
+    const advarsel = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const r = await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: kilde({ body: { data: [1] } }), nowFn: () => NU })('u');
+      expect(await r.json()).toEqual({ data: [1] });
+      expect(advarsel).toHaveBeenCalled();
+    } finally { advarsel.mockRestore(); }
+  });
+
+  it('standardlevetiden er 5 min: et kald uden kvoteTtlMs serveres fra cache ved +4:59, men ikke ved +5:00', async () => {
+    expect(TTL_MS).toBe(5 * 60 * 1000);
+    const f = kilde();
+    const db = fakeDb();
+    const ny = (t) => lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => t });
+    await ny(NU)('u');
+    await ny(NU + 299000)('u');
+    expect(f).toHaveBeenCalledTimes(1);
+    await ny(NU + 300000)('u');
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('kvoteLinje: gul advarsel fra 65 kald (loft − 10), ikke ved 64', () => {
+    expect(kvoteLinje({ brugt: LOFT.skema - 11, remaining: null, limit: null }).niveau).toBe('ok');
+    expect(kvoteLinje({ brugt: LOFT.skema - 10, remaining: null, limit: null }).niveau).toBe('advarsel');
+  });
+});

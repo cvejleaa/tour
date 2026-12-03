@@ -459,6 +459,11 @@ describe('⬇️ Synk resultater nu — manuel udløsning af resultat-synken', (
     // Næste skridt er KNAPPEN lige nedenfor — ikke en guide, der beskrev en
     // vej, som kun gik gennem Firebase-konsollen.
     expect(screen.getByText(/brug ✍️ Sæt eller ret facit i hånden nedenfor/)).toBeInTheDocument();
+    // Et spil UDEN dagskvote må ikke få Highlightlys to særgrunde (tre døgn,
+    // uafgjort knockoutkamp) — de er forkerte for kilder, der tjekker hele sæsonen.
+    const linje = screen.getByText(/Intet manglede/).textContent;
+    expect(linje).toContain('Står en kamp stadig uden facit, har kilden det ikke endnu — brug ✍️');
+    expect(linje).not.toMatch(/tre døgn|knockoutkamp/);
     expect(screen.getByRole('button', { name: /Sæt eller ret facit i hånden/ })).toBeInTheDocument();
     expect(screen.queryByText(/admin-guiden/)).not.toBeInTheDocument();
     expect(screen.queryByText(/fik nyt facit/)).not.toBeInTheDocument();

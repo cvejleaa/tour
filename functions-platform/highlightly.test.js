@@ -381,3 +381,132 @@ describe('kernen + Highlightly — facit, også for en vendt knockoutkamp', () =
     expect(db._spil).toEqual({});
   });
 });
+
+// --- Test Manager: huller fundet ved mutationstest ---------------------------
+
+describe('MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser', () => {
+  it('Finished: afvises, når KUN hjemmemålene eller KUN udemålene afviger fra current', () => {
+    // halvlegene = 30-25; current 31-25 (kun hjemme) og 30-26 (kun ude)
+    expect(facitAfKamp(kamp({ cur: '31 - 25' }))).toBeNull();
+    expect(facitAfKamp(kamp({ cur: '30 - 26' }))).toBeNull();
+  });
+
+  it('dagUrl: ligaen, datoen OG den danske tidszone (ellers flytter en sen kamp til forkert dato)', () => {
+    expect(dagUrl(113967, '2026-12-03')).toBe(
+      'https://handball.highlightly.net/matches?leagueId=113967&date=2026-12-03&timezone=Europe%2FCopenhagen',
+    );
+  });
+
+  it('facitDatoer: præcis 3 døgn gammel spørges stadig, 3 døgn + 1 min ikke (grænsen er inklusiv)', () => {
+    const k = [{ id: 'x', data: doc(KO_DEN_ESP) }];
+    expect(facitDatoer(k, KO_DEN_ESP + 3 * 86400000).map((d) => d.dato)).toEqual(['2026-12-03']);
+    expect(facitDatoer(k, KO_DEN_ESP + 3 * 86400000 + MIN)).toEqual([]);
+  });
+
+  it('facitDatoer: result «» (tom streng) og null tæller begge som UDEN facit — et rigtigt facit gør ikke', () => {
+    const datoer = (result) => facitDatoer([{ id: 'x', data: doc(KO_DEN_ESP, { result }) }], KO_DEN_ESP + 120 * MIN);
+    expect(datoer('')).toHaveLength(1);
+    expect(datoer(null)).toHaveLength(1);
+    expect(datoer('X')).toEqual([]);
+  });
+
+  it('resolveDocs: PRÆCIS 36 t fra dokumentets kickoff regnes stadig for samme kamp', () => {
+    const d = new Map([['r3-esp-gre', doc(Date.parse('2026-12-05T15:30:00Z'))]]);
+    const k = 'esp-gre@2026-12-07T03:30:00.000Z'; // + 36 t præcis
+    expect(highlightly.resolveDocs([k], d.keys(), d).get(k)).toBe('r3-esp-gre');
+  });
+
+  it('KNOCKOUT: en kamp afgjort INDEN 60 min (ikke uafgjort) skrives — vagten rammer kun uafgjort uden slut', async () => {
+    const nu = KO_DEN_ESP + 120 * MIN;
+    const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([kamp()]), [{ id: 'r15-den-esp', data: doc(KO_DEN_ESP, { round: 15 }) }], nu);
+    expect(ud.map((e) => [e.homeGoals, e.awayGoals])).toEqual([[30, 25], [25, 30]]);
+  });
+
+  it('KNOCKOUT: vagten virker for dokument-id\'et i BEGGE retninger (den-esp og esp-den)', async () => {
+    const uafgjort = kamp({ cur: '27 - 27', h1: '14 - 14', h2: '13 - 13' });
+    const nu = KO_DEN_ESP + 120 * MIN;
+    for (const id of ['r15-den-esp', 'r15-esp-den']) {
+      const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([uafgjort]), [{ id, data: doc(KO_DEN_ESP, { round: 15 }) }], nu);
+      expect(ud, id).toEqual([]);
+    }
+  });
+
+  it('KNOCKOUT: en GRUPPEKAMP-uafgjort skrives, selv om samme par har en knockoutkamp 2 uger senere', async () => {
+    const uafgjort = kamp({ cur: '27 - 27', h1: '14 - 14', h2: '13 - 13' });
+    const kampe = [
+      { id: 'r1-den-esp', data: doc(KO_DEN_ESP, { round: 1 }) },
+      { id: 'r15-den-esp', data: doc(Date.parse('2026-12-18T17:00:00Z'), { round: 15 }) },
+    ];
+    const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([uafgjort]), kampe, KO_DEN_ESP + 120 * MIN);
+    expect(ud.map((e) => [e.homeGoals, e.awayGoals])).toEqual([[27, 27], [27, 27]]);
+  });
+
+  it('den vendte udsendelse har MÅLENE byttet (ikke kun slut) — også uden slut og uden uafgjort', async () => {
+    const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([kamp()]), [{ id: 'r1-den-esp', data: doc(KO_DEN_ESP, { round: 1 }) }], KO_DEN_ESP + 120 * MIN);
+    expect(ud.map((e) => [e.sourceKey.split('@')[0], e.homeGoals, e.awayGoals, e.slut])).toEqual([
+      ['den-esp', 30, 25, null],
+      ['esp-den', 25, 30, null],
+    ]);
+  });
+
+  it('en kamp med ulæselig dato springes over — hele kørslen kaster ikke', async () => {
+    const f = vagtFetch([kamp({ date: 'ikke-en-dato' }), kamp({ id: 2, date: '2026-12-03T18:00:00.000Z' })]);
+    const ud = await highlightly.hentFaerdige(SYNC, f, [{ id: 'r1-den-esp', data: doc(KO_DEN_ESP, { round: 1 }) }], KO_DEN_ESP + 120 * MIN);
+    expect(ud.map((e) => e.kildeId)).toEqual(['highlightly:2', 'highlightly:2']);
+  });
+});
+
+describe('MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly)', () => {
+  const ko = Date.parse('2026-12-18T17:00:00Z');
+  const DATO = '2026-12-18T17:00:00.000Z';
+  // Provideren får kampen som «uden facit», så datoen spørges (jf. testen ovenfor).
+  const prov = {
+    ...PROVIDERS.highlightly,
+    hentFaerdige: (s, fn, _k, nu) => PROVIDERS.highlightly.hentFaerdige(s, fn, [{ id: 'x', data: { kickoff: new Date(ko) } }], nu),
+  };
+  const kor = async (docData, kildeKamp) => {
+    const db = fakeDb({ 'r15-den-esp': { home: 'Danmark', away: 'Spanien', round: 15, kickoff: new Date(ko), ...docData } });
+    const ud = await syncResultsCore(db, FV, { ...optsEM(vagtFetch([kildeKamp]), ko + 3 * 3600000), provider: prov });
+    return { db, ud };
+  };
+  const GAMMEL = { result: 'X', homeGoals: 30, awayGoals: 30, status: 'finished' };
+  const ef = (cur, desc = 'Finished after extra time') => kamp({ date: DATO, desc, cur, h1: '15 - 15', h2: '15 - 15' });
+
+  it('kilden står ikke længere ved et slut: det GAMLE slut slettes (FieldValue.delete), ikke efterladt ved siden af facit', async () => {
+    const { db, ud } = await kor(
+      { ...GAMMEL, slut: { home: 35, away: 34, afgjort: 'forlaenget' }, round: 1 },
+      kamp({ date: DATO, desc: 'Finished', cur: '30 - 30', h1: '15 - 15', h2: '15 - 15' }),
+    );
+    expect(ud.updated).toBe(1);
+    expect(db._docs.get('r15-den-esp').slut).toBe('__del');
+  });
+
+  it('et NYT slut afløser det gamle — og overskrives IKKE af en sletning', async () => {
+    const { db, ud } = await kor({ ...GAMMEL, slut: { home: 35, away: 34, afgjort: 'forlaenget' } }, ef('36 - 35', 'Finished after penalties'));
+    expect(ud.updated).toBe(1);
+    expect(db._docs.get('r15-den-esp').slut).toEqual({ home: 36, away: 35, afgjort: 'straffe' });
+  });
+
+  it.each([
+    ['kun afgjort er ændret', '35 - 34', 'Finished after penalties', { home: 35, away: 34, afgjort: 'straffe' }],
+    ['kun udemål er ændret', '35 - 33', 'Finished after extra time', { home: 35, away: 33, afgjort: 'forlaenget' }],
+    ['kun hjemmemål er ændret', '36 - 34', 'Finished after extra time', { home: 36, away: 34, afgjort: 'forlaenget' }],
+  ])('skip-vagten ser forskel på slut: %s → rettes', async (_n, cur, desc, forventet) => {
+    const { db, ud } = await kor({ ...GAMMEL, slut: { home: 35, away: 34, afgjort: 'forlaenget' } }, ef(cur, desc));
+    expect(ud.updated).toBe(1);
+    expect(db._docs.get('r15-den-esp').slut).toEqual(forventet);
+  });
+
+  it('uændret facit OG uændret slut: springes over (intet skrevet)', async () => {
+    const { ud } = await kor({ ...GAMMEL, slut: { home: 35, away: 34, afgjort: 'forlaenget' } }, ef('35 - 34'));
+    expect(ud.updated).toBe(0);
+  });
+
+  it('facit i hånden uden slut, kilden siger forlænget med slut: meldes som UENIG (stillingen er ens, sluttet ikke)', async () => {
+    const { db, ud } = await kor({ ...GAMMEL, resultatKilde: 'manuel' }, ef('35 - 34'));
+    expect(ud.updated).toBe(0);
+    expect(ud.manuelle).toEqual(['r15-den-esp']);
+    expect(ud.manuelleUenige).toHaveLength(1);
+    expect(db._docs.get('r15-den-esp').slut).toBeUndefined();
+  });
+});
