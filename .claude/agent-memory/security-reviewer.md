@@ -1203,6 +1203,14 @@
   fejltekst `highlightly HTTP 401 (dato)` og intet cachet; undici-fejl
   (`fetch failed`) bærer ikke headere. Kamp-dok får kun tal (regex 1-3 cifre),
   holdnavne fra kilden bruges aldrig (pinnet id-tabel, `hasOwnProperty`).
+- **Highlightly gruppe-facit = current (BEKRÆFTET 3c38a36, node-fuzz):** `facitAfKamp`
+  uden `knockout` giver kun `parseScore(current)` videre (regex 1-3 cifre → heltal);
+  `1e3`, `-1`, `24.5`, 4 cifre, HTML-hale, objekt med toString, `__proto__`-current
+  → null. Ingen nøgle/kvote/auth/regel rørt. Fixture 2026-12-03 kun offentlige
+  kampdata (`plan.tier`, ingen headere/nøgle). Rest (formodet, ej sikkerhed):
+  `erKnockout` er fail-OPEN — mangler `knockoutFraRunde` eller rammer kickoff ikke
+  inden for MAKS-afstanden, behandles knockout som gruppe → «Finished» = current.
+  PoC: scratchpad sec-hl2/poc.cjs. Gentag ikke.
 - **`syncSuperligaResultsNow` + `manuel:true` (BEKRÆFTET f3f0863):** uauth,
   pending, approved, ukendt uid → afvist FØR kvote-vagten (0 kald, `brugt`
   uændret); gameId `__proto__`/`constructor`/`hasOwnProperty` → invalid-argument;
