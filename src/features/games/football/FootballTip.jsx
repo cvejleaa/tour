@@ -1048,7 +1048,8 @@ export default function FootballTip({ game, me, matches }) {
                     + ` ${m.home} ${live.home}, ${m.away} ${live.away}.`
                     + ` ${live.sluttet ? 'Kampen er slut, det officielle resultat er ikke nået frem endnu.'
                       : live.afbrudt ? 'Kampen er afbrudt.'
-                        : live.halvleg ? `Kampen er i gang, ${live.halvleg}${live.uret ? `, ${live.uret.replace('′', '')}. minut` : ''}.` : 'Kampen er i gang.'}`
+                        : live.halvleg ? `Kampen er i gang, ${live.halvleg}${live.uret && live.uret !== 'pause'
+                          ? `, ${live.uret.replace('+', ' plus ').replace('′', '')}. minut` : ''}.` : 'Kampen er i gang.'}`
                     // Tidsstemplet hører til opdateringen, ikke til slutfløjtet.
                     // På en sluttet kamp er "Opdateret 19.52" misvisende: tallet
                     // står nu stille, fordi kampen er forbi, ikke fordi vi kigger.

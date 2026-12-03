@@ -213,6 +213,33 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     });
     expect(db._spil.liveUr).toEqual([]);
   });
+
+  it('minut: null fra provideren giver ingen post; en dublet giver kun ÉN; kørslens tid gives videre', async () => {
+    const lang = new Date(Date.now() - 30 * 60 * 1000);
+    const db = fakeDb({ 'r1-101': { kickoff: lang }, 'r1-102': { kickoff: lang } });
+    let fikNu = null;
+    const provider = {
+      ...oversaetter,
+      async hentLive(sync, fetchFn, nowMs) {
+        fikNu = nowMs;
+        return {
+          events: [
+            { sourceKey: 'pl-101', home: 0, away: 0, status: 'anden', minut: null, statusRaw: 'x' },
+            { sourceKey: 'pl-102', home: 1, away: 0, status: 'anden', minut: 70, statusRaw: 'x' },
+            { sourceKey: 'pl-102', home: 1, away: 0, status: 'anden', minut: 71, statusRaw: 'x' },
+          ],
+          stadigIGang: new Set(['pl-101', 'pl-102']),
+        };
+      },
+    };
+    const NU = Date.now();
+    await syncLiveCore(db, FieldValue, {
+      gameId: 'pl-test', provider, sync: {}, fetchFn: fetchEksploderer, nowMs: NU,
+      only: [{ id: 'r1-101', data: { kickoff: lang } }, { id: 'r1-102', data: { kickoff: lang } }],
+    });
+    expect(fikNu).toBe(NU);
+    expect(db._spil.liveUr).toEqual([{ id: 'r1-102', minut: 70 }]);
+  });
 });
 
 // Spejlfils-pariteten. games.mjs er kilden til, hvad der SEEDES på
@@ -1143,6 +1170,12 @@ describe('pulselive mod ægte live-capture (første halvleg, kampuret)', () => {
   const fetchFn = async () => ({ ok: true, status: 200, json: async () => side });
   const sync = { competitionId: 8, season: 2026 };
 
+  it('en kamp i gang UDEN clock får minut null — aldrig «0′» (TM)', async () => {
+    const udenUr = { ...side, data: side.data.map((m) => ({ ...m, clock: '' })) };
+    const { events } = await PROVIDERS.pulselive.hentLive(sync, async () => ({ ok: true, status: 200, json: async () => udenUr }));
+    expect(events[0].minut).toBeNull();
+  });
+
   it('FirstHalf er "foerste", og kildens clock "22" bliver minut 22', async () => {
     const { events, stadigIGang } = await PROVIDERS.pulselive.hentLive(sync, fetchFn);
     expect(events).toEqual([
@@ -1163,6 +1196,8 @@ describe('slKlokMinut — Superligaens kampur af kildens halvlegs-stempler', () 
     expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T14:47:40Z'))).toBe(47); // 45+2
     expect(slKlokMinut(e('2nd half', { gameStarted: START, secondHalfStarted: ANDEN }), ms('2026-08-23T15:07:00Z'))).toBe(45);
     expect(slKlokMinut(e('2nd half', { secondHalfStarted: ANDEN }), ms('2026-08-23T15:55:00Z'))).toBe(93);
+    // Rundet NED (som et kampur): 22,65 min → 22, ikke 23 (TM: round overlevede).
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T14:23:10Z'))).toBe(22);
   });
   it('pause, forlænget, manglende/ulæseligt stempel, fremtid og over 75 min → null', () => {
     const nu = ms('2026-08-23T15:30:00Z');

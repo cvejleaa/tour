@@ -174,8 +174,9 @@ function resultsUrl(seasonId = SEASON_ID) {
  * intet minut-felt, men `properties.gameStarted` og `secondHalfStarted`
  * (observeret i fixtures/sl-live-runde5.json, AC Horsens–Lyngby 23/8 2026).
  * Første halvleg: hele minutter siden kampstart; anden: 45 + hele minutter
- * siden genstarten — samme tælling som Premier Leagues `clock` ("22" kl.
- * 20.22 for en kamp sat i gang 20.00). `nowMs` er SERVERENS tid i den kørsel,
+ * siden genstarten (hele minutter, rundet ned). Premier Leagues `clock` sås
+ * som "22" kl. ~20.22 for en kamp sat i gang 20.00 — ét observeret punkt,
+ * så de to kilder kan afvige ±1 minut; det er ikke målt. `nowMs` er SERVERENS tid i den kørsel,
  * der skriver pulsen, så minuttet hører til pulsen.
  * Alt andet → null (pause, forlænget, et manglende eller ulæseligt stempel,
  * et stempel i fremtiden, mere end 75 min ind i en halvleg): så viser kortet

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   toMillis, groupByRound, activeRound, RUNDE_SLIP_MS, isLocked, matchScore,
-  liveScore, LIVE_STALE_MS, efterslaebere, efterslaebPaaRunde, kampUr, KAMPUR_TILLAEG_MAX,
+  liveScore, LIVE_STALE_MS, efterslaebere, efterslaebPaaRunde, kampUr, KAMPUR_TILLAEG_MAX, KAMPUR_FRISK_MS,
 } from './footballRounds';
 
 const M = (round, kickoffMs, extra = {}) => ({ round, kickoff: kickoffMs, ...extra });
@@ -213,6 +213,8 @@ describe('kampUr', () => {
     expect(kampUr('anden', 90)).toBe('90′');
     expect(kampUr('anden', 93)).toBe('90+3′');
     expect(kampUr('forlaenget', 105)).toBe('105′');
+    expect(kampUr('forlaenget', 125)).toBe('125′'); // aldrig «120+5′»
+    expect(kampUr('forlaenget', 136)).toBeNull();
   });
   it('ud over halvlegen + loftet, en status uden ur, eller intet helt minut → null', () => {
     expect(KAMPUR_TILLAEG_MAX).toBe(15);
@@ -245,6 +247,24 @@ describe('liveScore', () => {
     expect(liveScore(m, NU - 30_000, NU, [{ id: 'X', minut: 22 }]).uret).toBeNull();
     expect(liveScore(m, NU - 30_000, NU).uret).toBeNull();
     expect(liveScore(m, NU - LIVE_STALE_MS - 1, NU, [{ id: 'K', minut: 22 }]).uret).toBeNull();
+  });
+
+  // QC: et minut røber ikke selv sin alder. Grænsen for uret er strammere
+  // end «forældet»: 3 min gammel puls → klokkeslæt, ikke et frosset minut.
+  it('uret kræver en pulse under KAMPUR_FRISK_MS — før «forældet» slår til', () => {
+    const m = { id: 'K', ...live() };
+    expect(KAMPUR_FRISK_MS).toBe(150_000);
+    expect(KAMPUR_FRISK_MS).toBeLessThan(LIVE_STALE_MS);
+    expect(liveScore(m, NU - KAMPUR_FRISK_MS, NU, [{ id: 'K', minut: 22 }]).uret).toBe('22′');
+    const tre = liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU, [{ id: 'K', minut: 22 }]);
+    expect(tre.uret).toBeNull();
+    expect(tre.forældet).toBe(false);
+  });
+
+  it('i pausen står «pause» (frisk puls) — også uden minut i listen', () => {
+    const m = { id: 'K', ...live({ status: 'pause' }) };
+    expect(liveScore(m, NU - 30_000, NU).uret).toBe('pause');
+    expect(liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU).uret).toBeNull();
   });
 
   it('viser 0-0 som en rigtig stilling', () => {

@@ -965,12 +965,21 @@ describe('FootballTip — kampen er i gang', () => {
     expect(note(container)).not.toContain('′');
   });
 
-  it('intet minut for netop denne kamp (eller pause) → klokkeslættet som før', () => {
-    const { container, unmount } = setup({ ...frisk, liveUr: [{ id: 'ANDEN', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+  it('intet minut for netop denne kamp → klokkeslættet som før', () => {
+    const { container } = setup({ ...frisk, liveUr: [{ id: 'ANDEN', minut: 72 }] }, '/spil/pl', kampe(LIVE));
     expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
-    unmount();
-    const r2 = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 45 }] }, '/spil/pl', kampe({ ...LIVE, status: 'pause', statusRaw: 'HalfTime' }));
-    expect(note(r2.container)).toMatch(/^\d{2}[.:]\d{2}$/);
+  });
+
+  // QC: ejeren ville have kampens tid, ikke klokken — også i pausen.
+  it('i pausen står «pause» under tallet, ikke klokkeslættet — og intet minut i oplæsningen', () => {
+    const { container } = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 45 }] }, '/spil/pl', kampe({ ...LIVE, status: 'pause', statusRaw: 'HalfTime' }));
+    expect(note(container)).toBe('pause');
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).not.toMatch(/minut/);
+  });
+
+  it('oplæsningen siger tillægstid som «45 plus 2. minut»', () => {
+    setup({ ...frisk, liveUr: [{ id: 'L1', minut: 47 }] }, '/spil/pl', kampe({ ...LIVE, status: 'foerste', statusRaw: 'FirstHalf' }));
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).toContain('1. halvleg, 45 plus 2. minut.');
   });
 
   // Panelet vælger kampen ÉN gang ved montering. Tipper man sin første kamp,

@@ -226,7 +226,8 @@ export default function FootballHelp({ game }) {
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Mens kampen spilles:</strong> Stillingen står mellem holdnavnene med et rødt
             {' '}<em>DIREKTE</em> og halvlegen, og den opdaterer sig selv hvert minut — du behøver ikke
-            hente siden igen. {kampur
+            hente siden igen. {/* I dag har begge live-kilder et ur (KAMPUR_PROVIDERE);
+              grenen med klokkeslættet står til en ny kilde uden ur. */}{kampur
               ? <>Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>; holder
                 opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og kortet siger
                 det i stedet for at lade som ingenting.</>

@@ -798,9 +798,11 @@ pulsen (`liveHeartbeatAt`) — aldrig på kampdokumentet, hvor hver klient læse
 hver skrivning. PL: kildens eget `clock` (`plKlokMinut`). Superligaen: kilden
 har intet minut-felt, så det regnes af kildens stempler for halvlegenes start
 (`properties.gameStarted`/`secondHalfStarted`, `slKlokMinut`) mod serverens tid
-i kørslen. Kortet viser kun minuttet, mens pulsen er frisk; ellers, i pausen og
-ved et ulæseligt eller urimeligt minut (mere end 15 min ud over halvlegen)
-står klokkeslættet for seneste opdatering som før.
+i kørslen (hele minutter rundet ned; PL og SL kan afvige ±1 minut — ikke målt
+mod tv-uret endnu). Kortet viser kun minuttet, mens pulsen er under 2½ minut
+gammel (`KAMPUR_FRISK_MS` — et minut røber ikke selv sin alder); i pausen står
+«pause». Ellers, og ved et ulæseligt eller urimeligt minut (mere end 15 min ud
+over halvlegen), står klokkeslættet for seneste opdatering som før.
 
 For **Superligaen** er `statusFull` efterprøvet på samme vis: en live-capture
 fra runde 5 (`functions-platform/fixtures/sl-live-runde5.json`, AC Horsens–

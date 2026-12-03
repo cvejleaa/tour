@@ -186,6 +186,13 @@ const HALVLEG = {
   afbrudt: 'Afbrudt',
 };
 
+// Hvor gammel pulsen højst må være, for at MINUTTET vises (QC på koden 3/12
+// 2026). Strammere end LIVE_STALE_MS: et klokkeslæt røber selv sin alder, et
+// minut gør ikke — «22′» i kampens 26. minut ville se frisk ud. Synken kører
+// hvert minut, så 2½ minut tåler én udeblevet kørsel; derefter står
+// klokkeslættet (og efter LIVE_STALE_MS «sidst …») som før.
+export const KAMPUR_FRISK_MS = 150_000;
+
 // Hvor langt ud over halvlegens slut kildens minut troes (QC 3/12 2026):
 // derover falder kortet tilbage til klokkeslættet — «45+′» ville love en
 // viden, vi ikke har.
@@ -244,8 +251,13 @@ export function liveScore(match, friskAt, nowMs, liveUr = null) {
   const puls = Number.isFinite(tid(friskAt)) ? tid(friskAt) : tid(l.at);
   const forældet = Number.isFinite(puls) ? nowMs - puls > LIVE_STALE_MS : true;
   // Kun en FRISK puls bærer et minut: listen står fra pulsens skrivning, og
-  // er pulsen gammel, er minuttet det også.
+  // er pulsen gammel, er minuttet det også (KAMPUR_FRISK_MS). I PAUSEN står
+  // «pause» under tallet — ejeren ville have kampens tid, ikke klokken.
+  const urFrisk = Number.isFinite(puls) && nowMs - puls <= KAMPUR_FRISK_MS;
   const urPost = Array.isArray(liveUr) && match?.id ? liveUr.find((u) => u?.id === match.id) : null;
+  const uret = !urFrisk ? null
+    : l.status === 'pause' ? 'pause'
+      : urPost ? kampUr(l.status, urPost.minut) : null;
   return {
     home: Number(l.home),
     away: Number(l.away),
@@ -264,7 +276,7 @@ export function liveScore(match, friskAt, nowMs, liveUr = null) {
     // end en streg. Vi sletter aldrig stillingen, vi dæmper den.
     forældet,
     setAt: Number.isFinite(puls) ? puls : null,
-    uret: !forældet && urPost ? kampUr(l.status, urPost.minut) : null,
+    uret,
   };
 }
 

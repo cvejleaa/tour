@@ -435,13 +435,17 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
     // nøgle for nøgle, og en afsluttet kamps minut ville blive liggende. En
     // liste erstattes helt ved hver skrivning. Kun kampe med dokument og
     // uden facit (facit slår live), og kun et rent minut fra provideren.
-    const liveUr = [];
+    // ÉN post pr. kamp (Security-fund): en kilde, der lister samme kamp to
+    // gange, må hverken give to minutter eller kunne gøre listen længere end
+    // antallet af kampe i vinduet.
+    const ur = new Map();
     for (const e of events) {
       const id = resolved.get(e.sourceKey);
       const cur = id == null ? null : current.get(id);
       if (!cur || (cur.result != null && cur.result !== '')) continue;
-      if (Number.isInteger(e.minut)) liveUr.push({ id, minut: e.minut });
+      if (Number.isInteger(e.minut) && !ur.has(id)) ur.set(id, e.minut);
     }
+    const liveUr = [...ur].map(([id, minut]) => ({ id, minut }));
     await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs, liveUr }, { merge: true });
   }
   // pulsSkrevet rapporteres OP: udebliver pulsen, mens kampe er i vinduet,
