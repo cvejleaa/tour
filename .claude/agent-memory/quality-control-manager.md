@@ -258,6 +258,16 @@ PR-teksten, ikke her.
 - **Klient-beregnet facit og server-skrevet facit er TO kilder til samme
   tal, og de skifter ikke samtidig.** Vælg ÉN kilde for et nyt pulje-/
   sæsonslut-tal; siger det noget andet end nabokortet, er det en modsigelse.
+- **En krydscheck mellem to felter fra SAMME kilde forudsætter, at begge er
+  friske.** Halter det ene (Highlightlys 2. halvleg), bliver vagten en
+  blackout: intet facit, aldrig. Spørg ved enhver «A skal være lig B»: hvilket
+  felt opdateres sidst hos kilden — og bruger en ANDEN gren stadig det haltende
+  felt som tal (efter60 = h1+h2 ved «after extra time»)?
+- **«Næste synk retter det» skal spores til filteret, der vælger hvad synken
+  LÆSER IGEN** — ikke til kernens sammenligning. Minut-synken læser kun kampe
+  UDEN facit (pendingMatches), og en dato-/kvotekilde spørger kun om datoer med
+  en ventende kamp. Et forkert første facit er derfor kun rettbart, så længe en
+  nabo-kamp samme dag venter; dagens sidste kamp aldrig.
 - **Et "har-vi-det-allerede"-filter uden en AFVIST-markering er en
   giftpille** — en post der permanent fejler valideringen hentes igen for
   evigt og æder loftet. Skriv en `…AfvistAt`, så retryet backer af.

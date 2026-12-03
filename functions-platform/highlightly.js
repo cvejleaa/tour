@@ -25,9 +25,24 @@
 // scripts/lib/wikiHandball.mjs):
 //   efter60 = firstHalf + secondHalf (kilden giver mål PR. HALVLEG, ikke
 //   kumulativt — set på EM 2024: current 24-25 = 12-13 + 12-12).
-//   «Finished»                   facit = efter60, og det SKAL være lig current
-//                                (ellers er der spillet ud over 60 min, uden
-//                                at tilstanden siger det → intet facit).
+//   «Finished», FØR knockout      facit = current. Der findes ingen forlængelse
+//                                før knockout, så slutstillingen ER stillingen
+//                                efter 60 min. Halvlegene bruges IKKE: de halter
+//                                hos kilden (3/12 2026, bekræftet af ejeren:
+//                                TUR-GRE 24-22 med 12-10 ved pausen, men 2.
+//                                halvleg stod 12-11; SLO-ISL 33-29 med 14-18,
+//                                men 2. halvleg 18-11 — fixtures/
+//                                highlightly-2026-12-03.json). Et forkert
+//                                current rettes KUN, mens en anden kamp samme
+//                                danske dato venter (facitDatoer spørger kun om
+//                                datoer med en ventende kamp, og minut-synken
+//                                ser kun kampe uden facit). Dagens sidste kamp
+//                                ses ikke igen — ret den med ✍️ (docs/drift.md).
+//   «Finished», knockout          facit = efter60, og det SKAL være lig current
+//                                (ellers kan der være spillet ud over 60 min,
+//                                uden at tilstanden siger det → intet facit,
+//                                kampen sættes med ✍️). Fail-closed, fordi et
+//                                forlænget resultat ville give forkert 1X2.
 //   «Finished after extra time»  slut = current, afgjort 'forlaenget'.
 //   «Finished after penalties»   slut = current, afgjort 'straffe'.
 //   Alt andet (Awarded, Cancelled, …) giver intet facit: det sættes i hånden,
@@ -104,13 +119,17 @@ function kickoffMs(k) {
  * forlængelse/straffekast. Valideringen af slut bor i facit.facitFelter (én
  * vagt pr. regel) — her afgøres kun, HVAD kilden siger.
  */
-function facitAfKamp(m) {
+function facitAfKamp(m, { knockout = false } = {}) {
   const desc = String(m?.state?.description ?? '').trim().toLowerCase();
   const sc = m?.state?.score || {};
+  const cur = parseScore(sc.current);
+  if (!cur) return null;
+  // Før knockout kan en kamp ikke forlænges: slutstillingen er facit, og de
+  // (haltende) halvlegs-tal er ligegyldige. Se FACIT-REGLEN øverst.
+  if (desc === 'finished' && !knockout) return { home: cur.h, away: cur.a, slut: null };
   const h1 = parseScore(sc.firstHalf);
   const h2 = parseScore(sc.secondHalf);
-  const cur = parseScore(sc.current);
-  if (!h1 || !h2 || !cur) return null;
+  if (!h1 || !h2) return null;
   const efter60 = { h: h1.h + h2.h, a: h1.a + h2.a };
   if (desc === 'finished') {
     if (efter60.h !== cur.h || efter60.a !== cur.a) {
@@ -201,8 +220,13 @@ function noegle(h, a, iso) { return `${h}-${a}@${iso}`; }
  * `sync.knockoutFraRunde` (bundet til spillets fasekalender af en test).
  */
 function erKnockout(sync, kampe, h, a, kildeMs) {
-  const fra = Number(sync?.knockoutFraRunde);
-  if (!Number.isFinite(fra)) return false;
+  // FAIL-CLOSED: uden knockoutFraRunde kan intet afgøre, om kampen er en
+  // knockoutkamp — så den regnes for én (streng facit-regel; uafgjort uden
+  // slut skrives ikke). Ellers ville en forlænget kamp med blot «Finished»
+  // få slutstillingen som facit (Test Manager + Security, 3/12 2026).
+  if (sync?.knockoutFraRunde == null || sync.knockoutFraRunde === '') return true;
+  const fra = Number(sync.knockoutFraRunde);
+  if (!Number.isFinite(fra)) return true;
   return kampe.some((k) => {
     const hale = String(k.id).replace(/^r\d+-/, '');
     if (hale !== `${h}-${a}` && hale !== `${a}-${h}`) return false;
@@ -227,15 +251,16 @@ const highlightly = {
       for (const m of await hentDag(sync, fetchFn, dato, ttlMs)) {
         const k = koder(sync, m);
         if (!k) { console.warn(`highlightly: kamp ${m?.id} har et hold uden kobling — springes over.`); continue; }
-        const f = facitAfKamp(m);
-        if (!f) continue;
         const kildeMs = Date.parse(m.date);
         if (!Number.isFinite(kildeMs)) continue;
+        const knockout = erKnockout(sync, kampe, k.h, k.a, kildeMs);
+        const f = facitAfKamp(m, { knockout });
+        if (!f) continue;
         // KNOCKOUT-VAGTEN: uafgjort efter 60 min UDEN slut kan ikke være en
         // knockoutkamps facit (facit.facitFejl med knockout). Et kortvarigt
         // «Finished» ved fuld tid ville ellers skrive X uden vinder — Runde-
         // Botten fyrer, og 📥 til næste fase blokerer (V9).
-        if (f.home === f.away && !f.slut && erKnockout(sync, kampe, k.h, k.a, kildeMs)) {
+        if (f.home === f.away && !f.slut && knockout) {
           console.warn(`highlightly: knockoutkamp ${m.id} står ${f.home}-${f.away} uden forlængelse/straffe — venter.`);
           continue;
         }

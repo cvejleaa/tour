@@ -13,7 +13,7 @@ import { HAANDBOLD_EM2026_DAMER_HOLD } from '../src/data/haandboldEm2026DamerHol
 
 const require = createRequire(import.meta.url);
 const {
-  highlightly, facitAfKamp, parseScore, facitDatoer, datoTtlMs, dagUrl, FOERSTE_KALD_MIN,
+  highlightly, facitAfKamp, parseScore, facitDatoer, datoTtlMs, dagUrl, FOERSTE_KALD_MIN, erKnockout,
 } = require('./highlightly');
 const { HIGHLIGHTLY_HOLD_HEM2026 } = require('./highlightlyHold');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
@@ -24,6 +24,7 @@ const FX5 = JSON.parse(readFileSync(new URL('./fixtures/highlightly-2026-12-05.j
 // Herre-EM 2024, 28/1: finalen Frankrig–Danmark 27-27 efter 60 min, 33-31 e.f.
 // — den ENESTE knockoutkamp ud over 60 min, vi har set hos kilden (QC B2).
 const FX_EF = JSON.parse(readFileSync(new URL('./fixtures/highlightly-herre-em-2024-01-28.json', import.meta.url), 'utf8'));
+const FX3 = JSON.parse(readFileSync(new URL('./fixtures/highlightly-2026-12-03.json', import.meta.url), 'utf8'));
 const PROGRAM = JSON.parse(readFileSync(new URL('../scripts/haandbold-em2026-damer-program.json', import.meta.url), 'utf8'));
 
 const SYNC = { leagueId: 113967, season: 2025, knockoutFraRunde: 15 };
@@ -113,8 +114,31 @@ describe('facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/stra
     expect(facitAfKamp(kamp())).toEqual({ home: 30, away: 25, slut: null });
   });
 
-  it('Finished, men halvlegene summer ikke til current: intet facit (spillet ud over 60 min uden at sige det)', () => {
-    expect(facitAfKamp(kamp({ cur: '33 - 31', h1: '14 - 14', h2: '14 - 14' }))).toBeNull();
+  it('KNOCKOUT: Finished, men halvlegene summer ikke til current: intet facit (kan være spillet ud over 60 min)', () => {
+    expect(facitAfKamp(kamp({ cur: '33 - 31', h1: '14 - 14', h2: '14 - 14' }), { knockout: true })).toBeNull();
+  });
+
+  it('FØR KNOCKOUT: Finished giver current — også når halvlegene halter, og også uden halvlegs-tal', () => {
+    expect(facitAfKamp(kamp({ cur: '33 - 31', h1: '14 - 14', h2: '14 - 14' }))).toEqual({ home: 33, away: 31, slut: null });
+    expect(facitAfKamp(kamp({ cur: '24 - 22', h1: null, h2: null }))).toEqual({ home: 24, away: 22, slut: null });
+    // Standardværdien er «ikke knockout» — men kun «Finished» slipper for halvlegene.
+    expect(facitAfKamp(kamp({ desc: 'Second half', cur: '20 - 18' }))).toBeNull();
+  });
+
+  // ÆGTE DATA 3/12 2026 (fixtures/highlightly-2026-12-03.json). Ejeren har
+  // bekræftet slutresultaterne og pausestillingerne: TUR-GRE 24-22 (12-10),
+  // SLO-ISL 33-29 (14-18). Kildens 2. halvleg halter (12-11 og 18-11), så den
+  // gamle regel (halvlegene SKAL summe til current) gav INTET facit for begge.
+  it('ÆGTE DATA 3/12: gruppekampene får det bekræftede slutresultat, selv om kildens 2. halvleg halter', () => {
+    const fx = (id) => FX3.data.find((m) => m.id === id);
+    expect(fx(174909367).state.score).toEqual({ current: '24 - 22', firstHalf: '12 - 10', secondHalf: '12 - 11' });
+    expect(facitAfKamp(fx(174909367))).toEqual({ home: 24, away: 22, slut: null });
+    expect(facitAfKamp(fx(174910218))).toEqual({ home: 33, away: 29, slut: null });
+    // Som knockoutkamp ville samme data stadig blive afvist (fail-closed).
+    expect(facitAfKamp(fx(174909367), { knockout: true })).toBeNull();
+    // Kampen i gang (1. halvleg) og den ikke-startede: intet.
+    expect(FX3.data.filter((m) => facitAfKamp(m) == null).map((m) => m.state.description).sort())
+      .toEqual(['First half', 'Not started']);
   });
 
   it('ÆGTE DATA: finalen 2024 (Finished after extra time) giver 27-27 efter 60 og 33-31 e.f.', () => {
@@ -139,8 +163,13 @@ describe('facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/stra
     for (const desc of ['Not started', 'Second half', 'Extra time', 'Penalties', 'Awarded', 'Cancelled', 'Unknown']) {
       expect(facitAfKamp(kamp({ desc })), desc).toBeNull();
     }
-    expect(facitAfKamp(kamp({ h1: null }))).toBeNull();
+    // Uden halvlegs-tal: kun knockout afvises (den skal kunne se 60-min-
+    // stillingen); før knockout er current nok (vendt bevidst 3/12 2026).
+    expect(facitAfKamp(kamp({ h1: null }), { knockout: true })).toBeNull();
+    expect(facitAfKamp(kamp({ h2: null }), { knockout: true })).toBeNull();
+    expect(facitAfKamp(kamp({ h1: null }))).toEqual({ home: 30, away: 25, slut: null });
     expect(facitAfKamp(kamp({ cur: null }))).toBeNull();
+    expect(facitAfKamp(kamp({ desc: 'Finished after extra time', h1: null }))).toBeNull();
   });
 });
 
@@ -386,9 +415,10 @@ describe('kernen + Highlightly — facit, også for en vendt knockoutkamp', () =
 
 describe('MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser', () => {
   it('Finished: afvises, når KUN hjemmemålene eller KUN udemålene afviger fra current', () => {
-    // halvlegene = 30-25; current 31-25 (kun hjemme) og 30-26 (kun ude)
-    expect(facitAfKamp(kamp({ cur: '31 - 25' }))).toBeNull();
-    expect(facitAfKamp(kamp({ cur: '30 - 26' }))).toBeNull();
+    // halvlegene = 30-25; current 31-25 (kun hjemme) og 30-26 (kun ude).
+    // Gælder KUN knockout — før knockout er current facit (ægte data 3/12).
+    expect(facitAfKamp(kamp({ cur: '31 - 25' }), { knockout: true })).toBeNull();
+    expect(facitAfKamp(kamp({ cur: '30 - 26' }), { knockout: true })).toBeNull();
   });
 
   it('dagUrl: ligaen, datoen OG den danske tidszone (ellers flytter en sen kamp til forkert dato)', () => {
@@ -508,5 +538,46 @@ describe('MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlight
     expect(ud.manuelle).toEqual(['r15-den-esp']);
     expect(ud.manuelleUenige).toHaveLength(1);
     expect(db._docs.get('r15-den-esp').slut).toBeUndefined();
+  });
+});
+
+// Gruppekampen i hentFaerdige: kildens haltende 2. halvleg må ikke koste
+// facit (ægte data 3/12) — og samme data som knockoutkamp skrives IKKE.
+describe('hentFaerdige med haltende halvlegs-tal (ægte data 3/12 2026)', () => {
+  const TUR_GRE_MS = Date.parse('2026-12-03T15:30:00Z');
+  const nu = TUR_GRE_MS + 3 * 3600000;
+  const halter = kamp({ id: 174909367, home: 1909577, away: 1894259, date: '2026-12-03T15:30:00.000Z', cur: '24 - 22', h1: '12 - 10', h2: '12 - 11' });
+
+  it('gruppekamp: facit 24-22 i begge retninger', async () => {
+    const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([halter]), [{ id: 'r1-tur-gre', data: doc(TUR_GRE_MS, { round: 1 }) }], nu);
+    expect(ud.map((e) => [e.sourceKey.split('@')[0], e.homeGoals, e.awayGoals, e.slut])).toEqual([
+      ['tur-gre', 24, 22, null], ['gre-tur', 22, 24, null],
+    ]);
+  });
+
+  it('knockoutkamp med samme data: intet facit (halvlegene summer ikke til current)', async () => {
+    const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([halter]), [{ id: 'r15-tur-gre', data: doc(TUR_GRE_MS, { round: 15 }) }], nu);
+    expect(ud).toEqual([]);
+  });
+});
+
+// Uden knockoutFraRunde ved provideren ikke, om en kamp er knockout — så
+// gælder den STRENGE regel (fail-closed), ikke gruppekampenes current-regel.
+describe('erKnockout uden knockoutFraRunde: fail-closed', () => {
+  const MS = Date.parse('2026-12-03T15:30:00Z');
+  const kampe = [{ id: 'r1-tur-gre', data: doc(MS, { round: 1 }) }];
+  it('manglende, tomt eller ulæseligt felt regnes for knockout; et tal afgør som før', () => {
+    for (const sync of [{}, { knockoutFraRunde: null }, { knockoutFraRunde: '' }, { knockoutFraRunde: 'x' }, null]) {
+      expect(erKnockout(sync, kampe, 'tur', 'gre', MS), JSON.stringify(sync)).toBe(true);
+    }
+    expect(erKnockout({ knockoutFraRunde: 15 }, kampe, 'tur', 'gre', MS)).toBe(false);
+    expect(erKnockout({ knockoutFraRunde: 1 }, kampe, 'tur', 'gre', MS)).toBe(true);
+  });
+
+  it('hentFaerdige uden feltet: haltende halvlege giver INTET facit (som knockout)', async () => {
+    const halter = kamp({ id: 174909367, home: 1909577, away: 1894259, date: '2026-12-03T15:30:00.000Z', cur: '24 - 22', h1: '12 - 10', h2: '12 - 11' });
+    const { knockoutFraRunde, ...udenFelt } = SYNC;
+    expect(knockoutFraRunde).toBe(15);
+    expect(await highlightly.hentFaerdige(udenFelt, vagtFetch([halter]), kampe, MS + 3 * 3600000)).toEqual([]);
   });
 });
