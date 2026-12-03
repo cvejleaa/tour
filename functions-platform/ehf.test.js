@@ -528,7 +528,10 @@ describe('pausen og «slut» (QC)', () => {
 });
 
 describe('facit isoleret pr. kamp (QC)', () => {
-  const NU = KO_TUR_GRE + 2 * 3600000;
+  // 3 t efter TUR-GRE: SLO-ISL (kickoff en time senere) er da 2 t gammel og
+  // over FOERSTE_FACIT_MIN — ellers blev den aldrig spurgt, og testen
+  // prøvede ingen isolation (TM-mutant overlevede, 3/12 2026).
+  const NU = KO_TUR_GRE + 3 * 3600000;
   const kampe = [kamp('r1-tur-gre', KO_TUR_GRE), kamp('r1-slo-isl', Date.parse('2026-12-03T16:30:00Z'))];
   it('én kamps fejl koster ikke den andens facit', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -536,6 +539,7 @@ describe('facit isoleret pr. kamp (QC)', () => {
       ? { ok: true, status: 200, text: async () => JSON.stringify(TUR_GRE) }
       : { ok: false, status: 500, text: async () => '' }));
     expect(await ehf.hentFaerdige(SYNC, f, kampe, NU)).toMatchObject([{ sourceKey: 'r1-tur-gre', homeGoals: 24 }]);
+    expect(f).toHaveBeenCalledTimes(2); // begge kampe blev faktisk spurgt
   });
   it('fejler ALLE, kastes der (minut-kortet bliver rødt, ikke «0 nye facit»)', async () => {
     await expect(ehf.hentFaerdige(SYNC, tickerFetch({}, { status: 503 }), kampe, NU)).rejects.toThrow(/503/);
@@ -586,5 +590,109 @@ describe('opdagelsens backoff og glemsel (Security 2/e, QC 3)', () => {
     expect(_cacheStoerrelse()).toBe(1);
     await ehf.hentLive(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_DEN_ESP + 60000 + SVAR_TTL_MS);
     expect(_cacheStoerrelse()).toBe(1);
+  });
+});
+
+// --- Test Manager: lukker mutanter, der overlevede -----------------------------
+describe('TM: overlevende mutanter', () => {
+  const NU = KO_DEN_ESP + 27 * 60000;
+  const iGangFase = (state, faser, phase = 'x') => laesTicker(medFaser(DEN_ESP, faser, { state, phase }));
+
+  // Første linje VENDT BEVIDST efter QC på koden: «slut» er KUN fase 86 —
+  // pausens state er ikke set, og var den 2, gik live-tavs-alarmen hver kampdag.
+  it('iGang: state 2 uden 86 ER i gang (pausen); 86 med state 1 er IKKE i gang; state 1 uden fase 71 ER i gang', () => {
+    expect(iGang(iGangFase(2, [[71, '1st Half', 0, 0], [0, 'current', 5, 5]]))).toBe(true);
+    expect(iGang(iGangFase(2, [[0, 'current', 5, 5]]))).toBe(false); // ikke startet: hverken state 1 eller fase 71
+    expect(iGang(iGangFase(1, [[71, '1st Half', 0, 0], [86, 'Match ended', 30, 20], [0, 'current', 30, 20]]))).toBe(false);
+    expect(iGang(iGangFase(1, [[0, 'current', 1, 0]]))).toBe(true);
+  });
+  it('i gang uden brugbar stilling (ingen fase 0) er i stadigIGang, men uden event', async () => {
+    const d = medFaser(DEN_ESP, [[71, '1st Half', 0, 0]], { state: 1, phase: '1st Half' });
+    const { events, stadigIGang } = await ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: d }), [kamp('r1-den-esp', KO_DEN_ESP)], NU);
+    expect(events).toEqual([]);
+    expect(stadigIGang).toEqual(new Set(['r1-den-esp']));
+  });
+  // stadigIGang VENDT BEVIDST efter Security på koden: et svar, der ikke
+  // passer, siger INTET om kampen — fraværet ville ellers give et falsk «Slut».
+  it('hentLive: et pinnet id, hvis lineup ikke passer, skriver ingen stilling — og kampen regnes stadig i gang', async () => {
+    const d = JSON.parse(JSON.stringify(DEN_ESP));
+    d.lineup.guestTeam.team.nationAbbreviation = 'NOR';
+    const { events, stadigIGang } = await ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: d }), [kamp('r1-den-esp', KO_DEN_ESP)], NU);
+    expect(events).toEqual([]);
+    expect(stadigIGang).toEqual(new Set(['r1-den-esp']));
+  });
+  it('hentFaerdige: grænserne er 80 min og 3 døgn (bogstavelige tal)', async () => {
+    const f = tickerFetch({ [ID(13)]: TUR_GRE });
+    await ehf.hentFaerdige(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 79 * 60000);
+    expect(f).not.toHaveBeenCalled();
+    await ehf.hentFaerdige(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 80 * 60000);
+    expect(f).toHaveBeenCalledTimes(1);
+    _nulstil();
+    await ehf.hentFaerdige(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 3 * 86400000);
+    expect(f).toHaveBeenCalledTimes(2);
+    _nulstil();
+    await ehf.hentFaerdige(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 3 * 86400000 + 60000);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+  it('hentLive: kickoff præcis nu er med', async () => {
+    const f = tickerFetch({ [ID(14)]: DEN_ESP });
+    await ehf.hentLive(SYNC, f, [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('kickoff-afstand: præcis 36 t passer, 36 t + 1 ms gør ikke (kendtId)', () => {
+    expect(kendtId(kamp('r1-den-esp', KO_DEN_ESP + 36 * 3600000))).toBe(ID(14));
+    expect(kendtId(kamp('r1-den-esp', KO_DEN_ESP + 36 * 3600000 + 1))).toBeNull();
+  });
+  it('opdagelse: kandidaterne er præcis 037-080 (44), i rækkefølge', async () => {
+    const KO = Date.parse('2026-12-10T17:00:00Z');
+    const f = tickerFetch(() => undefined);
+    for (let i = 1; i <= 5; i += 1) await ehf.hentLive(SYNC, f, [kamp('r8-den-nor', KO)], KO + i * 60000);
+    const ids = f.mock.calls.map(([, o]) => Number(/matchID=\d{12}(\d{3})/.exec(o.body)[1]));
+    expect(ids).toEqual(Array.from({ length: 44 }, (_, i) => 37 + i));
+  });
+  it('opdagelse: et fundet id spørges ikke om igen som kandidat', async () => {
+    const KO = Date.parse('2026-12-10T17:00:00Z');
+    const g = tickerFetch((id) => {
+      if (id !== ID(37)) return undefined;
+      const d = JSON.parse(JSON.stringify(DEN_ESP));
+      d.lineup.homeTeam.team.nationAbbreviation = 'SWE'; d.lineup.guestTeam.team.nationAbbreviation = 'HUN';
+      d.lineup.venue.date.utc = '2026-12-10T17:00:00Z';
+      return d;
+    });
+    const kampe = [kamp('r8-den-nor', KO), kamp('r8-swe-hun', KO)];
+    await ehf.hentLive(SYNC, g, kampe, KO + 60000);
+    await ehf.hentLive(SYNC, g, kampe, KO + 3 * 60000);
+    const mod37 = g.mock.calls.filter(([, o]) => o.body.includes('matchID=' + ID(37)));
+    // 1. kørsel: opdagelse (1). 2. kørsel: kun live-hentningen af swe-hun (1) — IKKE også som kandidat.
+    expect(mod37.length).toBe(2);
+    // Kvoten: 1. kørsel tog 037-048 (037 fundet, 038-048 tomme) — 2. kørsel skal tage 049-060, ikke bruge en plads på 037.
+    expect(g.mock.calls.some(([, o]) => o.body.includes('matchID=' + ID(60)))).toBe(true);
+  });
+  it('opdagelse: præcis 12 kald i første kørsel (bogstaveligt tal)', async () => {
+    const KO = Date.parse('2026-12-10T17:00:00Z');
+    const f = tickerFetch(() => undefined);
+    await ehf.hentLive(SYNC, f, [kamp('r8-den-nor', KO)], KO + 60000);
+    expect(f).toHaveBeenCalledTimes(12);
+  });
+  it('live-status aflæses af phase alene, når faserne mangler', () => {
+    const st = (phase) => liveStatusAf(laesTicker(medFaser(DEN_ESP, [[0, 'current', 3, 2]], { state: 1, phase })));
+    expect(st('1st Half')).toBe('foerste');
+    expect(st('2nd Half')).toBe('anden');
+    expect(st('Half time')).toBe('pause');
+    expect(st('Break')).toBe('pause');
+  });
+  it('knockout: 74 uafgjort og 86 uafgjort (men forskellig) → intet facit', () => {
+    const t = laesTicker(medFaser(TUR_GRE, [[74, '2nd half ended', 28, 28], [75, 'Extra time 1', 28, 28], [86, 'Match ended', 30, 30]]));
+    expect(facitAfTicker(t, { knockout: true })).toBeNull();
+  });
+  it('syncLiveCore giver nowMs videre: kickoff i fremtiden set fra nowMs → intet kald (uafhængigt af vægurets tid)', async () => {
+    const db = fakeDb({ 'r1-den-esp': { home: 'Danmark', away: 'Spanien', round: 1, kickoff: new Date(KO_DEN_ESP) } });
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    const f = tickerFetch({ [ID(14)]: DEN_ESP });
+    await syncLiveCore(db, FV, { gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: f, nowMs: KO_DEN_ESP - 60000, only });
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('svar uden events (men med livescores) kaster', async () => {
+    await expect(ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: { lineup: {}, livescores: [] } }), [kamp('r1-den-esp', KO_DEN_ESP)], NU)).rejects.toThrow(/formatet/);
   });
 });
