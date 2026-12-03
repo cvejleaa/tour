@@ -108,11 +108,22 @@ function GruppeTabel({ g, videre, hold, egne }) {
   );
 }
 
+/** «A og B» / «A, B og C» — dame-EM's hovedrundegrupper kommer fra TRE grupper. */
+const opremsning = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} og ${xs.at(-1)}` : xs.join(''));
+
+/**
+ * De andre hold fra samme gruppe, der også gik videre: «det andet hold» ved
+ * ét (dame-EM: 2 videre), «de to andre hold» ved flere (VM: 3 videre).
+ */
+export const andreVidereTekst = (videre) => (videre - 1 === 1
+  ? 'det andet hold'
+  : `de ${antalOrd(videre - 1)} andre hold`);
+
 function Venter({ g, foerste }) {
   return (
     <div className="card grupper__kort" data-testid={`gruppe-${g.navn}`} data-status="venter">
       <p style={{ margin: 0, fontWeight: 600 }}>
-        {`Gruppe ${g.navn} · de ${antalOrd(foerste.videre)} bedste fra gruppe ${g.fra.join(' og ')}`}
+        {`Gruppe ${g.navn} · de ${antalOrd(foerste.videre)} bedste fra gruppe ${opremsning(g.fra)}`}
       </p>
     </div>
   );
@@ -158,7 +169,7 @@ export default function Grupper({ game, matches }) {
             {fmtFaseStart(anden.start) && `${bestemt(game, anden.fase)} spilles fra ${fmtFaseStart(anden.start)}. `}
             {regel(anden)}
             {anden.grupper.some((g) => g.status === 'klar') && (
-              ` Resultaterne fra ${bestemt(game, foerste.fase).toLowerCase()} mod de ${antalOrd(foerste.videre - 1)} andre hold fra samme gruppe, der også gik videre, tæller med.`
+              ` Resultaterne fra ${bestemt(game, foerste.fase).toLowerCase()} mod ${andreVidereTekst(foerste.videre)} fra samme gruppe, der også gik videre, tæller med.`
             )}
             {flueben(anden)}
           </p>

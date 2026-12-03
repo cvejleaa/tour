@@ -70,7 +70,7 @@ Liga-admin følger med at have oprettet ligaen.
   hinandens tip.
 
   Har spillet `puljeLockRound`, men **ingen kickoff-synk** (en turnering, hvis
-  kilde ikke er i drift endnu — sådan er Håndbold-VM 2027), udleder intet
+  kilde ikke er i drift endnu — sådan er Håndbold-VM 2027 og dame-EM 2026), udleder intet
   deadlinen, og der er ingen **🗓️ Synk kamptider nu**. Så er feltet
   redigerbart, og der står hvorfor: sæt det til rundens første kickoff — aldrig
   en placeholder — og tryk **Gem**. Får spillet senere en kickoff-synk, flytter
@@ -175,7 +175,7 @@ Liga-admin følger med at have oprettet ligaen.
   **⬇️ Synk resultater nu**. Nødbremsen til en kamp, kilden ikke leverer, eller
   et forkert facit; tør-kørsel først. Se *Facit i hånden* under Resultater.
 - **📥 Læg næste fases kampe ind** — på en turnering med fasekalender (i dag
-  Håndbold-VM 2027), så længe den er Åben eller I gang, lige efter ✍️.
+  Håndbold-VM 2027 og dame-EM 2026), så længe den er Åben eller I gang, lige efter ✍️.
   Hovedrundens og knockout-fasernes kampe findes først, når holdene kendes, og
   der er ingen kilde, der henter dem — de lægges ind her. Se *Næste fases
   kampe* under Resultater.
@@ -493,8 +493,9 @@ hel med en skæv fordeling (fx et hold fire gange og et andet to i
 hovedrunden).
 
 **Hovedrundens grupper fylder sig selv.** Under **📊 Grupper** (fanen i
-spillet, kun Håndbold-VM) står hovedrundens fire grupper som «Gruppe I · de
-tre bedste fra gruppe A og B», indtil gruppens kampe er lagt ind her — så
+spillet, på håndboldturneringerne) står hovedrundens grupper som «Gruppe I · de
+tre bedste fra gruppe A og B» (herre-VM: fire grupper) eller «Gruppe I · de to
+bedste fra gruppe A, B og C» (dame-EM 2026: to grupper), indtil gruppens kampe er lagt ind her — så
 bliver de til tabeller med de medførte resultater fra den indledende runde.
 Du taster ingen grupper: et hold er i gruppe I, fordi det har en hovedrunde-
 kamp og kom fra gruppe A eller B. Lægger du dag 8 ind, er gruppe I og III

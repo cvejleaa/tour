@@ -64,6 +64,23 @@ describe('SEED_FILER — opslaget', () => {
     expect(SEED_FILER.hvm2027.runder).toBe(`${forste.fra}-${forste.til}`);
   });
 
+  // Dame-EM 2026 (TM 3/12 2026: '1-6' og '1-8' var grønne): samme binding —
+  // intervallet er kalenderens første fase, og det rummer HELE programfilen.
+  it('Dame-EM: holdlisten, programmet og den indledende runde som interval — 36 kampe', () => {
+    expect(SEED_FILER['hem2026-damer']).toEqual({
+      teams: 'src/data/haandboldEm2026DamerHold.js',
+      fixtures: 'scripts/haandbold-em2026-damer-program.json',
+      runder: '1-7',
+    });
+    const forste = GAMES.find((g) => g.id === 'hem2026-damer').faser[0];
+    expect(SEED_FILER['hem2026-damer'].runder).toBe(`${forste.fra}-${forste.til}`);
+    const alle = kampprogram(SEED_FILER['hem2026-damer'].fixtures);
+    const i = iInterval(alle, parseRunder(SEED_FILER['hem2026-damer'].runder));
+    expect(i).toHaveLength(alle.length);
+    expect(i).toHaveLength(36);
+    expect(i).toHaveLength(forste.antalKampe);
+  });
+
   // Intervallet må ikke TAVST tabe kampe: hver kamp i programfilen ligger i
   // det, og antallet er fasens. Og ingen kamp uden kickoff (QC: strandede-
   // alarmen melder kickoff:null med det samme, og kickoff ER deadlinen).

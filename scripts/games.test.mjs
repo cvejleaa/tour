@@ -336,6 +336,20 @@ describe('faser på spillene', () => {
     expect(em.sync).toBeUndefined();
   });
 
+  // Ejerens valg 3/12 2026: puljen «Semifinalisterne» som herre-VM — kun
+  // ligaer fra første spilledag, deadline ved runde 1 (sættes i hånden under
+  // Spil-tidsplan, da spillet åbner samme dag). Pinnet (TM: '2' og
+  // «Finalisterne» var grønne).
+  it('Dame-EM: puljen er semifinalisterne med runde 1 som deadline-runde', () => {
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    expect(em.pulje).toEqual({
+      poolSize: 4, facitKilde: 'runde', facitFase: 'Semifinaler', maksStartRunde: 1,
+      labels: { overskrift: '🏆 Semifinalisterne' },
+    });
+    expect(em.puljeLockRound).toBe(1);
+    expect(em).not.toHaveProperty('puljeLockAt');
+  });
+
   // GRUPPERNE er et spejl af programfilens `grupper` på samme måde som
   // kalenderen: bygges programmet om, skal de følge med, ellers seedes gamle
   // grupper med merge.
