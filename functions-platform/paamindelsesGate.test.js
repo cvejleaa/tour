@@ -58,8 +58,8 @@ describe('spejl-paritet med src/features/games/spilEvner.js', () => {
   // et håndseedet spil skal også rykke sine spillere). Skjult (joinable:
   // false) har det ingen spillere, så jobbet sender intet, men Drift-kortet
   // for 09-jobbet findes fra fødslen og kan ikke stå tavst.
-  it('præcis Superligaen, PL og Håndbold-VM forventer påmindelser i den levende spilliste', () => {
+  it('præcis Superligaen, PL, Håndbold-VM og dame-EM forventer påmindelser i den levende spilliste', () => {
     const med = GAMES.filter((g) => forventerPaamindelser(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['hvm2027', 'pl2627-efteraar', 'superliga2627']);
+    expect(med).toEqual(['hem2026-damer', 'hvm2027', 'pl2627-efteraar', 'superliga2627']);
   });
 });
