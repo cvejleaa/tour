@@ -342,14 +342,15 @@ eller om natten og formiddagen, hvor times-sweep'et holder pause), findes
 spil. Den
 gør præcis det samme som automatikken — hele sæsonen tjekkes (dame-EM: kampe
 fra de seneste tre døgn, der mangler facit), og nye facit afregner point og
-kan få Runde-Botten til at poste **med det samme**. På dame-EM koster hvert
-tryk ét opslag af dagens kvote pr. kampdag. Melder den "intet manglede", har
+kan få Runde-Botten til at poste **med det samme**. Melder den "intet manglede", har
 kilden ikke facit endnu (dame-EM: eller kampen er over tre døgn gammel, eller
 det er en knockoutkamp, kilden ikke har afgjort): så er **✍️ Sæt eller ret
 facit i hånden** lige nedenfor svaret (se *Facit i hånden* herunder).
 
 Står kampkortene med **⏸ Opdatering afbrudt**, mens en kamp kører, er det
-kun den *levende* stilling, der er gået i stå — facit og point kommer stadig.
+kun den *levende* stilling, der er gået i stå — facit og point går ikke tabt.
+(På dame-EM kommer facit og live fra samme kilde, EHF's ticker: er den nede,
+venter facit også, til den svarer igen — strandet-alarmen siger til.)
 Kig på **Admin → 🩺 Driftstatus**: er der en alarm om, at live-pulsen står
 stille, er det serveren, og fejlen står på minut-kortet. Er der ingen alarm,
 er pulsen frisk, og det er din egen forbindelse — genindlæs siden. Alarmen

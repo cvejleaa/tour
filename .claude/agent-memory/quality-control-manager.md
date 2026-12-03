@@ -359,6 +359,21 @@ PR-teksten, ikke her.
   uden kvote må ikke nævne tre døgn») FORSVARER løgnen. Split i to evner.
 - **En alarmtekst, der lover «facit rammes ikke»,** forudsætter at live og
   facit har HVER SIN kilde/endpoint. Spor det pr. provider.
+  Løftet bor også i DOKUMENTATIONEN (drift.md «Facit går ikke tabt uanset
+  hvad», fejlsøgnings-tabellen, admin-guidens «facit og point kommer stadig»)
+  — grep «facit» + «rammes/tabt/stadig» i docs/ ved et kildeskifte.
+- **En pr.-instans-cache uden udsmidning er en lækage** (svar à 0,3-0,6 MB
+  parset, nøglet pr. kamp-id, slettes kun ved FEJL; funktionen har default
+  256 MiB). Kræv `delete` af udløbne poster ved hvert opslag. Og en
+  opdagelse/hentning, der IKKE husker en FEJL, prøves igen i samme kørsel af
+  søster-kaldet (facit + live) — fejl-backoff på minutter, ikke kun på «tom».
+- **Worst-case-tid i et job med ÉN fælles timeout regnes pr. ALLE led i
+  kørslen**, ikke pr. led: alarmer/driftkort skrives først EFTER løkken over
+  alle spil, så en platform-timeout slukker alarmen for NABOSPILLENE også.
+- **En tilstandsmaskine, hvis ene tilstand ikke er set (pausen), skal
+  afgrænses af den ENTYDIGE slutmarkør alene** (fase 86), ikke af en
+  eksklusion på en tilstandsværdi (`state===2`), der kan vise sig også at
+  gælde pausen.
 
 ## Nye tal og ny skala på en eksisterende flade
 

@@ -2640,6 +2640,15 @@
   kør hele vagt-batteriet, også når diffen kun er én linje. Spørg altid ved en
   filter-rettelse: *hvad var downstream dødt, mens filteret var for stramt?*
 
+- **En opdagelses-cache, der husker et POSITIVT svar for evigt, heler ikke.**
+  ehf.js `opdaget` (c492396): et id læst som par A-B læses aldrig igen i instansens levetid
+  (`if (v?.par) continue`), og kendtId peger fortsat på det. Skifter kildens id hold
+  (pladsholder → rigtige hold), hænger kampen til kold start — fail-closed, men tavst
+  for facit. Spørg ved enhver id-opdagelse: hvad UGYLDIGGØR et positivt svar?
+- **`String(x)` på et fremmed JSON-felt kaster** for `{"toString":1}` ("Cannot convert
+  object to primitive value"). En "ren, kaster ikke"-parser skal tjekke `typeof === 'string'`.
+  Målt i ehf.laesTicker: én giftig kamp væltede hele hentFaerdige-partiet.
+
 ---
 
 ## Livescore.com som kilde (trin 1 + trin 2 — LUKKET, med tre rester)
@@ -2869,3 +2878,19 @@ favoritter; ret-kickoff-aftrykket er LUKKET, bekræftet 0a1f4aa). Holdnavne bliv
 Kvart-tipdag (0a1f4aa, 2026-11-05): `dato` i ret-kickoff + sidsteDato RENT (se RENT).
 Landeflag (haandbold-flag, 2026-11-03): RENT (se RENT). Rest: ingen test scanner svg-
 indholdet, så et udvidet flagsæt skal scannes i hånden (faldgrube).
+
+## EHF-ticker som kilde (c492396, 2026-12-03) — dame-EM facit+live
+
+PoC: scratchpad sec-ehf/poc.cjs (20 checks, ren node mod ehf.js — intet Firestore).
+RENT: retning() ved hvert svar (forkert par / kickoff >36 t / vendt → korrekt), knockout
+(uafgjort uden slut → null; 74≠86 uden klassifikation → null; slut med færre mål afvises af
+facitFelter), vores()/liveStatusAf mod __proto__/constructor, headers (kun content-type,
+Node-UA, ingen Referer, ingen /umbraco/), fast URL, redirect:'error', caches bundet til
+VORE id'er (≤80 nøgler).
+ÅBNE (ikke-blokerende): (a) mål ikke bundet til 0..99 — -7/1e15 når facitFelter (lempelig
+uden slut) og skrives; (b) String(f.name/phase/nationAbbreviation) kaster → én kamp vælter
+partiet (højlydt via driftlog); (c) opdaget-cachen glemmer aldrig et par (faldgrube);
+(d) res.text() før 5 MB-tjek = intet hukommelsesloft (samme som de andre providere);
+(e) hængt ticker under opdagelse: 24 kald/kørsel (hentLive gentager hentFaerdiges fejlede
+kandidater) ≈ 60 s + kampkald, ehf er SIDST i 120 s-minutjobbet — rapport-løkken for ALLE
+spil ligger efter. Regnet, ikke kørt.

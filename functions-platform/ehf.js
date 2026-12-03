@@ -36,6 +36,7 @@
 // ---------------------------------------------------------------------------
 
 const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
+const { MAKS_MAAL } = require('./facit');
 
 const TICKER_URL = 'https://ticker.ehf.eu/v3/TickerData';
 /** EHF-koder, der ikke er vores hbKoder. Alle andre er ens (efterprøvet 3/12 2026). */
@@ -60,14 +61,29 @@ const OPDAG_TIL = 80;
 const OPDAG_PR_KOERSEL = 12;
 /** Et tomt eller ufuldstændigt id (holdene ikke sat) prøves igen efter … */
 const OPDAG_IGEN_MS = 60 * 60 * 1000;
+/** …og et id, hvis kald FEJLEDE, efter … (Security: en hængt ticker må ikke
+ *  koste 12 kald i HVER kørsel og æde minut-jobbets 120 s for alle spil). */
+const OPDAG_FEJL_IGEN_MS = 5 * 60 * 1000;
 
 // Svar-cache (pr. instans): id → { at, p: Promise<object> }. Fejl caches ikke.
 const svarCache = new Map();
-// Opdagelses-kort (pr. instans): id → { par:'H-A', ms } | { tom:true, at }.
+// Opdagelses-kort (pr. instans): id → { par:'H-A', ms } | { igen: ms }.
 const opdaget = new Map();
+// Seneste opdagelses-kørsel (pr. instans): hentFaerdige og hentLive i samme
+// minut opdager kun én gang.
+let sidstOpdaget = -Infinity;
 
 /** Kun til tests: tøm instansens caches. */
-function _nulstil() { svarCache.clear(); opdaget.clear(); }
+/** Kun til tests: antal svar i cachen (udsmidningen). */
+function _cacheStoerrelse() { return svarCache.size; }
+
+function _nulstil() { svarCache.clear(); opdaget.clear(); sidstOpdaget = -Infinity; }
+
+/** Kun en STRENG er tekst fra kilden — alt andet er tomt (Security: {toString:1} kastede). */
+function tekst(v) { return typeof v === 'string' ? v : ''; }
+
+/** Et mål fra kilden: heltal 0..MAKS_MAAL (som facit.js), ellers ubrugeligt. */
+function erMaal(v) { return Number.isInteger(v) && v >= 0 && v <= MAKS_MAAL; }
 
 function kickoffMs(k) {
   if (k == null) return NaN;
@@ -76,7 +92,7 @@ function kickoffMs(k) {
 }
 
 function vores(kode) {
-  const k = String(kode ?? '').trim().toUpperCase();
+  const k = tekst(kode).trim().toUpperCase();
   return Object.prototype.hasOwnProperty.call(EHF_KODE, k) ? EHF_KODE[k] : k;
 }
 
@@ -88,6 +104,9 @@ function docPar(id) {
 
 /** Hent ét kamp-id (delt svar i SVAR_TTL_MS). Kaster ved alt andet end et JSON-objekt. */
 function hentTicker(fetchFn, id, nowMs = Date.now()) {
+  // Smid udløbne svar ud (QC): et parset svar er 2-3 MB, og instansen lever
+  // hele turneringen — uden udsmidning voksede cachen med hvert kamp-id.
+  for (const [k, v] of svarCache) if (nowMs - v.at >= SVAR_TTL_MS) svarCache.delete(k);
   const c = svarCache.get(id);
   if (c && nowMs - c.at < SVAR_TTL_MS) return c.p;
   const p = (async () => {
@@ -99,10 +118,14 @@ function hentTicker(fetchFn, id, nowMs = Date.now()) {
       redirect: 'error',
     });
     if (!res || !res.ok) throw new Error(`ehf: ticker svarede ${res?.status} for ${id}`);
-    const tekst = await res.text();
-    if (tekst.length > MAKS_SVAR_BYTES) throw new Error(`ehf: svar for ${id} er ${tekst.length} B — over loftet`);
+    // Afvis på content-length FØR svaret læses (Security d); loftet nedenfor
+    // fanger et svar uden headeren.
+    const laengde = Number(res.headers?.get?.('content-length'));
+    if (Number.isFinite(laengde) && laengde > MAKS_SVAR_BYTES) throw new Error(`ehf: svar for ${id} er ${laengde} B — over loftet`);
+    const krop = await res.text();
+    if (krop.length > MAKS_SVAR_BYTES) throw new Error(`ehf: svar for ${id} er ${krop.length} B — over loftet`);
     let d;
-    try { d = JSON.parse(tekst); } catch { throw new Error(`ehf: svar for ${id} er ikke JSON`); }
+    try { d = JSON.parse(krop); } catch { throw new Error(`ehf: svar for ${id} er ikke JSON`); }
     if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error(`ehf: svar for ${id} er ikke et objekt`);
     if (!Array.isArray(d.livescores) || !Array.isArray(d.events)) {
       throw new Error(`ehf: svar for ${id} mangler livescores/events — formatet er ændret`);
@@ -121,9 +144,9 @@ function hentTicker(fetchFn, id, nowMs = Date.now()) {
  */
 function laesTicker(d) {
   const l = d?.lineup || {};
-  const h = l.homeTeam?.team?.nationAbbreviation ? vores(l.homeTeam.team.nationAbbreviation) : null;
-  const a = l.guestTeam?.team?.nationAbbreviation ? vores(l.guestTeam.team.nationAbbreviation) : null;
-  const ms = Date.parse(l.venue?.date?.utc ?? '');
+  const h = vores(l.homeTeam?.team?.nationAbbreviation) || null;
+  const a = vores(l.guestTeam?.team?.nationAbbreviation) || null;
+  const ms = Date.parse(tekst(l.venue?.date?.utc));
   const st = d?.livescores?.[0]?.matchStats || {};
   const stateTal = Number(st.state);
   const faser = new Map();
@@ -131,10 +154,13 @@ function laesTicker(d) {
   for (const f of d?.events?.[0]?.phaseScores || []) {
     const id = Number(f?.periodId);
     if (!Number.isInteger(id)) continue;
-    if (Number.isInteger(f.scoreA) && Number.isInteger(f.scoreB)) {
-      faser.set(id, { h: f.scoreA, a: f.scoreB, navn: String(f.name ?? '') });
+    // Mål bundet til 0..MAKS_MAAL (Security a): -7 eller 1e15 fra kilden må
+    // hverken blive facit eller stå på kortene. En fase med ubrugelige mål
+    // findes ikke for os — og mangler 74/86, skrives intet facit.
+    if (erMaal(f.scoreA) && erMaal(f.scoreB)) {
+      faser.set(id, { h: f.scoreA, a: f.scoreB, navn: tekst(f.name) });
     }
-    if (id !== 0) navne.push(String(f.name ?? '').toLowerCase());
+    if (id !== 0) navne.push(tekst(f.name).toLowerCase());
   }
   // KUN de spillede faser — ikke lineup.periods: den lister kampens MULIGE
   // perioder, og en knockoutkamp afgjort i forlænget spilletid kunne ellers
@@ -144,7 +170,7 @@ function laesTicker(d) {
     h, a,
     ms,
     state: st.state == null || !Number.isFinite(stateTal) ? null : stateTal,
-    phase: String(st.phase ?? ''),
+    phase: tekst(st.phase),
     faser,
     navne,
   };
@@ -201,6 +227,9 @@ async function medLoft(liste, n, fn) {
 async function opdag(fetchFn, docs, nowMs) {
   const mangler = docs.filter((d) => docPar(d.id) && kendtId(d) == null);
   if (mangler.length === 0) return;
+  // Én opdagelse pr. kørsel: hentFaerdige og hentLive kaldes i samme minut.
+  if (nowMs - sidstOpdaget < SVAR_TTL_MS) return;
+  sidstOpdaget = nowMs;
   const pinnet = new Set(Object.keys(EHF_KAMPE_HEM2026));
   const kandidater = [];
   for (let n = OPDAG_FRA; n <= OPDAG_TIL && kandidater.length < OPDAG_PR_KOERSEL; n += 1) {
@@ -208,16 +237,17 @@ async function opdag(fetchFn, docs, nowMs) {
     if (pinnet.has(id)) continue;
     const v = opdaget.get(id);
     if (v?.par) continue;
-    if (v?.tom && nowMs - v.at < OPDAG_IGEN_MS) continue;
+    if (v?.igen != null && nowMs < v.igen) continue;
     kandidater.push(id);
   }
   await medLoft(kandidater, SAMTIDIGE, async (id) => {
     try {
       const t = laesTicker(await hentTicker(fetchFn, id, nowMs));
       if (t.par && Number.isFinite(t.ms)) opdaget.set(id, { par: t.par, ms: t.ms });
-      else opdaget.set(id, { tom: true, at: nowMs });
+      else opdaget.set(id, { igen: nowMs + OPDAG_IGEN_MS });
     } catch (e) {
-      console.warn(`ehf: opdagelse af ${id} fejlede (prøves igen): ${e?.message || e}`);
+      opdaget.set(id, { igen: nowMs + OPDAG_FEJL_IGEN_MS });
+      console.warn(`ehf: opdagelse af ${id} fejlede (prøves igen om 5 min): ${e?.message || e}`);
     }
   });
 }
@@ -270,9 +300,14 @@ function facitAfTicker(t, { knockout }) {
   return { home: f60.h, away: f60.a, slut: { home: slutFase.h, away: slutFase.a, afgjort } };
 }
 
-/** Er kampen i gang? Startet (state 1, eller 1. halvleg begyndt) og ikke slut. */
+/**
+ * Er kampen i gang? Startet (state 1, eller 1. halvleg begyndt) og ikke slut.
+ * «Slut» er KUN fase 86 «Match ended» — ikke state 2: pausens state er ikke
+ * set, og var den 2, faldt pausen ud af stadigIGang, og live-tavs-alarmen gik
+ * hver kampdag (QC). Facit kræver alligevel både state 2 og fase 86.
+ */
 function iGang(t) {
-  if (t.state === 2 || t.faser.has(86)) return false;
+  if (t.faser.has(86)) return false;
   return t.state === 1 || t.faser.has(71);
 }
 
@@ -289,6 +324,16 @@ function liveStatusAf(t) {
   if (t.faser.has(71) && !t.faser.has(72)) return 'foerste';
   if (ph) console.warn(`ehf: ukendt fase "${t.phase.slice(0, 40)}" — vises som blot "direkte".`);
   return 'ukendt';
+}
+
+/**
+ * Et OPDAGET id, hvis svar ikke længere passer på dokumentet, glemmes, så det
+ * læses igen (Security 2: et knockout-id med pladsholder-hold, der senere får
+ * de rigtige hold, hang ellers på det gamle par til næste kolde start).
+ * Pinnede id'er glemmes ikke — de står i tabellen.
+ */
+function glemHvisOpdaget(id) {
+  if (!Object.prototype.hasOwnProperty.call(EHF_KAMPE_HEM2026, id)) opdaget.delete(id);
 }
 
 /** Dokumenterne, provideren skal kigge på, med deres id. */
@@ -319,11 +364,19 @@ const ehf = {
     });
     if (docs.length === 0) return [];
     await opdag(fetchFn, docs, nowMs);
-    const svar = await medLoft(medId(docs), SAMTIDIGE, async ({ doc, id }) => {
-      const t = laesTicker(await hentTicker(fetchFn, id, nowMs));
+    // FACIT ISOLERES PR. KAMP (QC): modsat live er fravær her ikke et skrive-
+    // signal, så én kamps brudte svar må ikke spærre de andres facit. Fejler
+    // ALLE, kastes der — så bliver minut-kortet rødt i stedet for at sige «0 nye».
+    const medIds = medId(docs);
+    const fejl = [];
+    const svar = await medLoft(medIds, SAMTIDIGE, async ({ doc, id }) => {
+      let d;
+      try { d = await hentTicker(fetchFn, id, nowMs); } catch (e) { fejl.push(e); return null; }
+      const t = laesTicker(d);
       const r = retning(t, doc);
       if (!r) {
         console.warn(`ehf: ${id} passer ikke på ${doc.id} (${t.par ?? 'intet lineup'}) — intet facit.`);
+        glemHvisOpdaget(id);
         return null;
       }
       const knockout = erKnockout(sync, doc);
@@ -340,6 +393,8 @@ const ehf = {
           : f.slut),
       };
     });
+    if (fejl.length > 0 && fejl.length === medIds.length) throw fejl[0];
+    for (const e of fejl) console.warn(`ehf: ${e?.message || e} — de øvrige kampes facit skrives.`);
     return svar.filter(Boolean);
   },
 
@@ -362,7 +417,10 @@ const ehf = {
     const svar = await medLoft(medId(docs), SAMTIDIGE, async ({ doc, id }) => {
       const t = laesTicker(await hentTicker(fetchFn, id, nowMs));
       const r = retning(t, doc);
-      if (!r) return null;
+      // Passer svaret ikke, ved vi INTET om kampen: den regnes for i gang
+      // (ingen stilling skrives), så et forkert id aldrig giver et falsk
+      // «Slut» på en kamp, der spilles (Security, mindre fund).
+      if (!r) { glemHvisOpdaget(id); return { doc, igang: true }; }
       if (!iGang(t)) return { doc, igang: false };
       const cur = t.faser.get(0);
       if (!cur) return { doc, igang: true }; // i gang, men ingen brugbar stilling endnu
@@ -376,7 +434,7 @@ const ehf = {
           away: vend ? cur.h : cur.a,
           status: liveStatusAf(t),
           // Kun til fejlsøgning i loggen — må ALDRIG renderes (kontrakten).
-          statusRaw: `${t.phase} ${String(t.state ?? '')}`.trim().slice(0, 40),
+          statusRaw: `${t.phase} ${t.state ?? ''}`.trim().slice(0, 40),
         },
       };
     });
@@ -403,7 +461,7 @@ const ehf = {
 
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
-  hentTicker, docPar, vores, _nulstil,
+  hentTicker, docPar, vores, _nulstil, _cacheStoerrelse,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
-  OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS,
+  OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 };

@@ -9,9 +9,9 @@ import { readFileSync } from 'fs';
 
 const require = createRequire(import.meta.url);
 const {
-  ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, kendtId, erKnockout, vores, _nulstil,
+  ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, kendtId, erKnockout, vores, _nulstil, _cacheStoerrelse,
   TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
-  OPDAG_FRA, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS,
+  OPDAG_FRA, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 } = require('./ehf');
 const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
@@ -470,5 +470,121 @@ describe('kernen + EHF (den ægte SYNCED_GAMES-post)', () => {
     });
     expect(ud).toMatchObject({ skrevet: 1 });
     expect(db._docs.get('r1-den-esp').live).toMatchObject({ home: 16, away: 11, status: 'foerste' });
+  });
+});
+
+// --- Rettelser efter Security og QC på koden (3/12 2026) --------------------
+
+describe('fjendtlige værdier fra kilden (Security a/b)', () => {
+  it('mål uden for 0..99 gør fasen ubrugelig — intet facit og ingen live-stilling', async () => {
+    for (const [h, a] of [[-7, 22], [24, 1e15], [24.5, 22], [100, 22]]) {
+      const d = medFaser(TUR_GRE, [[74, '2nd half ended', h, a], [86, 'Match ended', h, a]]);
+      expect(facitAfTicker(laesTicker(d), { knockout: false }), `${h}-${a}`).toBeNull();
+    }
+    const live = medFaser(DEN_ESP, [[71, '1st Half', 0, 0], [0, 'current', -1, 11]], { state: 1, phase: '1st Half' });
+    const { events, stadigIGang } = await ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: live }), [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP + 60000);
+    expect(events).toEqual([]);
+    expect(stadigIGang.has('r1-den-esp')).toBe(true); // i gang — bare uden brugbar stilling
+  });
+  it('ikke-strenge (fx {toString:1}) i navne, phase og holdkoder vælter intet', async () => {
+    const gift = { toString: 1 };
+    const d = medFaser(TUR_GRE, [[74, gift, 24, 22], [86, 'Match ended', 24, 22]], { phase: gift });
+    d.lineup.venue.date.utc = gift;
+    expect(() => laesTicker(d)).not.toThrow();
+    const d2 = JSON.parse(JSON.stringify(TUR_GRE));
+    d2.lineup.homeTeam.team.nationAbbreviation = 7;
+    expect(laesTicker(d2).par).toBeNull();
+    expect(vores(gift)).toBe('');
+    // ...og en giftig kamp koster ikke de andres facit.
+    const giftig = JSON.parse(JSON.stringify(TUR_GRE));
+    giftig.events[0].phaseScores[0].name = gift;
+    giftig.livescores[0].matchStats.phase = gift;
+    const ud = await ehf.hentFaerdige(SYNC, tickerFetch({ [ID(13)]: giftig }), [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 2 * 3600000);
+    expect(ud).toMatchObject([{ homeGoals: 24, awayGoals: 22 }]);
+  });
+  it('content-length over loftet afvises FØR svaret læses', async () => {
+    const tekstFn = vi.fn(async () => JSON.stringify(DEN_ESP));
+    const f = vi.fn(async () => ({ ok: true, status: 200, headers: { get: (h) => (h === 'content-length' ? String(5 * 1024 * 1024 + 1) : null) }, text: tekstFn }));
+    await expect(ehf.hentLive(SYNC, f, [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP + 60000)).rejects.toThrow(/loftet/);
+    expect(tekstFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('pausen og «slut» (QC)', () => {
+  it('state 2 UDEN fase 86 er stadig i gang — kun «Match ended» er slut', () => {
+    const d = medFaser(DEN_ESP, [[71, '1st Half', 0, 0], [72, '1st half ended', 15, 12], [0, 'current', 15, 12]], { state: 2, phase: 'Half time' });
+    expect(iGang(laesTicker(d))).toBe(true);
+    expect(liveStatusAf(laesTicker(d))).toBe('pause');
+    // ...og giver intet facit.
+    expect(facitAfTicker(laesTicker(d), { knockout: false })).toBeNull();
+  });
+  it('et svar, der ikke passer på dokumentet, holder kampen I GANG i live — aldrig et falsk «Slut»', async () => {
+    const andet = JSON.parse(JSON.stringify(DEN_ESP));
+    andet.lineup.guestTeam.team.nationAbbreviation = 'NOR';
+    const { events, stadigIGang } = await ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: andet }), [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP + 60000);
+    expect(events).toEqual([]);
+    expect([...stadigIGang]).toEqual(['r1-den-esp']);
+  });
+});
+
+describe('facit isoleret pr. kamp (QC)', () => {
+  const NU = KO_TUR_GRE + 2 * 3600000;
+  const kampe = [kamp('r1-tur-gre', KO_TUR_GRE), kamp('r1-slo-isl', Date.parse('2026-12-03T16:30:00Z'))];
+  it('én kamps fejl koster ikke den andens facit', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = vi.fn(async (url, opt) => (opt.body.includes(ID(13))
+      ? { ok: true, status: 200, text: async () => JSON.stringify(TUR_GRE) }
+      : { ok: false, status: 500, text: async () => '' }));
+    expect(await ehf.hentFaerdige(SYNC, f, kampe, NU)).toMatchObject([{ sourceKey: 'r1-tur-gre', homeGoals: 24 }]);
+  });
+  it('fejler ALLE, kastes der (minut-kortet bliver rødt, ikke «0 nye facit»)', async () => {
+    await expect(ehf.hentFaerdige(SYNC, tickerFetch({}, { status: 503 }), kampe, NU)).rejects.toThrow(/503/);
+  });
+});
+
+describe('opdagelsens backoff og glemsel (Security 2/e, QC 3)', () => {
+  const KO = Date.parse('2026-12-10T17:00:00Z');
+  const hr = (h, a) => { const d = JSON.parse(JSON.stringify(DEN_ESP)); d.lineup.homeTeam.team.nationAbbreviation = h; d.lineup.guestTeam.team.nationAbbreviation = a; d.lineup.venue.date.utc = '2026-12-10T17:00:00Z'; return d; };
+  it('en fejlet probe prøves først igen efter OPDAG_FEJL_IGEN_MS — og kun én opdagelse pr. kørsel', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = vi.fn(async () => ({ ok: false, status: 500, text: async () => '' }));
+    const k = [kamp('r8-den-nor', KO)];
+    await ehf.hentFaerdige(SYNC, f, [kamp('r8-den-nor', KO - 2 * 3600000)], KO);
+    await ehf.hentLive(SYNC, f, k, KO + 1000); // samme kørsel: ingen ny opdagelse
+    expect(f).toHaveBeenCalledTimes(OPDAG_PR_KOERSEL);
+    const foer = f.mock.calls.length;
+    await ehf.hentLive(SYNC, f, k, KO + OPDAG_FEJL_IGEN_MS - 1);
+    // De fejlede venter; de NÆSTE kandidater prøves.
+    expect(f.mock.calls.slice(foer).map(([, o]) => Number(/(\d{3})&/.exec(o.body)[1]))[0]).toBe(OPDAG_FRA + OPDAG_PR_KOERSEL);
+    const efter = f.mock.calls.length;
+    // Næste kørsel (ét minut efter backoff'en for første hold): de første er tilbage.
+    await ehf.hentLive(SYNC, f, k, KO + OPDAG_FEJL_IGEN_MS + 60000);
+    expect(f.mock.calls.slice(efter).map(([, o]) => Number(/(\d{3})&/.exec(o.body)[1]))[0]).toBe(OPDAG_FRA);
+  });
+  it('et opdaget id, der skifter hold, glemmes og genopdages', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let hold = ['NOR', 'DEN'];
+    const f = tickerFetch((id) => (id === ID(OPDAG_FRA) ? hr(...hold) : undefined));
+    await ehf.hentLive(SYNC, f, [kamp('r15-nor-den', KO)], KO + 60000);
+    expect(kendtId(kamp('r15-nor-den', KO))).toBe(ID(OPDAG_FRA));
+    hold = ['FRA', 'HUN'];
+    await ehf.hentLive(SYNC, f, [kamp('r15-nor-den', KO)], KO + 2 * 60000);
+    expect(kendtId(kamp('r15-nor-den', KO))).toBeNull();
+    await ehf.hentLive(SYNC, f, [kamp('r15-fra-hun', KO)], KO + 3 * 60000);
+    expect(kendtId(kamp('r15-fra-hun', KO))).toBe(ID(OPDAG_FRA));
+  });
+  it('et PINNET id glemmes aldrig, selv om svaret ikke passer', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const andet = JSON.parse(JSON.stringify(TUR_GRE));
+    andet.lineup.guestTeam.team.nationAbbreviation = 'ESP';
+    await ehf.hentFaerdige(SYNC, tickerFetch({ [ID(13)]: andet }), [kamp('r1-tur-gre', KO_TUR_GRE)], KO_TUR_GRE + 2 * 3600000);
+    expect(kendtId(kamp('r1-tur-gre', KO_TUR_GRE))).toBe(ID(13));
+  });
+  it('svar-cachen smider udløbne svar ud (QC: 2-3 MB pr. svar, instansen lever hele turneringen)', async () => {
+    const f = tickerFetch({ [ID(14)]: DEN_ESP, [ID(13)]: TUR_GRE });
+    await ehf.hentLive(SYNC, f, [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP + 60000);
+    expect(_cacheStoerrelse()).toBe(1);
+    await ehf.hentLive(SYNC, f, [kamp('r1-tur-gre', KO_TUR_GRE)], KO_DEN_ESP + 60000 + SVAR_TTL_MS);
+    expect(_cacheStoerrelse()).toBe(1);
   });
 });
