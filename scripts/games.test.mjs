@@ -32,6 +32,7 @@ import { grupperFejl, harGrupper } from '../src/lib/grupper.js';
 const SHAPES = {
   superliga: ['provider', 'seasonId', 'stageId', 'tournamentId'],
   pulselive: ['competitionId', 'provider', 'season'],
+  highlightly: ['knockoutFraRunde', 'leagueId', 'provider', 'season'],
 };
 
 // De faktiske værdier, pinnet. Et forkert seasonId synker den forkerte sæson
@@ -40,6 +41,8 @@ const SHAPES = {
 const FORVENTET_SYNC = {
   superliga2627: { provider: 'superliga', seasonId: 35802, tournamentId: 46, stageId: 935487 },
   'pl2627-efteraar': { provider: 'pulselive', competitionId: 8, season: 2026 },
+  // Highlightly kalder dame-EM 2026 for sæson 2025 (league.season i svaret).
+  'hem2026-damer': { provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
 };
 
 const medSync = GAMES.filter((g) => g.sync);
@@ -148,7 +151,8 @@ describe('sync — hvor facit hentes fra', () => {
   // (en provider, serveren ikke har, ville ligne synk på skærmen), og et hul,
   // der har fået sin provider, skal ud af listen i samme PR.
   it('hvert bevidst hul er et aktivt kampspil UDEN sync', () => {
-    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027', 'hem2026-damer']);
+    // hem2026-damer UD 3/12 2026: synket med Highlightly (vendt bevidst).
+    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027']);
     for (const id of Object.keys(SYNK_HULLER)) {
       const g = GAMES.find((x) => x.id === id);
       expect(g, id).toBeTruthy();
@@ -333,7 +337,12 @@ describe('faser på spillene', () => {
     // Oprettes SKJULT som VM 2027 og PL: synligheden slås til fra Spil-tidsplan.
     expect(em).toMatchObject({ type: 'football', sport: 'haandbold', status: 'open', joinable: false });
     expect(em.season).toBeUndefined();
-    expect(em.sync).toBeUndefined();
+    // VENDT BEVIDST 3/12 2026: før `toBeUndefined` (facit i hånden). Nu
+    // Highlightly — se FORVENTET_SYNC ovenfor for de pinnede værdier.
+    expect(em.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    // knockoutFraRunde ER kalenderens første knockout-runde (Highlightlys
+    // knockout-vagt læser den) — en ny fase må ikke tavst flytte grænsen.
+    expect(em.sync.knockoutFraRunde).toBe(em.faser.find((f) => f.knockout).fra);
   });
 
   // Ejerens valg 3/12 2026: puljen «Semifinalisterne» som herre-VM — kun

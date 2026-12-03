@@ -264,13 +264,17 @@ export const GAMES = [
     // 3.-20. december 2026. SAMME MASKINERI SOM HÅNDBOLD-VM 2027 (posten
     // nedenfor — læs kommentarerne dér om hvert felt): et kampspil med
     // sporten på `sport`, oprettet SKJULT (joinable: false; synligheden slås
-    // til fra Spil-tidsplan), ingen `season` og ingen `sync` (facit sættes i
-    // hånden, ✍️ under Spil-tidsplan; navngivet i src/test/synkHuller.js).
+    // til fra Spil-tidsplan) og ingen `season`. MODSAT VM 2027 har spillet en
+    // `sync`: facit og kamptider kommer fra Highlightly (functions-platform/
+    // highlightly.js, 3/12 2026). ✍️ under Spil-tidsplan er nødbremsen.
     id: 'hem2026-damer',
     name: 'Dame-EM i håndbold 2026', shortName: 'Dame-EM', emoji: '🤾‍♀️',
     type: 'football', sport: 'haandbold',
     status: 'open', joinable: false,
     order: 6,
+    // Spejler SYNCED_GAMES i functions-platform/syncProviders.js (paritets-
+    // testet). Klientens evner (spilEvner.js) læser provider-navnet herfra.
+    sync: { provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
     // FASEKALENDEREN — én runde pr. spilledag til og med hovedrunden;
     // semifinalerne og finaledagen er hver én runde. Kopieret ordret fra
     // `faser` i scripts/haandbold-em2026-damer-program.json (games.test.mjs

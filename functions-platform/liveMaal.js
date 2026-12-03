@@ -144,8 +144,14 @@ const LIVE_TIMEOUT_S = 60;
 // Gulvet gør, at der altid prøves mindst én kamp; og testen på summen
 // (liveMaal.test.js) bliver rød, den dag et sjette spil kommer til, så
 // LIVE_TIMEOUT_S må hæves med vilje i stedet for at budgettet krymper tavst.
+//
+// N er spillene MED livescore — kun dem kører jobbet (index.js: syncLiveMaal
+// springer resten over). Før stod SYNCED_GAMES.length, og det var sandt, så
+// længe alle synkede spil havde livescore; Dame-EM (Highlightly, ingen
+// livescore) ville ellers have krympet budgettet for et spil, der aldrig kører.
+const LIVE_SPIL = SYNCED_GAMES.filter((g) => Object.hasOwn(g, 'livescore') && g.livescore).length;
 const LIVE_BUDGET_MS = Math.max(KALD_TIMEOUT_MS, Math.floor(
-  (LIVE_TIMEOUT_S * 1000 - SYNCED_GAMES.length * KALD_TIMEOUT_MS - 5000) / Math.max(1, SYNCED_GAMES.length),
+  (LIVE_TIMEOUT_S * 1000 - LIVE_SPIL * KALD_TIMEOUT_MS - 5000) / Math.max(1, LIVE_SPIL),
 ));
 
 /**
@@ -325,6 +331,6 @@ function liveMaalNiveau(d) {
 
 module.exports = {
   liveMaalAf, syncLiveMaalCore, syncLiveMaalForSpil, liveMaalLinje, liveMaalNiveau, sammeListe,
-  LIVE_SKRIVBARE, LIVE_LOFT, LIVE_TIMEOUT_S, LIVE_BUDGET_MS, LIVE_NEDKOELING_MS,
+  LIVE_SKRIVBARE, LIVE_LOFT, LIVE_TIMEOUT_S, LIVE_BUDGET_MS, LIVE_SPIL, LIVE_NEDKOELING_MS,
   ANNULLERET_IT, ANNULLERET_LOFT,
 };

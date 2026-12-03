@@ -69,8 +69,9 @@ Liga-admin følger med at have oprettet ligaen.
   kamp flyttes frem — så puljen ikke kan genåbnes, efter alle har set
   hinandens tip.
 
-  Har spillet `puljeLockRound`, men **ingen kickoff-synk** (en turnering, hvis
-  kilde ikke er i drift endnu — sådan er Håndbold-VM 2027 og dame-EM 2026), udleder intet
+  Har spillet `puljeLockRound`, men **ingen kickoff-synk** (Håndbold-VM 2027,
+  hvis kilde ikke er i drift endnu, og dame-EM 2026, hvis kilde kun leverer
+  resultater), udleder intet
   deadlinen, og der er ingen **🗓️ Synk kamptider nu**. Så er feltet
   redigerbart, og der står hvorfor: sæt det til rundens første kickoff — aldrig
   en placeholder — og tryk **Gem**. Får spillet senere en kickoff-synk, flytter

@@ -45,6 +45,8 @@ export default defineConfig({
       'puljeFacit.test.js',
       'puljeRykMail.test.js',
       'faseKampe.test.js',
+      'highlightly.test.js',
+      'kildeKvote.test.js',
     ],
     exclude: ['node_modules/**'],
     testTimeout: 10000,

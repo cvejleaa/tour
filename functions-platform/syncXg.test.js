@@ -211,7 +211,9 @@ describe('syncXgCore', () => {
     const db = dbMedDoc([['a', { result: '1' }]]);
     const uden = { resolveDocs: () => new Map() };
     expect(await syncXgCore(db, FieldValue, { provider: uden, sync: {} }))
-      .toEqual({ manglede: 0, hentet: 0, skrevet: 0 });
+      // understoettet:false: sweep'et udelader så xG-linjen i stedet for at
+      // melde «alle færdige kampe har tal» for en kilde uden xG (QC S3).
+      .toEqual({ manglede: 0, hentet: 0, skrevet: 0, understoettet: false });
   });
 
   it('oversætter kildens nøgle tilbage til dokumentet — også når de er forskellige', async () => {

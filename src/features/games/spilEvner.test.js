@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
-  KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE,
-  harKickoffSynk, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
+  KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE, KVOTE_SPIL,
+  harKickoffSynk, harDagskvote, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
 } from './spilEvner';
 import { GAMES } from '../../../scripts/games.mjs';
 
@@ -49,7 +49,10 @@ describe('harKickoffSynk', () => {
     expect(harKickoffSynk(null)).toBe(false);
   });
 
-  it('sættet indeholder præcis de to kendte kilder', () => {
+  it('sættet er præcis de kilder, serveren har hentKickoffs for', () => {
+    const server = Object.entries(PROVIDERS).filter(([, p]) => typeof p.hentKickoffs === 'function').map(([k]) => k).sort();
+    expect([...KICKOFF_PROVIDERE].sort()).toEqual(server);
+    // Highlightly har ingen hentKickoffs (pulje-deadlinen, QC B1).
     expect([...KICKOFF_PROVIDERE].sort()).toEqual(['pulselive', 'superliga']);
   });
 });
@@ -72,8 +75,9 @@ describe('harResultatSynk', () => {
     expect(harResultatSynk(null)).toBe(false);
   });
 
-  it('sættet indeholder præcis de to implementerede kilder', () => {
-    expect([...RESULTAT_PROVIDERE].sort()).toEqual(['pulselive', 'superliga']);
+  it('sættet er præcis de implementerede kilder (registret på serveren)', () => {
+    expect([...RESULTAT_PROVIDERE].sort()).toEqual(Object.keys(PROVIDERS).sort());
+    expect([...RESULTAT_PROVIDERE].sort()).toEqual(['highlightly', 'pulselive', 'superliga']);
   });
 });
 
@@ -129,6 +133,16 @@ describe('spejling mod functions-platform/syncProviders.js', () => {
     expect([...KAMPDETALJE_SPIL].sort()).toEqual(server);
   });
 
+  it('KVOTE_SPIL er præcis de spil, serveren kvote-vagter (SYNCED_GAMES[].kvote) — og dame-EM er med', () => {
+    const server = SYNCED_GAMES.filter((g) => g.kvote).map((g) => g.gameId).sort();
+    expect([...KVOTE_SPIL].sort()).toEqual(server);
+    expect(server).toContain('hem2026-damer');
+    expect(harDagskvote({ id: 'hem2026-damer' })).toBe(true);
+    // Ligaerne har ingen kvote — deres ⬇️-tekst må ikke tale om opslag.
+    expect(harDagskvote({ id: 'superliga2627', sync: { provider: 'superliga' } })).toBe(false);
+    expect(harDagskvote(null)).toBe(false);
+  });
+
   it('hvert spil i KAMPDETALJE_SPIL findes overhovedet i games.mjs', () => {
     // Ellers gater fladen på et id, der ikke er noget spil — evnen ville være
     // usynlig uden at nogen test blev rød.
@@ -139,14 +153,25 @@ describe('spejling mod functions-platform/syncProviders.js', () => {
 });
 
 describe('spejling mod scripts/games.mjs', () => {
-  it('præcis Superligaen og PL har resultat-synk (og dermed ⬇️-knappen)', () => {
+  // VENDT BEVIDST 3/12 2026: dame-EM har fået Highlightly.
+  it('Superligaen, PL og dame-EM har resultat-synk (og dermed ⬇️-knappen)', () => {
     const med = GAMES.filter((g) => harResultatSynk(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['pl2627-efteraar', 'superliga2627']);
+    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
   });
 
   it('præcis Superligaen og PL har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)', () => {
     const med = GAMES.filter((g) => harKickoffSynk(g)).map((g) => g.id).sort();
     expect(med).toEqual(['pl2627-efteraar', 'superliga2627']);
+  });
+
+  // ...men INGEN af de øvrige kilde-evner: Highlightly har hverken xG, live
+  // eller livescore-kortlægning, så guiden må ikke love DIREKTE eller xG.
+  it('dame-EM har kun resultat-synk — ikke kickoff, xG, live eller kampdetaljer', () => {
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    expect(harResultatSynk(em)).toBe(true);
+    for (const evne of [harKickoffSynk, harXg, harLiveStilling, harKampdetaljer]) {
+      expect(evne(em), evne.name).toBe(false);
+    }
   });
 
   it('præcis Superligaen og PL har xG (og dermed guidens målchance-afsnit)', () => {

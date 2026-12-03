@@ -34,6 +34,7 @@ const {
   allMatches, WINDOW_MS,
 } = require('./superligaSync');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
+const { fetchForSpil, sweepKvote, erKvoteFejl } = require('./kildeKvote');
 const { adminDeleteUserCore, SLET_ERR, sletFejl } = require('./adminDeleteUser');
 const { forladSpilCore, FORLAD_ERR, aktiveSpillere } = require('./forladSpil');
 const {
@@ -107,6 +108,14 @@ const SMTP_PASSWORD = defineSecret('SMTP_PASSWORD');
 // Claude-nøgle til Runde-Botten. Sæt én gang (uden den no-op'er botten):
 //   firebase functions:secrets:set ANTHROPIC_API_KEY --project spil-89af9
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
+
+// Highlightly-nøglen (dame-EM i håndbold — functions-platform/highlightly.js).
+// Ejerens egen konto. Sættes af ejeren, FØR functions deployes (et job, der
+// erklærer en secret, der ikke findes, kan ikke deployes):
+//   firebase functions:secrets:set HIGHLIGHTLY_API_KEY --project spil-89af9
+// Erklæret på de tre facit-funktioner nedenfor (minut, sweep, ⬇️-knappen) —
+// dame-EM har ingen kickoff-synk; læses KUN i provideren.
+const HIGHLIGHTLY_API_KEY = defineSecret('HIGHLIGHTLY_API_KEY');
 
 /** Klar Anthropic-klient, eller null hvis nøglen ikke er sat. */
 function anthropicClient() {
@@ -441,12 +450,18 @@ exports.repriceGameOdds = onCall({ region: REGION, timeoutSeconds: 300 }, async 
 const MINUT_TIMEOUT_S = 120;
 
 exports.syncSuperligaResults = onSchedule(
-  { schedule: '* 12-23 * * *', timeZone: TZ, region: REGION, timeoutSeconds: MINUT_TIMEOUT_S },
+  {
+    schedule: '* 12-23 * * *', timeZone: TZ, region: REGION, timeoutSeconds: MINUT_TIMEOUT_S,
+    secrets: [HIGHLIGHTLY_API_KEY],
+  },
   async () => {
     // Selve rækkefølgen — og det tidlige exit — bor i superligaSync, så den
     // kan unit-testes. Her logges kun resultatet.
     const db = getFirestore();
-    const alle = await runScheduledSyncAll(db, FieldValue, Date.now());
+    // Et spil med dagligt kvote-loft (Highlightly) får kvote-vagten som fetch.
+    const alle = await runScheduledSyncAll(db, FieldValue, Date.now(), {
+      fetchFor: (g) => fetchForSpil(db, FieldValue, g),
+    });
     for (const out of alle) {
       if (out.fejl) console.error(`Synk ${out.gameId} (ignoreret):`, out.fejl);
       // Driftstatus KUN ved aktivitet eller fejl: 720 stille minutter i døgnet
@@ -454,7 +469,10 @@ exports.syncSuperligaResults = onSchedule(
       // ("N facit som minut-synken IKKE nåede"), så et hjerteslag behøves ikke.
       if (out.fejl || out.pending > 0) {
         const st = statusSamler({ type: 'minut', gameId: out.gameId });
-        if (out.fejl) st.fejl(out.fejl);
+        // Kvote-vagtens afvisning er GUL: sweep'ets alarm `kvote` er den ene
+        // melding om den (kildeKvote.js) — rødt her blev til en mail mere.
+        if (out.fejl && erKvoteFejl(out.fejl) && !/;/.test(out.fejl)) st.advarsel(out.fejl);
+        else if (out.fejl) st.fejl(out.fejl);
         else st.ok(`${out.pending} kampe i vinduet, ${out.updated} nye facit.`, { pending: out.pending, updated: out.updated });
         await skrivDriftStatus(st, db, { naesteForventetFoerMs: null });
       }
@@ -543,7 +561,10 @@ exports.syncSuperligaResults = onSchedule(
 // stage-kaldets timeout (10 s) ligger før første budget-tjek, og tjekket
 // sidder i toppen af løkken, så ét kald-sæt (10 s) kan gå over (Security
 // Reviewer målte 20.000 ms med simuleret ur ved 15 s). To spil: højst ~40 s.
-const EFTERFACIT_BUDGET_MS = Math.floor((MINUT_TIMEOUT_S * 1000) / 4 / SYNCED_GAMES.length);
+// N = spillene MED livescore — kun de har et efter-facit-trin (dame-EM har
+// ingen livescore og må ikke krympe SL/PL's andel; QC 3/12 2026).
+const LIVESCORE_SPIL = Math.max(1, SYNCED_GAMES.filter((g) => Object.hasOwn(g, 'livescore') && g.livescore).length);
+const EFTERFACIT_BUDGET_MS = Math.floor((MINUT_TIMEOUT_S * 1000) / 4 / LIVESCORE_SPIL);
 
 // syncLiveMaal — MÅLSCORERE, MENS KAMPEN SPILLES (opgave #78, delopgave 5).
 //
@@ -631,17 +652,20 @@ const SWEEP_TIMEOUT_S = 300;
 // xG må højst bruge en tredjedel af budgettet, delt ligeligt mellem spillene,
 // så facit, tabel og alarm har rigeligt tilbage. Afledt og ikke skrevet af:
 // får SYNCED_GAMES et spil mere, skrumper budgettet af sig selv.
-const XG_BUDGET_MS = Math.floor((SWEEP_TIMEOUT_S * 1000) / 3 / SYNCED_GAMES.length);
+// N = spillene, hvis kilde HAR hentXg (Highlightly har ikke).
+const XG_SPIL = Math.max(1, SYNCED_GAMES.filter((g) => typeof PROVIDERS[g.provider]?.hentXg === 'function').length);
+const XG_BUDGET_MS = Math.floor((SWEEP_TIMEOUT_S * 1000) / 3 / XG_SPIL);
 // Kampdetaljerne får HALVDELEN af xG's andel, og regnestykket står her — ikke
 // som en literal i kampDetaljer.js med en kommentar, der påstår udledningen.
 // Begge roller fandt den samme svaghed: tallet passede i dag og ville stille
 // blive forkert ved et tredje spil, fordi kun xG's blev divideret.
-const DETALJE_BUDGET_MS = Math.floor((SWEEP_TIMEOUT_S * 1000) / DETALJE_BUDGET_BROEK / SYNCED_GAMES.length);
+const DETALJE_BUDGET_MS = Math.floor((SWEEP_TIMEOUT_S * 1000) / DETALJE_BUDGET_BROEK / LIVESCORE_SPIL);
 
 exports.syncSuperligaSweep = onSchedule(
   {
     schedule: '25 2,13-23 * * *', timeZone: TZ, region: REGION,
     timeoutSeconds: SWEEP_TIMEOUT_S,
+    secrets: [HIGHLIGHTLY_API_KEY],
   },
   async () => {
     const db = getFirestore();
@@ -671,7 +695,8 @@ exports.syncSuperligaSweep = onSchedule(
       // ramme Object.prototype.
       const provider = Object.hasOwn(PROVIDERS, g.provider) ? PROVIDERS[g.provider] : null;
       if (!provider) continue; // logget af minut-synken — sweep'et gentager ikke
-      const opts = { gameId: g.gameId, provider, sync: g.sync };
+      const egenFetch = fetchForSpil(db, FieldValue, g);
+      const opts = { gameId: g.gameId, provider, sync: g.sync, ...(egenFetch ? { fetchFn: egenFetch } : {}) };
       // ÉN samlet status pr. kørsel: sweep'et har tre uafhængige led, og
       // skrev hvert led sit eget niveau, ville det sidste (grønne) overskrive
       // det første (røde) — kortet stod grønt på en fejlet kørsel.
@@ -697,12 +722,17 @@ exports.syncSuperligaSweep = onSchedule(
         meldManuelleUenige(st, manuelleUenige);
       } catch (err) {
         console.error(`Sweep ${g.gameId} fejlede (ignoreret):`, err?.message || err);
-        st.fejl(`Resultat-synken fejlede: ${err?.message || err}`);
+        // Kvote-afvisningen meldes af kvote-leddet nedenfor (én alarm).
+        if (erKvoteFejl(err?.message)) st.advarsel(`Resultat-synken holdt pause: ${err.message}`);
+        else st.fejl(`Resultat-synken fejlede: ${err?.message || err}`);
       }
       try {
-        const { rows, changed } = await syncStandingsCore(db, FieldValue, opts);
-        console.log(`Stilling ${g.gameId} (sweep): ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`);
-        st.ok(`Tabellen: ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`, { rows });
+        const { rows, changed, understoettet } = await syncStandingsCore(db, FieldValue, opts);
+        // En kilde uden tabel (Highlightly) får ingen linje — ikke «0 hold».
+        if (understoettet !== false) {
+          console.log(`Stilling ${g.gameId} (sweep): ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`);
+          st.ok(`Tabellen: ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`, { rows });
+        }
       } catch (err) {
         console.error(`Stilling-synk ${g.gameId} fejlede (ignoreret):`, err?.message || err);
         st.fejl(`Tabel-synken fejlede: ${err?.message || err}`);
@@ -731,6 +761,19 @@ exports.syncSuperligaSweep = onSchedule(
         console.error(`Kunne ikke tjekke for strandede kampe i ${g.gameId} (ignoreret):`, err?.message || err);
         st.fejl(`Strandede-tjekket fejlede: ${err?.message || err}`);
       }
+      // KVOTEN — kun for et spil med dagligt loft. Linjen står på sweep-
+      // kortet (dér, hvor ejeren leder efter synkens helbred), og en spærret
+      // kilde er en alarm. Før xG og detaljer: billigt, og må ikke kunne dø af
+      // en langsom nabo-kilde.
+      if (g.kvote) {
+        try {
+          await sweepKvote(db, FieldValue, { g, st, meld: meldAlarm, loes: loesDriftAlarmer });
+        } catch (err) {
+          console.error(`Kvote-tjek ${g.gameId} fejlede (ignoreret):`, err?.message || err);
+          st.fejl(`Kvote-tjekket fejlede: ${err?.message || err}`);
+        }
+      }
+
       // xG hentes HER og ikke i minut-synken. Kontrakten i syncProviders.js
       // siger hvorfor: tallet koster ét kald pr. kamp, og hentFaerdige kaster
       // ved timeout med en slugt fejl — xG i minut-synken kunne altså tavst
@@ -758,10 +801,12 @@ exports.syncSuperligaSweep = onSchedule(
       // levere, og DET er, hvad linjen her gør synligt.
       try {
         if (!alle) throw new Error('kamplisten manglede i denne kørsel');
-        const { manglede, skrevet } = await syncXgCore(
+        const { manglede, skrevet, understoettet } = await syncXgCore(
           db, FieldValue, { ...opts, only: alle, budgetMs: XG_BUDGET_MS },
         );
-        if (manglede === 0) {
+        if (understoettet === false) {
+          // Kilden har ingen xG (Highlightly) — ingen linje, ikke «alle har tal».
+        } else if (manglede === 0) {
           console.log(`xG ${g.gameId}: alle færdige kampe har xG.`);
           st.ok('xG: alle færdige kampe har tal.', { xgMangler: 0 });
         } else if (skrevet > 0) {
@@ -1131,7 +1176,7 @@ exports.fyrTestAlarm = onCall({ region: REGION }, async (request) => {
 // kræver — også for et spil, hvis første kamp endnu ikke er spillet.
 // timeoutSeconds: hele sæsonen skannes + standings — samme budget som
 // repriceGameOdds, og samme tal som klientens timeout (adminActions.js).
-exports.syncSuperligaResultsNow = onCall({ region: REGION, timeoutSeconds: 300 }, async (request) => {
+exports.syncSuperligaResultsNow = onCall({ region: REGION, timeoutSeconds: 300, secrets: [HIGHLIGHTLY_API_KEY] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Log ind.');
   const db = getFirestore();
@@ -1149,8 +1194,23 @@ exports.syncSuperligaResultsNow = onCall({ region: REGION, timeoutSeconds: 300 }
   if (!g || !Object.hasOwn(PROVIDERS, g.provider)) {
     throw new HttpsError('invalid-argument', `Ingen synk-provider for "${gameId}".`);
   }
-  const opts = { gameId: g.gameId, provider: PROVIDERS[g.provider], sync: g.sync };
-  const results = await syncResultsCore(db, FieldValue, opts);
+  // Knappen: kvote-vagten med manuel=true (frisk svar, knappernes loft).
+  const egenFetch = fetchForSpil(db, FieldValue, g, { manuel: true });
+  const opts = {
+    gameId: g.gameId, provider: PROVIDERS[g.provider], sync: g.sync, ...(egenFetch ? { fetchFn: egenFetch } : {}),
+  };
+  let results;
+  try {
+    results = await syncResultsCore(db, FieldValue, opts);
+  } catch (err) {
+    // Kvote-vagten (kildeKvote.js) skal ses som det, den er — ikke som en
+    // rå «internal». Andre fejl kastes som før.
+    if (erKvoteFejl(err?.message)) {
+      throw new HttpsError('resource-exhausted', `${err.message.replace(/^KVOTE:\s*/, '')} `
+        + 'Kvoten nulstilles ved næste døgn (kl. 01 dansk tid). Facit kan sættes i hånden med ✍️ nedenfor.');
+    }
+    throw err;
+  }
   const standings = await syncStandingsCore(db, FieldValue, opts).catch((e) => ({ error: e?.message }));
   return { gameId: g.gameId, ...results, standings };
 });
