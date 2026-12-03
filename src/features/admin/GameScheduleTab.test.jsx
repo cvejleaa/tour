@@ -1816,7 +1816,7 @@ describe('Spil-tidsplan — ⚠️ grupperne', async () => {
 // spil). Evnen er RESULTAT-synk alene: ingen kickoff-synk (QC B1 — den ville
 // udlede pulje-deadlinen af runde 1), ingen kampdetaljer.
 // ---------------------------------------------------------------------------
-describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra Highlightly', async () => {
+describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra EHF', async () => {
   const { GAMES } = await import('../../../scripts/games.mjs');
   const { seedPayload } = await import('../../../scripts/seed-payload.mjs');
   const { id, ...data } = GAMES.find((g) => g.id === 'hem2026-damer');
@@ -1830,7 +1830,7 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra Hig
   });
 
   it('har ⬇️ Synk resultater nu, ✍️ og 📥 — men hverken 🗓️ kamptider eller ⚽ kampdetaljer', () => {
-    expect(HEM.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    expect(HEM.sync).toEqual({ provider: 'ehf', knockoutFraRunde: 15 });
     render(<GameScheduleTab />);
     expect(screen.getByRole('button', { name: '⬇️ Synk resultater nu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sæt eller ret facit i hånden/ })).toBeInTheDocument();
@@ -1841,7 +1841,10 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra Hig
     expect(screen.getByTestId('pulje-runde-uden-synk').textContent).toMatch(/ingen kickoff-synk/);
   });
 
-  it('confirm siger, at kilden har en dagskvote og kun kigger tre døgn tilbage — ikke «hele turneringen hver time»', async () => {
+  // VENDT BEVIDST 3/12 2026: EHF har tre-døgns-vinduet, men INGEN dagskvote
+  // (QC på planen: de to var én gate, og så ville teksten enten love en kvote,
+  // der ikke findes, eller sige «hele turneringen hver time»).
+  it('confirm siger, at kilden kun kigger tre døgn tilbage — uden kvote, og ikke «hele turneringen hver time»', async () => {
     const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(false);
     try {
       render(<GameScheduleTab />);
@@ -1849,7 +1852,8 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra Hig
       await waitFor(() => expect(bekraeft).toHaveBeenCalled());
       const tekst = bekraeft.mock.calls[0][0];
       expect(tekst).toContain('Kampe fra de seneste tre døgn, der mangler facit, slås op');
-      expect(tekst).toContain('Kilden har en dagskvote: hvert tryk koster ét opslag pr. kampdag af dagens kvote.');
+      expect(tekst).toContain('Kampe fra de seneste tre døgn, der mangler facit, slås op — det er, hvad den automatiske synk selv gør; du fremrykker den bare.\n\n');
+      expect(tekst).not.toMatch(/dagskvote|opslag pr\. kampdag/);
       expect(tekst).not.toMatch(/Hele turneringen tjekkes|hver time/);
       expect(tekst).toContain('poster Runde-Botten sit opslag på liga-væggene NU');
       expect(mockSyncResults).not.toHaveBeenCalled();

@@ -273,18 +273,19 @@ describe('SYNCED_GAMES ⇄ scripts/games.mjs', () => {
   // VENDT BEVIDST (3/12 2026): dame-EM var et hul ved siden af VM 2027 og
   // asserterede FRAVÆR af synk. Nu har det Highlightly — og vagten skifter
   // hånd: sweep'ets strandet-alarm i stedet for facit-vagten, uden et hul.
-  it('Dame-EM er synket med Highlightly: resultat-evne (ikke kickoff), sweep i stedet for facit-vagten', () => {
+  it('Dame-EM er synket med EHF: resultat- og live-evne (ikke kickoff), ingen kvote, sweep i stedet for facit-vagten', () => {
     const g = GAMES.find((x) => x.id === 'hem2026-damer');
     const s = SYNCED_GAMES.find((x) => x.gameId === 'hem2026-damer');
-    expect(s).toEqual({
-      gameId: 'hem2026-damer', provider: 'highlightly',
-      sync: { leagueId: 113967, season: 2025, knockoutFraRunde: 15 }, kvote: { kilde: 'highlightly' },
-    });
-    expect(g.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    // Kildeskiftet 3/12 2026: Highlightly → EHF's ticker. INGEN kvote-post —
+    // fetchForSpil giver da almindelig fetch, og sweepKvote springer spillet over.
+    expect(s).toEqual({ gameId: 'hem2026-damer', provider: 'ehf', sync: { knockoutFraRunde: 15 } });
+    expect(g.sync).toEqual({ provider: 'ehf', knockoutFraRunde: 15 });
     expect(harResultatSynk(g)).toBe(true);
+    // Live: providerens hentLive findes, og klientens evne følger med.
+    expect(typeof PROVIDERS.ehf.hentLive).toBe('function');
     // INGEN kickoff-synk (QC B1): den ville udlede pulje-deadlinen af runde 1.
     expect(harKickoffSynk(g)).toBe(false);
-    expect(typeof PROVIDERS.highlightly.hentKickoffs).toBe('undefined');
+    expect(typeof PROVIDERS.ehf.hentKickoffs).toBe('undefined');
     expect(forventerFacit(g)).toBe(true);
     const { aktive } = spilUdenSynk(GAMES, SYNCED_GAMES.map((x) => x.gameId));
     expect(aktive.map((x) => x.id)).not.toContain('hem2026-damer');

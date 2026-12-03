@@ -147,7 +147,7 @@ const LIVE_TIMEOUT_S = 60;
 //
 // N er spillene MED livescore — kun dem kører jobbet (index.js: syncLiveMaal
 // springer resten over). Før stod SYNCED_GAMES.length, og det var sandt, så
-// længe alle synkede spil havde livescore; Dame-EM (Highlightly, ingen
+// længe alle synkede spil havde livescore; Dame-EM (EHF, ingen
 // livescore) ville ellers have krympet budgettet for et spil, der aldrig kører.
 const LIVE_SPIL = SYNCED_GAMES.filter((g) => Object.hasOwn(g, 'livescore') && g.livescore).length;
 const LIVE_BUDGET_MS = Math.max(KALD_TIMEOUT_MS, Math.floor(

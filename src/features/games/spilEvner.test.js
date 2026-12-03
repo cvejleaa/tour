@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE, KVOTE_SPIL,
+  KORT_FACIT_VINDUE_PROVIDERE, harKortFacitVindue,
   harKickoffSynk, harDagskvote, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
 } from './spilEvner';
 import { GAMES } from '../../../scripts/games.mjs';
@@ -22,17 +23,21 @@ describe('harLiveStilling', () => {
   it('sættet er præcis de kilder, serveren har hentLive for', () => {
     const server = Object.entries(PROVIDERS).filter(([, p]) => typeof p.hentLive === 'function').map(([k]) => k).sort();
     expect([...LIVE_PROVIDERE].sort()).toEqual(server);
-    expect([...LIVE_PROVIDERE].sort()).toEqual(['pulselive', 'superliga']);
+    // VENDT BEVIDST 3/12 2026: EHF's ticker giver dame-EM live.
+    expect([...LIVE_PROVIDERE].sort()).toEqual(['ehf', 'pulselive', 'superliga']);
   });
   it('spil uden kilde eller med en ukendt kilde: nej', () => {
     expect(harLiveStilling({ sync: { provider: 'superliga' } })).toBe(true);
     expect(harLiveStilling({ sync: { provider: 'pulselive' } })).toBe(true);
+    expect(harLiveStilling({ sync: { provider: 'ehf' } })).toBe(true);
+    // Highlightly har INGEN hentLive — dens kadence kan ikke bære en levende stilling.
+    expect(harLiveStilling({ sync: { provider: 'highlightly' } })).toBe(false);
     expect(harLiveStilling({})).toBe(false);
     expect(harLiveStilling({ sync: { provider: 'ihf' } })).toBe(false);
     expect(harLiveStilling(null)).toBe(false);
   });
-  it('præcis Superligaen og PL i games.mjs', () => {
-    expect(GAMES.filter((g) => harLiveStilling(g)).map((g) => g.id).sort()).toEqual(['pl2627-efteraar', 'superliga2627']);
+  it('præcis Superligaen, PL og dame-EM i games.mjs', () => {
+    expect(GAMES.filter((g) => harLiveStilling(g)).map((g) => g.id).sort()).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
   });
 });
 
@@ -77,7 +82,7 @@ describe('harResultatSynk', () => {
 
   it('sættet er præcis de implementerede kilder (registret på serveren)', () => {
     expect([...RESULTAT_PROVIDERE].sort()).toEqual(Object.keys(PROVIDERS).sort());
-    expect([...RESULTAT_PROVIDERE].sort()).toEqual(['highlightly', 'pulselive', 'superliga']);
+    expect([...RESULTAT_PROVIDERE].sort()).toEqual(['ehf', 'highlightly', 'pulselive', 'superliga']);
   });
 });
 
@@ -133,11 +138,12 @@ describe('spejling mod functions-platform/syncProviders.js', () => {
     expect([...KAMPDETALJE_SPIL].sort()).toEqual(server);
   });
 
-  it('KVOTE_SPIL er præcis de spil, serveren kvote-vagter (SYNCED_GAMES[].kvote) — og dame-EM er med', () => {
+  // VENDT BEVIDST 3/12 2026: dame-EM skiftede til EHF, som ingen kvote har.
+  it('KVOTE_SPIL er præcis de spil, serveren kvote-vagter (SYNCED_GAMES[].kvote) — i dag ingen', () => {
     const server = SYNCED_GAMES.filter((g) => g.kvote).map((g) => g.gameId).sort();
     expect([...KVOTE_SPIL].sort()).toEqual(server);
-    expect(server).toContain('hem2026-damer');
-    expect(harDagskvote({ id: 'hem2026-damer' })).toBe(true);
+    expect(server).toEqual([]);
+    expect(harDagskvote({ id: 'hem2026-damer' })).toBe(false);
     // Ligaerne har ingen kvote — deres ⬇️-tekst må ikke tale om opslag.
     expect(harDagskvote({ id: 'superliga2627', sync: { provider: 'superliga' } })).toBe(false);
     expect(harDagskvote(null)).toBe(false);
@@ -149,6 +155,17 @@ describe('spejling mod functions-platform/syncProviders.js', () => {
     for (const id of KAMPDETALJE_SPIL) {
       expect(GAMES.some((g) => g.id === id), id).toBe(true);
     }
+  });
+});
+
+describe('harKortFacitVindue', () => {
+  it('præcis håndboldkilderne, hvis synk kun kigger tre døgn tilbage — og kun kilder med resultat-synk', () => {
+    expect([...KORT_FACIT_VINDUE_PROVIDERE].sort()).toEqual(['ehf', 'highlightly']);
+    for (const p of KORT_FACIT_VINDUE_PROVIDERE) expect(RESULTAT_PROVIDERE.has(p), p).toBe(true);
+    // Ligaerne gennemgår hele sæsonen hver time — deres ⬇️-tekst må ikke sige «tre døgn».
+    expect(harKortFacitVindue({ sync: { provider: 'superliga' } })).toBe(false);
+    expect(harKortFacitVindue({ sync: { provider: 'pulselive' } })).toBe(false);
+    expect(harKortFacitVindue(null)).toBe(false);
   });
 });
 
@@ -164,12 +181,15 @@ describe('spejling mod scripts/games.mjs', () => {
     expect(med).toEqual(['pl2627-efteraar', 'superliga2627']);
   });
 
-  // ...men INGEN af de øvrige kilde-evner: Highlightly har hverken xG, live
-  // eller livescore-kortlægning, så guiden må ikke love DIREKTE eller xG.
-  it('dame-EM har kun resultat-synk — ikke kickoff, xG, live eller kampdetaljer', () => {
+  // ...men INGEN af de øvrige kilde-evner: EHF-provideren har hverken xG
+  // eller kickoff-synk, og håndbold har ingen livescore-kortlægning.
+  // VENDT BEVIDST 3/12 2026: live er med (EHF's ticker).
+  it('dame-EM har resultat-synk, live og det korte facit-vindue — ikke kickoff, xG eller kampdetaljer', () => {
     const em = GAMES.find((g) => g.id === 'hem2026-damer');
     expect(harResultatSynk(em)).toBe(true);
-    for (const evne of [harKickoffSynk, harXg, harLiveStilling, harKampdetaljer]) {
+    expect(harLiveStilling(em)).toBe(true);
+    expect(harKortFacitVindue(em)).toBe(true);
+    for (const evne of [harKickoffSynk, harXg, harKampdetaljer]) {
       expect(evne(em), evne.name).toBe(false);
     }
   });

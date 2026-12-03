@@ -14,7 +14,7 @@ import { startRundeFor } from '../../lib/startGate';
 import { setGameSchedule, setGameStatus, setGameJoinable } from '../games/gameActions';
 import { callRecomputeGameScores, callBackfillPlayerLeagues, callRepriceGameOdds,
   callSyncGameKickoffs, callSyncGameResults, callSyncGameKampdetaljer, callAfregnPuljeNu } from './adminActions';
-import { harKickoffSynk, harResultatSynk, harKampdetaljer, harDagskvote } from '../games/spilEvner';
+import { harKickoffSynk, harResultatSynk, harKampdetaljer, harDagskvote, harKortFacitVindue } from '../games/spilEvner';
 import { erKampspil, forventerFaseKampe, uenigTekst } from '../../lib/facit';
 import ManuelFacit from './ManuelFacit';
 import FaseKampe from './FaseKampe';
@@ -464,14 +464,16 @@ function GameRow({ game }) {
     // Turneringens ord, når spillet har en kalender (rundeOrdene) — «hele
     // sæsonen» og «en runde» er ligaens. Runde-Botten er et navn og bliver.
     const o = rundeOrdene(game);
-    // En kilde med dagskvote (Highlightly) tjekker IKKE hele sæsonen: den slår
-    // kun de kampdage op, der har en kamp fra de seneste tre døgn uden facit —
-    // og hvert tryk koster opslag af dagens kvote. Siges før, ikke bagefter.
+    // En håndboldkilde (Highlightly, EHF) tjekker IKKE hele sæsonen: den slår
+    // kun kampe fra de seneste tre døgn uden facit op. Har kilden også en
+    // dagskvote (Highlightly), koster hvert tryk opslag af den. Siges før,
+    // ikke bagefter. To evner, ikke én (QC 3/12 2026): EHF har vinduet uden kvoten.
+    const vindue = harKortFacitVindue(game);
     const kvote = harDagskvote(game);
     if (!window.confirm(
       `Hent resultater for "${game.name}" hos kilden nu?\n\n`
-      + (kvote
-        ? 'Kampe fra de seneste tre døgn, der mangler facit, slås op — det er, hvad den automatiske synk selv gør; du fremrykker den bare. Kilden har en dagskvote: hvert tryk koster ét opslag pr. kampdag af dagens kvote.\n\n'
+      + (vindue
+        ? `Kampe fra de seneste tre døgn, der mangler facit, slås op — det er, hvad den automatiske synk selv gør; du fremrykker den bare.${kvote ? ' Kilden har en dagskvote: hvert tryk koster ét opslag pr. kampdag af dagens kvote.' : ''}\n\n`
         : `Hele ${o.saesonen} tjekkes — det er præcis, hvad den automatiske synk selv gør hver time; du fremrykker den bare.\n\n`)
       + `Nye facit afregner point og flytter Elo og odds med det samme. Fuldender et facit en ${o.runde}, poster Runde-Botten sit opslag på liga-væggene NU (højst én gang pr. ${o.runde}) — så vælg et tidspunkt, hvor folk er vågne.`,
     )) return;
@@ -499,7 +501,7 @@ function GameRow({ game }) {
     // knap → "intet manglede" en blindgyde.
     setResMsg(d.updated > 0
       ? { kind: 'ok', text: `${kampe(d.updated)} fik nyt facit: ${(d.rettede || []).join(', ')}.${tabel} Fuldendte et facit en ${o.runde}, poster Runde-Botten på liga-væggene nu.${manuelle}` }
-      : { kind: 'ok', text: `Intet manglede — de ${d.checked} færdige kampe hos kilden står allerede rigtigt.${tabel} Står en kamp stadig uden facit, ${kvote ? 'har kilden det ikke endnu, er kampen mere end tre døgn gammel, eller er det en knockoutkamp, kilden ikke har afgjort med forlænget spilletid/straffekast' : 'har kilden det ikke endnu'} — brug ✍️ Sæt eller ret facit i hånden nedenfor.${manuelle}` });
+      : { kind: 'ok', text: `Intet manglede — de ${d.checked} færdige kampe hos kilden står allerede rigtigt.${tabel} Står en kamp stadig uden facit, ${vindue ? 'har kilden det ikke endnu, er kampen mere end tre døgn gammel, eller er det en knockoutkamp, kilden ikke har afgjort med forlænget spilletid/straffekast' : 'har kilden det ikke endnu'} — brug ✍️ Sæt eller ret facit i hånden nedenfor.${manuelle}` });
     setResBusy(false);
   }
 

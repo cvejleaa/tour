@@ -16,7 +16,7 @@ const {
   highlightly, facitAfKamp, parseScore, facitDatoer, datoTtlMs, dagUrl, FOERSTE_KALD_MIN, erKnockout,
 } = require('./highlightly');
 const { HIGHLIGHTLY_HOLD_HEM2026 } = require('./highlightlyHold');
-const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
+const { PROVIDERS } = require('./syncProviders');
 const { syncResultsCore, syncLiveCore, syncStandingsCore } = require('./superligaSync');
 
 const FX4 = JSON.parse(readFileSync(new URL('./fixtures/highlightly-2026-12-04.json', import.meta.url), 'utf8'));
@@ -342,7 +342,9 @@ function fakeDb(matchDocs) {
   };
 }
 const FV = { serverTimestamp: () => '__ts', delete: () => '__del' };
-const EM = SYNCED_GAMES.find((g) => g.gameId === 'hem2026-damer');
+// Dame-EM skiftede 3/12 2026 til EHF (ehf.js); Highlightly-provideren ligger
+// tilbage som bibliotek og testes stadig gennem kernen — med sin egen sync.
+const EM = { gameId: 'hem2026-damer', provider: 'highlightly', sync: SYNC };
 const optsEM = (fetchFn, nowMs) => ({ gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn, nowMs });
 
 describe('kernen + Highlightly — facit, også for en vendt knockoutkamp', () => {

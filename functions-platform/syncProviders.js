@@ -10,7 +10,9 @@
 // KONTRAKTEN, en provider skal opfylde:
 //   hentFaerdige(sync, fetchFn) → [{ sourceKey, homeGoals, awayGoals }]
 //       Kun kampe med ENDELIGT facit og brugbare mål.
-//   hentLive(sync, fetchFn)     → { events, stadigIGang }
+//   hentLive(sync, fetchFn, kampe?, nowMs?) → { events, stadigIGang }
+//       (kampe = vinduets dokumenter, valgfrit 3. argument — kun en kilde, der
+//       henter pr. kamp (ehf), bruger det)
 //       events: [{ sourceKey, home, away, status, statusRaw }] — kampe i gang
 //       med brugbar stilling; status fra det LUKKEDE sæt i footballRounds.js.
 //       stadigIGang: Set af sourceKeys, kilden stadig kalder i gang — bygget
@@ -652,8 +654,10 @@ const pulselive = {
 // Highlightly (håndbold) bor i sin egen fil — kvoten og facit-reglen for
 // knockout fylder for meget til at stå her (highlightly.js).
 const { highlightly } = require('./highlightly');
+// EHF's officielle ticker (håndbold): facit OG live, pr. kamp (ehf.js).
+const { ehf } = require('./ehf');
 
-const PROVIDERS = { superliga, pulselive, highlightly };
+const PROVIDERS = { superliga, pulselive, highlightly, ehf };
 
 // Spillene, den skemalagte synk kører for. STATISK af tre grunde: nul
 // Firestore-opslag pr. minut, et produktionsdokument uden sync-felt kan ikke
@@ -688,15 +692,16 @@ const SYNCED_GAMES = [
     livescore: { land: 'england', liga: 'premier-league' },
   },
   {
-    // Dame-EM i håndbold 2026. `kvote` = kilden har et dagligt loft (100
-    // opslag på gratis-niveauet), så hvert kald går gennem kvote-vagten
-    // (kildeKvote.js). Ingen livescore: ingen kortlægning for håndbold.
+    // Dame-EM i håndbold 2026: facit og live fra EHF's officielle ticker
+    // (ehf.js; ejerens beslutning 3/12 2026). Ingen kvote — tickeren har
+    // intet kendt dagligt loft; belastningen holdes af providerens eget loft
+    // (ét delt kald pr. kamp i minuttet). Ingen livescore: ingen kortlægning
+    // for håndbold. Highlightly (highlightly.js) ligger tilbage som bibliotek.
     gameId: 'hem2026-damer',
-    provider: 'highlightly',
+    provider: 'ehf',
     // knockoutFraRunde: første runde i en knockout-fase (semifinalerne, 15) —
-    // bundet til fasekalenderen i scripts/games.mjs af highlightly.test.js.
-    sync: { leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
-    kvote: { kilde: 'highlightly' },
+    // bundet til fasekalenderen i scripts/games.mjs af ehf.test.js.
+    sync: { knockoutFraRunde: 15 },
   },
 ];
 

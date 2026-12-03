@@ -233,8 +233,8 @@ export default function FootballHelp({ game }) {
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Når kampen er slut:</strong> Ved slutfløjt bliver stillingen stående, og kortet
             skifter til <em>Slut · afventer facit</em> — tallet forsvinder ikke. Så lander slutresultatet,
-            det rigtige 1X2 markeres, og dine point afregnes i samme øjeblik. Alt kommer fra ligaens
-            eget system, så der kan gå et minut eller to, hvor kampen er slut, uden at resultatet er nået frem.
+            det rigtige 1X2 markeres, og dine point afregnes i samme øjeblik. Alt kommer fra
+            {' '}{kal ? 'turneringens officielle system' : 'ligaens eget system'}, så der kan gå et minut eller to, hvor kampen er slut, uden at resultatet er nået frem.
           </li>
           ) : (
           <li style={{ marginBottom: '0.4rem' }} data-testid="hjaelp-uden-live">

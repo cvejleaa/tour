@@ -276,7 +276,7 @@ Det, scriptet **ikke** gør: seede (det gør `seed-football.mjs` med filen som
 `--fixtures` i delopgave D6, med tør-kørsel og ejerens ja), oprette
 hovedrunde- eller knockoutkampe (de har pladsholdere som `A1` og `WQF1` indtil
 holdene kendes, og de lægges ind med **📥 Læg næste fases kampe ind** under
-Admin → 🗓️ Spil-tidsplan) eller synke facit (dame-EM: Highlightly, se
+Admin → 🗓️ Spil-tidsplan) eller synke facit (dame-EM: EHF's ticker, se
 nedenfor; VM 2027: D8). Det kører heller
 aldrig af sig selv.
 
@@ -412,51 +412,54 @@ browseren og brug nødvejen: `--fil <side>` for programmet, `--filer <mappe>`
 for historikken (se ovenfor). Fejlbeskeden nævner den rigtige. Indholdet er
 CC BY-SA 4.0. Filerne bærer kilde, revision og licens.
 
-## Dame-EM 2026: facit fra Highlightly
+## Dame-EM 2026: facit og live fra EHF's ticker
 
-`hem2026-damer` får facit automatisk fra Highlightly Handball API
-(`functions-platform/highlightly.js`). Ejerens beslutninger (3/12 2026): egen
-konto på gratis-niveauet (100 opslag pr. døgn), og spillet spilles kun om
-point og ære — ingen indsats og ingen præmier af værdi (Highlightlys vilkår
-forbyder brug til spil om penge).
+`hem2026-damer` får facit OG levende stilling fra EHF's officielle ticker
+(`ticker.ehf.eu`, `functions-platform/ehf.js`). Ejerens beslutning 3/12 2026:
+«ja til EHF, live med fra starten» — spillet spilles kun om point og ære.
+Highlightly (`highlightly.js`) var kilden 3/12 og ligger tilbage som bibliotek;
+den kunne ikke levere live.
 
-**Nøglen** ligger i Secret Manager og sættes af ejeren selv — FØR functions
-deployes (ellers fejler deployet af de tre synk-funktioner, der binder den):
+**Hvad vi IKKE bruger:** eurohandball.com's livescore-API
+(`/umbraco/api/...`) er forbudt i sitets robots.txt og bruges ikke — heller
+ikke til at finde kamp-id'er. Tickeren har ingen robots.txt; vi kalder den med
+Node's egen User-Agent og uden browser-forklædning.
 
-```bash
-firebase functions:secrets:set HIGHLIGHTLY_API_KEY --project spil-89af9
-```
+**Kamp-id'er.** Tickeren svarer kun på ét kamp-id ad gangen. De 36 i den
+indledende runde er pinnet i `functions-platform/ehfKampe.js` (efterprøvet mod
+tickeren 3/12). Hovedrunde- og knockout-id'er findes af sig selv: provideren
+prøver id 037-080 (højst 12 kald pr. kørsel; tomme id'er igen efter en time)
+og godtager kun et id, hvis tickerens hold og kickoff (± 36 t) passer på
+kampen. Det efterprøves ved hvert svar, så et forkert id kan ikke skrive noget.
+Findes et id ikke, får kampen hverken live eller facit — strandet-alarmen
+melder den, og facit sættes med ✍️. Når hovedrundens id'er er synlige
+(efter 9/12), kan de pinnes i `ehfKampe.js` i en lille PR.
 
-**Hvad synken gør.** Minut-jobbet og times-sweep'et slår en kampdag op, når en
-kamp fra de seneste tre døgn mangler facit og er mindst 85 min gammel. Facit
-er stillingen efter 60 min (1X2); er en knockoutkamp afgjort i forlænget
-spilletid eller på straffekast, gemmes det som `slut`. En uafgjort knockoutkamp,
-kilden IKKE har markeret som forlænget/straffekast, skrives aldrig — den sættes
-med ✍️, hvis kilden ikke retter sig. Ingen kickoff-synk (pulje-deadlinen sættes
-stadig i hånden), ingen live-stilling, ingen tabel og ingen xG.
+**Facit.** Gruppe- og hovedrundekampe: slutstillingen («Match ended»).
+Knockout: stillingen efter 60 min («2nd half ended»); afviger slutstillingen,
+gemmes den som `slut` med forlænget/straffekast aflæst af tickerens fase-navne.
+Ingen forlænget kamp er set i tickeren endnu — kan afgørelsen ikke aflæses,
+skrives INTET facit, og kampen sættes med ✍️ (strandet-alarmen melder den).
+En uafgjort knockoutkamp uden forlængelse skrives aldrig. Kampe slås kun op,
+til de har facit, og højst tre døgn efter kickoff: retter EHF et resultat
+bagefter, når rettelsen ikke ind — ret med ✍️.
 
-**Gruppe- og hovedrundekampe** får kildens slutstilling som facit, så snart
-kilden melder «Finished» — kildens halvlegs-tal halter (3/12 2026) og bruges
-ikke. Knockoutkampe kræver stadig, at halvlegene summer til slutstillingen;
-ellers sættes facit med ✍️. Automatikken ser IKKE en kamp igen, når hele dagen
-har facit: retter kilden et resultat bagefter, når rettelsen ikke ind. Kig
-derfor dagens resultater igennem, og ret med ✍️.
+**Live.** Minut-jobbet henter hver kamp i vinduet én gang i minuttet (facit og
+live deler svaret). Kortet viser DIREKTE, halvleg og pause. Forlænget
+spilletid og straffekast vises som blot DIREKTE med den kumulative stilling —
+NB: tippet afgøres af stillingen efter 60 min (se Facit). Fejler blot ét kald,
+springes hele minuttets live over, og live-tavs-alarmen går efter 5 min; da
+facit kommer fra samme kilde, venter facit også, til tickeren svarer.
 
-**Kvoten** (`functions-platform/kildeKvote.js`): hvert svar caches, og vi
-tæller vores egne kald pr. døgn. Loftet er 75 for skemaet og 92 med knapperne;
-resten er reserve. Døgnet nulstilles kl. 01 dansk tid. Status står som en linje
-på **Times-sweep**-kortet for dame-EM i Admin → 🩺 Driftstatus (gul ved under
-20 tilbage). Afvises et kald, fordi kvoten er brugt, rejses alarmen **«Kildens
-dagskvote er brugt»**: vent til næste døgn, eller sæt de manglende facit med
-**✍️ Sæt eller ret facit i hånden** under 🗓️ Spil-tidsplan. Hvert tryk på
-**⬇️ Synk resultater nu** koster ét opslag pr. kampdag.
+**Ingen kvote.** Tickeren har intet kendt dagligt loft, så dame-EM har ingen
+kvote-linje og ingen kvote-alarm længere. Står en åben **«Kildens dagskvote er
+brugt»**-alarm fra Highlightly-tiden, kan den løses.
 
-**Spillets dokument** skal have `sync`-feltet fra `scripts/games.mjs`, før
-⬇️-knappen vises, og før Driftstatus forventer Times-sweep-kortet (uden feltet
-står kortet kun, når sweep'et har skrevet det, og en udeblevet kørsel meldes
-ikke). Kør derfor `seedGames` som tør-kørsel og derefter med `seedGamesSkriv`
-(ejerens ja) lige efter functions-deployet: strandet-alarmen for et synket
-spil siger «Kør ⬇️ Synk resultater nu», og uden feltet findes den knap ikke.
+**Spillets dokument** skal have `sync`-feltet fra `scripts/games.mjs`
+(`{ provider: 'ehf', knockoutFraRunde: 15 }`): det styrer guidens live-afsnit
+og ⬇️-knappens tekst. Kør `seedGames` som tør-kørsel og derefter med
+`seedGamesSkriv` (ejerens ja) lige efter functions-deployet. seedGames MERGER,
+så `leagueId`/`season` fra Highlightly bliver liggende — de læses ikke.
 Serveren synker uanset feltet.
 
 ## Kickoff-tider, der flytter sig (Premier League)
@@ -1414,4 +1417,4 @@ to gange, hvis begge apps skal bruge dem:
 | `SMTP_PASSWORD` | begge | Udgående mail |
 | `ANTHROPIC_API_KEY` | `spil-89af9` | Runde-Botten |
 | `TDF_REFRESH_TOKEN` | `tour-85928` | Tour-datasynk |
-| `HIGHLIGHTLY_API_KEY` | `spil-89af9` | Facit til dame-EM 2026 (Highlightly) |
+| `HIGHLIGHTLY_API_KEY` | `spil-89af9` | Highlightly (dame-EM's facit-kilde 3/12 2026; ubrugt siden EHF — kan fjernes) |
