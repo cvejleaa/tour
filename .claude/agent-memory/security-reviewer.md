@@ -2918,3 +2918,14 @@ spil ligger efter. Regnet, ikke kørt.
 spillets live-batch hvert minut, til næste mål (BEKRÆFTET emulator, formodet prod);
 (g) bidi/zero-width/kontroltegn (U+202E, U+200B, \n, \0) går uændret til kortet —
 RLO uden <bdi> vender «(Holdnavn)» bagefter. Klientens sidsteMaal() trimmer kun.
+
+f0a3a16 (løbet, live.sidsteMaal.loeb): RENT. PoC scratchpad sec-loeb/poc.cjs (28 checks, ren
+node). JSON kan kun give Infinity (1e400), aldrig NaN; isInteger-filteret i rigtigeMaal tager
+Infinity/float/streng/null. 1e308 og ±1e308 sorterer korrekt (diff = ±Infinity, fortegn holder);
+>2^53 kollapser til lige order → null; -0/0 → null. Streng/float-score bryder kæden → null.
+loeb ≤ 99 fordi sidste mål kræver erMaal (MAKS_MAAL 99) og hvert led er +1. __proto__/
+constructor som nøgle/org: filtreret/afvist. Worst-case sort ~70k mål i 5 MB: ~40 ms/kamp.
+t uden .maal kaster, men t kommer altid frisk fra laesTicker (cachen holder rå d) — urørbar.
+Klient: footballRounds.sidsteMaal binder loeb til heltal 1..99; SidsteMaal får g via liveScore.
+Testhul: isInteger→typeof 'number' i rigtigeMaal overlever ehf.test.js (135 grønne) — godartet,
+kæde-tjekket fanger konsekvensen.
