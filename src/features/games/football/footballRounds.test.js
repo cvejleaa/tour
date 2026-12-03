@@ -255,6 +255,8 @@ describe('liveScore', () => {
       expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: 4 } }), NU, NU).sidsteMaal.loeb).toBe(4);
       expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
       expect(liveScore(live({ sidsteMaal: { ...MAAL, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+      // Hjemmesiden alene (summen er den samme som tallet kunne snyde): 0-0 mod kortets 1-0.
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0 } }), NU, NU).sidsteMaal).toBeNull();
     });
     it('løbet: heltal 1..99, ellers null — men scoreren står', () => {
       for (const l of [1, 99]) expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: l } }), NU, NU).sidsteMaal.loeb).toBe(l);

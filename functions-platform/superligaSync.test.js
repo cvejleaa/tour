@@ -1140,6 +1140,19 @@ describe('syncLiveCore', () => {
     expect(db._docs.get(kamp.id).live.at).toBe(1); // urørt
   });
 
+  it('skriver, når KUN hjemmesiden flytter sig (kilde uden kampur) — og skriver ingen minut/sidsteMaal-nøgler', async () => {
+    const før = { id: kamp.id, data: { round: 2, live: { home: 1, away: 0, status: 'foerste', statusRaw: '1st half', at: 1 } } };
+    const db = makeDb([før]);
+    const res = await syncLiveCore(db, FieldValue, {
+      fetchFn: fetchLive([hændelse({ home: 2, away: 0 })]), only: [før], nowMs: NU,
+    });
+    expect(res.skrevet).toBe(1);
+    const live = db._docs.get(kamp.id).live;
+    expect(live).toMatchObject({ home: 2, away: 0, at: NU });
+    expect(Object.keys(live)).not.toContain('minut');
+    expect(Object.keys(live)).not.toContain('sidsteMaal');
+  });
+
   it('skriver ved MÅL', async () => {
     const før = { id: kamp.id, data: { round: 2, live: { home: 1, away: 0, status: 'foerste', statusRaw: '1st half', at: 1 } } };
     const db = makeDb([før]);

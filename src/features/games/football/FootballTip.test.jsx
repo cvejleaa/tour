@@ -965,6 +965,20 @@ describe('FootballTip — kampen er i gang', () => {
       expect(note(container)).toMatch(/^sidst \d{2}[.:]\d{2}$/);
       expect(note(container)).not.toContain('′');
     });
+    it('kilde UDEN ur (SL/PL) i pausen: klokkeslættet, aldrig «ved pausen» (kun kampur-kilder får den tekst)', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...LIVE, status: 'pause' }));
+      expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+      expect(note(container)).not.toContain('pausen');
+    });
+    it('afbrudt kamp: ingen minut under tallet — klokkeslættet i stedet', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'afbrudt' }));
+      expect(note(container)).not.toContain('′');
+      expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+    });
+    it('forældet: oplæsningen nævner heller ikke minuttet', () => {
+      setup({ liveHeartbeatAt: NU - 30 * 60000 }, '/spil/sl', kampe(UR));
+      expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).not.toMatch(/minut/);
+    });
     it('slut: «ved slutfløjt», ikke minuttet', () => {
       const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'slut', minut: 60 }));
       expect(note(container)).toBe('ved slutfløjt');
