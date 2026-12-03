@@ -20,13 +20,15 @@
 
 /**
  * De bundtede flag (ISO 3166-1 alpha-2, små bogstaver — filnavnene i
- * flag-icons/flags/4x3). Kun håndbold-VM 2027's 32 lande: hvert flag er en
- * fil i bundtet, og et land uden et spil er vægt uden brug.
+ * flag-icons/flags/4x3). Kun landene i håndbold-VM 2027 (32) og dame-EM
+ * 2026 (24, heraf 9 nye): hvert flag er en fil i bundtet, og et land uden et
+ * spil er vægt uden brug.
  */
 export const LANDEFLAG_KODER = Object.freeze([
-  'ao', 'ar', 'bh', 'br', 'cl', 'cv', 'de', 'dk', 'dz', 'eg', 'es', 'fo', 'fr',
-  'gr', 'hr', 'is', 'it', 'jp', 'kw', 'mk', 'no', 'pl', 'pt', 'qa', 'rs', 'sa',
-  'se', 'si', 'tn', 'tr', 'us', 'uy',
+  'ao', 'ar', 'at', 'bh', 'br', 'ch', 'cl', 'cv', 'cz', 'de', 'dk', 'dz', 'eg',
+  'es', 'fo', 'fr', 'gr', 'hr', 'hu', 'is', 'it', 'jp', 'kw', 'me', 'mk', 'nl',
+  'no', 'pl', 'pt', 'qa', 'ro', 'rs', 'sa', 'se', 'si', 'sk', 'tn', 'tr', 'ua',
+  'us', 'uy',
 ]);
 
 const SAET = new Set(LANDEFLAG_KODER);
@@ -36,7 +38,7 @@ const SAET = new Set(LANDEFLAG_KODER);
  * ikke 'dk' — feltet matches aldrig mod en kilde, så der er intet at
  * normalisere, og en stor kode i holdfilen er en tastefejl, der skal ses.
  * Et Set i stedet for et objekt-opslag, så 'constructor' og 'toString' ikke
- * kan svare ja — og så alt, der ikke er en af de 32 strenge (null, et tal,
+ * kan svare ja — og så alt, der ikke er en af de bundtede strenge (null, et tal,
  * et objekt), svarer nej uden et typetjek ved siden af.
  */
 export function harFlagKode(iso2) {

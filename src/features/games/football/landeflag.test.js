@@ -28,7 +28,9 @@ const udenEn = (navn) => HAANDBOLD_VM2027_HOLD.map((t) => (
 describe('bundtet og evnen er samme liste', () => {
   it('LANDEFLAG har præcis LANDEFLAG_KODER som nøgler', () => {
     expect(Object.keys(LANDEFLAG).sort()).toEqual([...LANDEFLAG_KODER].sort());
-    expect(LANDEFLAG_KODER).toHaveLength(32);
+    // 32 lande til herre-VM 2027 + 9 nye til dame-EM 2026 (de øvrige 15 er
+    // også med til VM): én fil pr. land, uanset hvor mange spil det er med i.
+    expect(LANDEFLAG_KODER).toHaveLength(41);
   });
 
   // PLANENS USIKKERHED §8.4: at en .svg-import fra node_modules giver en
@@ -63,8 +65,8 @@ describe('flagfilerne indeholder intet aktivt', () => {
   const kilde = readFileSync(resolve(process.cwd(), 'src/features/games/football/landeflag.js'), 'utf8');
   const stier = [...kilde.matchAll(/^import \w+ from '(flag-icons\/[^']+\.svg)';$/gm)].map((m) => m[1]);
 
-  it('scanner netop de 32 importerede filer', () => {
-    expect(stier).toHaveLength(32);
+  it('scanner netop de 41 importerede filer', () => {
+    expect(stier).toHaveLength(41);
     expect(stier.map((s) => s.match(/\/(\w+)\.svg$/)[1]).sort()).toEqual([...LANDEFLAG_KODER].sort());
   });
 

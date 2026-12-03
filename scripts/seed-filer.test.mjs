@@ -129,7 +129,7 @@ describe('udfyldFraOpslag', () => {
 
   it('et spil uden post afvises med listen over kendte — intet tavst valg af et andet spils filer', () => {
     expect(() => udfyldFraOpslag({ game: 'em2028' }))
-      .toThrow(/"em2028" har ingen post i scripts\/seed-filer\.mjs\. Kendte: superliga2627, pl2627-efteraar, hvm2027\./);
+      .toThrow(/"em2028" har ingen post i scripts\/seed-filer\.mjs\. Kendte: superliga2627, pl2627-efteraar, hvm2027, hem2026-damer\./);
     // Navne, der findes på ethvert objekt, er ikke spil.
     for (const game of ['__proto__', 'toString', 'constructor', 'hasOwnProperty']) {
       expect(() => udfyldFraOpslag({ game }), game).toThrow(/har ingen post/);

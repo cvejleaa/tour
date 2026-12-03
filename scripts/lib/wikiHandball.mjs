@@ -225,7 +225,8 @@ const SAERLIGE_HOLD = new Map([
 ]);
 
 /**
- * Et hold-felt: {{hb|DEN}} / {{hb-rt|DEN}} → {kode:'DEN'}; en ren pladsholder
+ * Et hold-felt: {{hb|DEN}} / {{hb-rt|DEN}} → {kode:'DEN'} — også kvindernes
+ * {{hbw|DEN}} / {{hbw-rt|DEN}} (dame-EM 2026's side); en ren pladsholder
  * (A1, WQF1, LSF2 …) → {pladsholder:'A1'}; en af SAERLIGE_HOLD → {kode}; tomt
  * → null. Alt andet kaster.
  */
@@ -233,7 +234,7 @@ export function parseHold(vaerdi, hvor = '') {
   const v = String(vaerdi ?? '').trim();
   if (!v) return null;
   if (SAERLIGE_HOLD.has(v)) return { kode: SAERLIGE_HOLD.get(v) };
-  const skab = /^\{\{\s*(hb|hb-rt|hbrt|hb-lt)\s*\|\s*([A-Z]{3})\s*(?:\|[^{}]*)?\}\}$/.exec(v);
+  const skab = /^\{\{\s*(hb|hb-rt|hbrt|hb-lt|hbw|hbw-rt)\s*\|\s*([A-Z]{3})\s*(?:\|[^{}]*)?\}\}$/.exec(v);
   if (skab) return { kode: skab[2] };
   if (/^[A-Za-z0-9 ]{1,12}$/.test(v) && !/[{}[\]]/.test(v)) return { pladsholder: v };
   throw new Error(`${hvor}holdet «${v.slice(0, 60)}» er hverken {{hb|KODE}} eller en pladsholder — ny form på siden?`);
@@ -367,14 +368,16 @@ export function facitFraBox(felter, hvor = '') {
 }
 
 /**
- * Sidens tidszone: «All times are local (UTC+1)». Præcis én forskydning
- * på hele siden, ellers kast — vi gætter aldrig en tidszone.
+ * Sidens tidszone: «All times are local (UTC+1)» — eller, som dame-EM
+ * 2026's side, «All times are [[Central European Time|UTC+1]]» (uden
+ * «local»). Præcis én forskydning på hele siden, ellers kast — vi gætter
+ * aldrig en tidszone.
  * @returns {number} minutter øst for UTC (UTC+1 → 60)
  */
 export function sidensForskydning(wikitekst) {
   const tekst = fjernKommentarer(wikitekst);
   const fundne = new Set();
-  const re = /All times are local[^\n]*?UTC\s*([+−-])\s*(\d{1,2})(?::(\d{2}))?/gi;
+  const re = /All times are (?:local\b)?[^\n]*?UTC\s*([+−-])\s*(\d{1,2})(?::(\d{2}))?/gi;
   let m;
   while ((m = re.exec(tekst))) {
     const fortegn = m[1] === '+' ? 1 : -1;
@@ -384,7 +387,7 @@ export function sidensForskydning(wikitekst) {
     // Står sætningen der, men uden en forskydning, så sig hvad den siger. EM
     // 2022: «All times are local ([[Central European Time|UTC]])» — teksten
     // siger UTC, linket siger CET. Det er ikke entydigt, og der vælges ikke.
-    const linje = /All times are local[^\n]*/i.exec(tekst);
+    const linje = /All times are [^\n]*/i.exec(tekst);
     if (linje) {
       const ord = udenFodnoter(linje[0]).replace(/'{2,}/g, '').trim().slice(0, 120);
       throw new Error(`Siden skriver «${ord}» uden en forskydning efter UTC (fx UTC+1) — der gættes ikke.`);

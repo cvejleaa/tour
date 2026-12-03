@@ -49,7 +49,7 @@ describe('spil-listen', () => {
   // players, bets, leagues og matches hænger alle under games/{gameId}/.
   it('har præcis de spil-id\'er, platformen kender', () => {
     expect(GAMES.map((g) => g.id)).toEqual([
-      'vm2026', 'tour2026', 'superliga2627', 'pl2627-efteraar', 'hvm2027',
+      'vm2026', 'tour2026', 'superliga2627', 'pl2627-efteraar', 'hvm2027', 'hem2026-damer',
     ]);
   });
 
@@ -148,7 +148,7 @@ describe('sync — hvor facit hentes fra', () => {
   // (en provider, serveren ikke har, ville ligne synk på skærmen), og et hul,
   // der har fået sin provider, skal ud af listen i samme PR.
   it('hvert bevidst hul er et aktivt kampspil UDEN sync', () => {
-    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027']);
+    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027', 'hem2026-damer']);
     for (const id of Object.keys(SYNK_HULLER)) {
       const g = GAMES.find((x) => x.id === id);
       expect(g, id).toBeTruthy();
@@ -204,9 +204,9 @@ describe('sync — hvor facit hentes fra', () => {
 describe('pulje — sæson-spørgsmålene pr. spil (#8)', () => {
   // Feltets TILSTEDEVÆRELSE er signalet. GamePage.faneVises læser det, og
   // settlePuljeBets afviser at afregne uden det.
-  it('findes på Superligaen, PL-efteråret og Håndbold-VM — og ingen andre', () => {
+  it('findes på Superligaen, PL-efteråret, Håndbold-VM og dame-EM — og ingen andre', () => {
     expect(GAMES.filter((g) => g.pulje).map((g) => g.id).sort())
-      .toEqual(['hvm2027', 'pl2627-efteraar', 'superliga2627']);
+      .toEqual(['hem2026-damer', 'hvm2027', 'pl2627-efteraar', 'superliga2627']);
   });
 
   // Ejerens valg (planen §11-tillæg 3): semifinalisterne, deadline = første
@@ -259,8 +259,9 @@ describe('pulje — sæson-spørgsmålene pr. spil (#8)', () => {
 // med vilje (SL, PL); et spil MED sport skal være en, registret kender.
 // Håndbold-VM 2027 er det første spil med `sport` (D6).
 describe('sport på spillene', () => {
-  it('præcis Håndbold-VM sætter sport — og til haandbold', () => {
-    expect(GAMES.filter((g) => g.sport !== undefined).map((g) => [g.id, g.sport])).toEqual([['hvm2027', 'haandbold']]);
+  it('præcis håndboldspillene (VM 2027 og dame-EM 2026) sætter sport — og til haandbold', () => {
+    expect(GAMES.filter((g) => g.sport !== undefined).map((g) => [g.id, g.sport]))
+      .toEqual([['hvm2027', 'haandbold'], ['hem2026-damer', 'haandbold']]);
   });
 
   it('intet spil i listen har et sat-men-ukendt sport', () => {
@@ -317,6 +318,22 @@ describe('faser på spillene', () => {
     expect(fase('Finaledag')).toMatchObject({ fra: 16, til: 16 });
     // Kun kvartfinalerne går over to datoer — semi og finale er én dato hver.
     expect(hvm.faser.filter((f) => f.sidsteDato).map((f) => f.navn)).toEqual(['Kvartfinaler']);
+  });
+
+  // DAME-EM 2026: samme spejl som VM 2027 — kalender og grupper er ordret
+  // programfilens (scripts/haandbold-program.mjs --turnering em2026d).
+  it('Dame-EM: kalender og grupper er ordret programfilens, og kalenderen er gyldig', () => {
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    const program = JSON.parse(readFileSync(resolve(process.cwd(), 'scripts/haandbold-em2026-damer-program.json'), 'utf8'));
+    expect(em.faser).toEqual(program.faser);
+    expect(em.grupper).toEqual(program.grupper);
+    expect(harFaseKalender(em)).toBe(true);
+    expect(em.faser.map((f) => f.navn)).toEqual(['Indledende runde', 'Hovedrunde', 'Semifinaler', 'Finaledag']);
+    expect(em.faser.at(-1).til).toBe(16);
+    // Oprettes SKJULT som VM 2027 og PL: synligheden slås til fra Spil-tidsplan.
+    expect(em).toMatchObject({ type: 'football', sport: 'haandbold', status: 'open', joinable: false });
+    expect(em.season).toBeUndefined();
+    expect(em.sync).toBeUndefined();
   });
 
   // GRUPPERNE er et spejl af programfilens `grupper` på samme måde som
@@ -433,7 +450,7 @@ describe('runde-puljer på spillene', () => {
   // må blokere): hver fase til og med facit-fasen har et antal.
   it('hver fase til og med facit-fasen har antalKampe — ellers kan pulsen aldrig tænde', () => {
     const rundePuljer = GAMES.filter((x) => x.pulje?.facitKilde === 'runde');
-    expect(rundePuljer.map((g) => g.id)).toEqual(['hvm2027']);
+    expect(rundePuljer.map((g) => g.id)).toEqual(['hvm2027', 'hem2026-damer']);
     for (const g of rundePuljer) {
       const slut = g.faser.findIndex((f) => f.navn === g.pulje.facitFase);
       expect(slut, g.id).toBeGreaterThan(0);

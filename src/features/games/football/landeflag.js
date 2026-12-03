@@ -57,12 +57,21 @@ import tn from 'flag-icons/flags/4x3/tn.svg';
 import tr from 'flag-icons/flags/4x3/tr.svg';
 import us from 'flag-icons/flags/4x3/us.svg';
 import uy from 'flag-icons/flags/4x3/uy.svg';
+import at from 'flag-icons/flags/4x3/at.svg';
+import ch from 'flag-icons/flags/4x3/ch.svg';
+import cz from 'flag-icons/flags/4x3/cz.svg';
+import hu from 'flag-icons/flags/4x3/hu.svg';
+import me from 'flag-icons/flags/4x3/me.svg';
+import nl from 'flag-icons/flags/4x3/nl.svg';
+import ro from 'flag-icons/flags/4x3/ro.svg';
+import sk from 'flag-icons/flags/4x3/sk.svg';
+import ua from 'flag-icons/flags/4x3/ua.svg';
 import { alleHarLandeflag, harFlagKode } from './landeflagKoder';
 
 /** iso2 → flagets URL (en hashet fil under /assets/ i buildet). */
 export const LANDEFLAG = Object.freeze({
-  ao, ar, bh, br, cl, cv, de, dk, dz, eg, es, fo, fr, gr, hr, is,
-  it, jp, kw, mk, no, pl, pt, qa, rs, sa, se, si, tn, tr, us, uy,
+  ao, ar, at, bh, br, ch, cl, cv, cz, de, dk, dz, eg, es, fo, fr, gr, hr, hu, is,
+  it, jp, kw, me, mk, nl, no, pl, pt, qa, ro, rs, sa, se, si, sk, tn, tr, ua, us, uy,
 });
 
 /**

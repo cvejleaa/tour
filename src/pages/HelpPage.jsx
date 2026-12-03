@@ -59,6 +59,10 @@ const BLURBS = {
     <>Tip VM-kampene i håndbold dag for dag (1X2). Point <strong>følger oddsene</strong>, med
     dagens bonus og Chancen — og følg holdenes Elo og dyst i mini-ligaer.</>
   ),
+  'hem2026-damer': (
+    <>Tip dame-EM-kampene i håndbold dag for dag (1X2). Point <strong>følger oddsene</strong>, med
+    dagens bonus og Chancen — og følg holdenes Elo og dyst i mini-ligaer.</>
+  ),
   tour2026: (
     <>Cykel-tipning etape for etape: hold på etapevinderen, bedste hold, bjerg- og sprintpoint.</>
   ),
