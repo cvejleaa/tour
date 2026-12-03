@@ -931,3 +931,25 @@ describe('kernen skriver kampur og sidste mål (EHF)', () => {
     expect(await koer(db, d, NU + 60000)).toMatchObject({ skrevet: 0 });
   });
 });
+
+describe('slutfløjt bevarer kampuret og sidste mål (QC, P2 server-side)', () => {
+  it('TUR-GRE «Match ended» uden facit: status slut, minut og sidste mål står — kortet viser «ved slutfløjt» og en dæmpet linje', async () => {
+    const MAAL = { navn: 'Erika Zeneli', side: 'away', minut: 60, home: 24, away: 22 };
+    const db = fletDb({
+      'r1-tur-gre': {
+        home: 'Tyrkiet', away: 'Grækenland', round: 1, kickoff: new Date(KO_TUR_GRE),
+        live: { home: 24, away: 22, status: 'anden', statusRaw: 'x', at: 7, minut: 60, sidsteMaal: { ...MAAL } },
+      },
+    });
+    _nulstil();
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    const ud = await syncLiveCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch({ [ID(13)]: TUR_GRE }), nowMs: KO_TUR_GRE + 100 * 60000, only,
+    });
+    expect(ud).toMatchObject({ sluttet: 1 });
+    expect(db._docs.get('r1-tur-gre').live).toEqual({
+      home: 24, away: 22, status: 'slut', statusRaw: 'x', at: 7, minut: 60, sidsteMaal: MAAL,
+    });
+  });
+});

@@ -238,6 +238,9 @@ export function liveScore(match, friskAt, nowMs) {
     // kilden HAR et ur, også når det står stille i pausen (minut null): så
     // siger kortet «ved pausen» i stedet for et klokkeslæt.
     kampur: Object.prototype.hasOwnProperty.call(l, 'minut'),
+    // Pausen som STATUS, ikke som visningstekst: kortets note gater på den,
+    // og en omdøbning af HALVLEG.pause må ikke give et tavst klokkeslæt.
+    pause: l.status === 'pause',
     minut: Number.isInteger(l.minut) && l.minut >= 1 && l.minut <= MAKS_KAMPUR_MIN ? l.minut : null,
     sidsteMaal: sidsteMaal(l),
   };

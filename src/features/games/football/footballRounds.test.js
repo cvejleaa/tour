@@ -237,6 +237,10 @@ describe('liveScore', () => {
     it('kilde uden ur (SL/PL): kampur false, minut og sidste mål null', () => {
       expect(liveScore(live(), NU, NU)).toMatchObject({ kampur: false, minut: null, sidsteMaal: null });
     });
+    it('pausen er en status, ikke en tekst', () => {
+      expect(liveScore(live({ status: 'pause' }), NU, NU).pause).toBe(true);
+      expect(liveScore(live(), NU, NU).pause).toBe(false);
+    });
     it('kilde med ur: minuttet; null-minut (pausen) er stadig et ur', () => {
       expect(liveScore(live({ minut: 20 }), NU, NU)).toMatchObject({ kampur: true, minut: 20 });
       expect(liveScore(live({ minut: null }), NU, NU)).toMatchObject({ kampur: true, minut: null });

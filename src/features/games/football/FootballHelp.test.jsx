@@ -148,7 +148,9 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(t).toContain('Under tallet står kampuret: det minut, kampen var nået til ved seneste opdatering (det kan halte et minut efter).');
     expect(t).toContain('Står uret stille, er tiden stoppet, fx ved en timeout.');
     expect(t).toContain('I pausen står der ved pausen.');
-    expect(t).toContain('Nedenunder står, hvem der scorede sidst.');
+    // Ikke et løfte om altid: linjen mangler ved 0–0, og når hændelserne halter (QC).
+    expect(t).toContain('Når tickeren har nået det seneste mål, står scoreren nedenunder.');
+    expect(t).not.toContain('Nedenunder står, hvem der scorede sidst');
     expect(t).toContain('Holder opdateringerne op med at komme, skifter uret til klokkeslættet for den sidste');
     expect(t).not.toContain('Under tallet står klokkeslættet for seneste opdatering');
   });

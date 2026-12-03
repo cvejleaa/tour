@@ -74,7 +74,7 @@ function klokken(ms) {
  */
 function kampurNote(live) {
   if (!live.kampur || live.forældet || live.sluttet || live.afbrudt) return null;
-  if (live.halvleg === 'Pause') return 'ved pausen';
+  if (live.pause) return 'ved pausen';
   return live.minut ? `${live.minut}′` : null;
 }
 
