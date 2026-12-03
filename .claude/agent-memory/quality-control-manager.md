@@ -124,6 +124,20 @@ PR-teksten, ikke her.
   hvad der kaskaderer: en manglende del blokerer næste fase (V9 tæller pr. fase).
   Og tekster med «dagen» om noget, der nu spænder over to datoer.
 
+- **En evne, der gives til et spil, tænder også evnens BIVIRKNINGER på det
+  spil** (kickoff-synk ⇒ puljeLockAt udledes af puljeLockRound OG feltet låses
+  i fladen). Læs hver gren i kernen, der gates på evnen, mod spillets
+  NUVÆRENDE produktionsdata — en værdi, admin satte i hånden, kan blive
+  overskrevet. Og et forbud mod ÉN retning («genåbner aldrig») er ikke et
+  forbud mod ændring: tjek, om teksten («flyttes ikke, når passeret») lover
+  mere end betingelsen.
+- **En kvote-prognose regnet på «slots» er en påstand.** Regn unionen af
+  polling-intervaller pr. dato over det FAKTISKE program, i et script — et
+  dameprogram havde 4-6 forskudte kickoffs pr. dag, ikke 3 slots. Og en
+  ukendt repræsentation af en sjælden tilstand (forlænget spilletid) i en ny
+  kilde skal ses på ét ægte eksempel, før reglen skrives — ellers hånd for
+  netop de kampe.
+
 ## Gates, evner og proxier
 
 - **En proxy-gate findes ikke ved grep — den indeholder ikke evnens navn.**
