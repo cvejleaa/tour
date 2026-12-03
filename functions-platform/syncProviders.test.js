@@ -173,6 +173,7 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     const db = fakeDb({ 'r1-101': uaendret, 'r1-103': medFacit });
     const provider = {
       ...oversaetter,
+      liveUr: true,
       async hentLive() {
         return {
           events: [
@@ -200,13 +201,14 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     expect(db._docs.get('r1-101').live).not.toHaveProperty('urMinut');
   });
 
-  it('uden minut fra kilden (Superligaen) er listen tom — aldrig et gammelt minut', async () => {
+  it('kilde uden minut: listen er tom — aldrig et gammelt minut', async () => {
     const lang = new Date(Date.now() - 30 * 60 * 1000);
     const k = { kickoff: lang };
     const db = fakeDb({ 'r1-101': k });
-    db._spil.liveUr = [{ id: 'r1-101', urMinut: 40 }]; // fra en tidligere kørsel
+    db._spil.liveUr = [{ id: 'r1-101', minut: 40 }]; // fra en tidligere kørsel
     const provider = {
       ...oversaetter,
+      liveUr: true,
       async hentLive() {
         return { events: [{ sourceKey: 'pl-101', home: 0, away: 0, status: 'foerste', statusRaw: 'x' }], stadigIGang: new Set(['pl-101']) };
       },
@@ -223,6 +225,7 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     let fikNu = null;
     const provider = {
       ...oversaetter,
+      liveUr: true,
       async hentLive(sync, fetchFn, _kampe, nowMs) {
         fikNu = nowMs;
         return {
@@ -242,6 +245,25 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     });
     expect(fikNu).toBe(NU);
     expect(db._spil.liveUr).toEqual([{ id: 'r1-102', minut: 70 }]);
+  });
+  // Markøren er serverens egen gate (QC): en kilde UDEN `liveUr: true`
+  // (EHF — dens ur står på kampdokumentet) skriver kun pulsen, også selv om
+  // et event skulle bære `urMinut`.
+  it('provider uden markøren liveUr: kun pulsen — intet liveUr-felt', async () => {
+    const lang = new Date(Date.now() - 30 * 60 * 1000);
+    const db = fakeDb({ 'r1-101': { kickoff: lang } });
+    const provider = {
+      ...oversaetter,
+      async hentLive() {
+        return { events: [{ sourceKey: 'pl-101', home: 0, away: 0, status: 'foerste', urMinut: 12, statusRaw: 'x' }], stadigIGang: new Set(['pl-101']) };
+      },
+    };
+    const NU = Date.now();
+    await syncLiveCore(db, FieldValue, {
+      gameId: 'ehf-test', provider, sync: {}, fetchFn: fetchEksploderer, nowMs: NU, only: [{ id: 'r1-101', data: { kickoff: lang } }],
+    });
+    expect(db._spil.liveHeartbeatAt).toBe(NU);
+    expect(db._spil).not.toHaveProperty('liveUr');
   });
 });
 

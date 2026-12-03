@@ -182,7 +182,6 @@ function resultsUrl(seasonId = SEASON_ID) {
     + `&env=production&locale=da&seasonId=${seasonId}&status=finished`;
 }
 
-/** URL til kampe, der er I GANG lige nu. */
 /**
  * KAMPURET for Superligaen, regnet af KILDENS EGNE tidsstempler: kilden har
  * intet minut-felt, men `properties.gameStarted` og `secondHalfStarted`
@@ -207,6 +206,7 @@ function slKlokMinut(e, nowMs) {
   return inde <= 75 ? basis + inde : null;
 }
 
+/** URL til kampe, der er I GANG lige nu. */
 function liveUrl(seasonId = SEASON_ID) {
   return `${API_BASE}/events-v2?appName=${APP_NAME}&access_token=${ACCESS_TOKEN}`
     + `&env=production&locale=da&seasonId=${seasonId}&status=inprogress`;

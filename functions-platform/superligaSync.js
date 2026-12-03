@@ -505,15 +505,22 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
     // ÉN post pr. kamp (Security-fund): en kilde, der lister samme kamp to
     // gange, må hverken give to minutter eller kunne gøre listen længere end
     // antallet af kampe i vinduet.
-    const ur = new Map();
-    for (const e of events) {
-      const id = resolved.get(e.sourceKey);
-      const cur = id == null ? null : current.get(id);
-      if (!cur || (cur.result != null && cur.result !== '')) continue;
-      if (Number.isInteger(e.urMinut) && !ur.has(id)) ur.set(id, e.urMinut);
+    //
+    // Kun for en provider med markøren `liveUr: true` (QC): serveren bruger
+    // selv den markør, klientens LIVEUR_PROVIDERE spejles mod. En kilde uden
+    // (EHF: kampuret står på kampdokumentet) får kun pulsen.
+    const puls = { liveHeartbeatAt: nowMs };
+    if (provider.liveUr === true) {
+      const ur = new Map();
+      for (const e of events) {
+        const id = resolved.get(e.sourceKey);
+        const cur = id == null ? null : current.get(id);
+        if (!cur || (cur.result != null && cur.result !== '')) continue;
+        if (Number.isInteger(e.urMinut) && !ur.has(id)) ur.set(id, e.urMinut);
+      }
+      puls.liveUr = [...ur].map(([id, minut]) => ({ id, minut }));
     }
-    const liveUr = [...ur].map(([id, minut]) => ({ id, minut }));
-    await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs, liveUr }, { merge: true });
+    await db.collection('games').doc(gameId).set(puls, { merge: true });
   }
   // pulsSkrevet rapporteres OP: udebliver pulsen, mens kampe er i vinduet,
   // står kortene med "OPDATERING AFBRUDT" — og det er i dag den ENESTE fejl,

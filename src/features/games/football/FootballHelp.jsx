@@ -244,8 +244,10 @@ export default function FootballHelp({ game }) {
             ) : liveUr ? (
               <>
                 {' '}Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>, og i
-                pausen <em>ved pausen</em>. Holder opdateringerne op med at komme, står klokkeslættet for
-                den seneste i stedet, og kortet siger det i stedet for at lade som ingenting.
+                pausen <em>ved pausen</em>. Minuttet er fra seneste opdatering og kan halte et minut efter.
+                Holder opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og
+                kortet siger det i stedet for at lade som ingenting. Har kilden intet brugbart minut, fx
+                under straffesparkene, står klokkeslættet også.
               </>
             ) : (
               <>

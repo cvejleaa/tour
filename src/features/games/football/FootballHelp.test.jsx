@@ -139,6 +139,8 @@ describe('FootballHelp (spil-intern hjælp)', () => {
       expect(li.textContent).toContain('Under tallet står kampens minut, fx 22′ — i tillægstid 45+2′');
       expect(li.textContent).toContain('står klokkeslættet for den seneste i stedet');
       expect(li.textContent).toContain('og i pausen ved pausen');
+      expect(li.textContent).toContain('kan halte et minut efter');
+      expect(li.textContent).toContain('Har kilden intet brugbart minut, fx under straffesparkene, står klokkeslættet også.');
       expect(li.textContent).not.toMatch(/Under tallet står klokkeslættet/);
       // Fodboldens ur har ingen scorer-linje — dame-EM's tekst må ikke smitte.
       expect(li.textContent).not.toMatch(/kampuret|scoreren|i træk/);
@@ -728,8 +730,10 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
   //      tallet står kampens minut. Den gamle sætning er facit for
   //      tilbageføringen.
   const KAMPUR_NY = 'Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>, og i '
-    + 'pausen <em>ved pausen</em>. Holder opdateringerne op med at komme, står klokkeslættet for '
-    + 'den seneste i stedet, og kortet siger det i stedet for at lade som ingenting.';
+    + 'pausen <em>ved pausen</em>. Minuttet er fra seneste opdatering og kan halte et minut efter. '
+    + 'Holder opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og '
+    + 'kortet siger det i stedet for at lade som ingenting. Har kilden intet brugbart minut, fx '
+    + 'under straffesparkene, står klokkeslættet også.';
   const KAMPUR_GAMMEL = 'Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger '
     + 'kortet det i stedet for at lade som ingenting.';
 

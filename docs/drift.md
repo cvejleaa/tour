@@ -866,7 +866,11 @@ over halvlegen), står klokkeslættet for seneste opdatering som før.
 Provideren sender minuttet som `urMinut` (markør `liveUr: true`) — IKKE `minut`,
 som er dame-EM's vej: EHF's `minut` og `sidsteMaal` skrives på kampdokumentets
 `live`-felt (håndbold har få kampe ad gangen). Et event med `minut` ville få
-kernen til at skrive kampdokumentet hvert minut.
+kernen til at skrive kampdokumentet hvert minut. `liveUr` skrives kun for en
+provider med markøren. Holder kilden op med at sende et læseligt minut,
+falder kortet stille tilbage til klokkeslættet — intet kort eller nogen alarm
+tæller det. Ser du klokkeslæt midt i en frisk PL/SL-kamp, så kig på
+`games/{id}.liveUr` i Firestore: er listen tom, har kilden ændret format.
 
 For **Superligaen** er `statusFull` efterprøvet på samme vis: en live-capture
 fra runde 5 (`functions-platform/fixtures/sl-live-runde5.json`, AC Horsens–
