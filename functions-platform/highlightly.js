@@ -217,8 +217,13 @@ function noegle(h, a, iso) { return `${h}-${a}@${iso}`; }
  * `sync.knockoutFraRunde` (bundet til spillets fasekalender af en test).
  */
 function erKnockout(sync, kampe, h, a, kildeMs) {
-  const fra = Number(sync?.knockoutFraRunde);
-  if (!Number.isFinite(fra)) return false;
+  // FAIL-CLOSED: uden knockoutFraRunde kan intet afgøre, om kampen er en
+  // knockoutkamp — så den regnes for én (streng facit-regel; uafgjort uden
+  // slut skrives ikke). Ellers ville en forlænget kamp med blot «Finished»
+  // få slutstillingen som facit (Test Manager + Security, 3/12 2026).
+  if (sync?.knockoutFraRunde == null || sync.knockoutFraRunde === '') return true;
+  const fra = Number(sync.knockoutFraRunde);
+  if (!Number.isFinite(fra)) return true;
   return kampe.some((k) => {
     const hale = String(k.id).replace(/^r\d+-/, '');
     if (hale !== `${h}-${a}` && hale !== `${a}-${h}`) return false;

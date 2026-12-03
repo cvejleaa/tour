@@ -13,7 +13,7 @@ import { HAANDBOLD_EM2026_DAMER_HOLD } from '../src/data/haandboldEm2026DamerHol
 
 const require = createRequire(import.meta.url);
 const {
-  highlightly, facitAfKamp, parseScore, facitDatoer, datoTtlMs, dagUrl, FOERSTE_KALD_MIN,
+  highlightly, facitAfKamp, parseScore, facitDatoer, datoTtlMs, dagUrl, FOERSTE_KALD_MIN, erKnockout,
 } = require('./highlightly');
 const { HIGHLIGHTLY_HOLD_HEM2026 } = require('./highlightlyHold');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
@@ -558,5 +558,26 @@ describe('hentFaerdige med haltende halvlegs-tal (ægte data 3/12 2026)', () => 
   it('knockoutkamp med samme data: intet facit (halvlegene summer ikke til current)', async () => {
     const ud = await highlightly.hentFaerdige(SYNC, vagtFetch([halter]), [{ id: 'r15-tur-gre', data: doc(TUR_GRE_MS, { round: 15 }) }], nu);
     expect(ud).toEqual([]);
+  });
+});
+
+// Uden knockoutFraRunde ved provideren ikke, om en kamp er knockout — så
+// gælder den STRENGE regel (fail-closed), ikke gruppekampenes current-regel.
+describe('erKnockout uden knockoutFraRunde: fail-closed', () => {
+  const MS = Date.parse('2026-12-03T15:30:00Z');
+  const kampe = [{ id: 'r1-tur-gre', data: doc(MS, { round: 1 }) }];
+  it('manglende, tomt eller ulæseligt felt regnes for knockout; et tal afgør som før', () => {
+    for (const sync of [{}, { knockoutFraRunde: null }, { knockoutFraRunde: '' }, { knockoutFraRunde: 'x' }, null]) {
+      expect(erKnockout(sync, kampe, 'tur', 'gre', MS), JSON.stringify(sync)).toBe(true);
+    }
+    expect(erKnockout({ knockoutFraRunde: 15 }, kampe, 'tur', 'gre', MS)).toBe(false);
+    expect(erKnockout({ knockoutFraRunde: 1 }, kampe, 'tur', 'gre', MS)).toBe(true);
+  });
+
+  it('hentFaerdige uden feltet: haltende halvlege giver INTET facit (som knockout)', async () => {
+    const halter = kamp({ id: 174909367, home: 1909577, away: 1894259, date: '2026-12-03T15:30:00.000Z', cur: '24 - 22', h1: '12 - 10', h2: '12 - 11' });
+    const { knockoutFraRunde, ...udenFelt } = SYNC;
+    expect(knockoutFraRunde).toBe(15);
+    expect(await highlightly.hentFaerdige(udenFelt, vagtFetch([halter]), kampe, MS + 3 * 3600000)).toEqual([]);
   });
 });
