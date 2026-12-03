@@ -78,6 +78,77 @@ export const TURNERINGER = [
   },
 ];
 
+// DAMERNE (dame-EM 2026's start-Elo, 3/12 2026): kvinde-EM 2018-2024 og
+// kvinde-VM 2019-2025 — de otte seneste slutrunder før dame-EM 2026, i
+// kronologisk orden (rækkefølgen ER Elo-rækkefølgen, haandboldMaaling.mjs
+// kronologisk). Nøglerne har et k foran, så de aldrig kan forveksles med
+// herrernes (VAERTER og OPVARMNING slås op på nøglen). Siderne skriver holdene
+// som {{hbw|KODE}}/{{hbw-rt|KODE}} (parseHold i wikiHandball.mjs).
+//   minSpillede: EM 2018-2022 havde 16 hold og 47 kampe — under herrernes
+//   gulv på 60. 40 er under 47 og over en side med kun sine knockout-kampe;
+//   regnskabet (infoboksens kamptal) er den egentlige vagt.
+//   rettelser: se anvendRettelser.
+export const TURNERINGER_DAMER = [
+  { noegle: 'kem2018', titel: "2018 European Women's Handball Championship", minSpillede: 40 },
+  { noegle: 'kvm2019', titel: "2019 World Women's Handball Championship" },
+  { noegle: 'kem2020', titel: "2020 European Women's Handball Championship", minSpillede: 40 },
+  {
+    noegle: 'kvm2021',
+    titel: "2021 World Women's Handball Championship",
+    rettelser: [
+      // Som herrernes VM 2021 (SAERLIGE_HOLD i wikiHandball.mjs): Rusland
+      // spillede som «Russian Handball Federation» pga. WADA-sanktionen —
+      // samme forbund og landshold, så RHF er RUS. Siden skriver det som et
+      // link, ikke {{hbw|RUS}}: 13 gange på siden, heraf 7 kampkasser (hentet 3/12 2026).
+      { fra: "[[Russia women's national handball team|Russian Handball Federation]]", til: '{{hbw|RUS}}', gange: 13 },
+      // Infoboksen regner kamptallet ud: 108 planlagte − 3 walkovers (Kina
+      // trak sig). Udtrykket står ORDRET her; skifter siden det, kaster det.
+      { fra: '{{#expr: 108 - 3}}', til: '105', gange: 1 },
+    ],
+  },
+  { noegle: 'kem2022', titel: "2022 European Women's Handball Championship", minSpillede: 40 },
+  { noegle: 'kvm2023', titel: "2023 World Women's Handball Championship" },
+  { noegle: 'kem2024', titel: "2024 European Women's Handball Championship" },
+  { noegle: 'kvm2025', titel: "2025 World Women's Handball Championship" },
+];
+
+/**
+ * De to historikker, scriptet kan bygge: turneringerne og filen, de skrives
+ * til (relativt til scripts/). Herrernes er standarden; damernes vælges med
+ * --damer.
+ */
+export const HISTORIKKER = Object.freeze({
+  herrer: { koen: 'herrer', turneringer: TURNERINGER, fil: 'haandbold-historik.json' },
+  damer: { koen: 'damer', turneringer: TURNERINGER_DAMER, fil: 'haandbold-historik-damer.json' },
+});
+
+/**
+ * ORDRETTE RETTELSER af en sides wikitekst, før kampene læses — for former,
+ * parseren ikke kender, og som ikke skal blive et mønster (et mønster ville
+ * gætte på former, ingen har set). Hver rettelse står ordret i TURNERINGER*[]
+ * med det antal gange, den står på siden. Står den der et andet antal gange,
+ * KASTES der: siden har ændret sig, og rettelsen må efterses — aldrig tavst.
+ * @param {string} wikitekst
+ * @param {Array<{fra: string, til: string, gange: number}>} rettelser
+ * @param {string} turnering  til fejlbeskeden
+ * @returns {{tekst: string, rettet: Array<{fra: string, til: string, gange: number}>}}
+ */
+export function anvendRettelser(wikitekst, rettelser = [], turnering = '') {
+  let tekst = wikitekst;
+  const rettet = [];
+  for (const r of rettelser) {
+    const dele = tekst.split(r.fra);
+    const gange = dele.length - 1;
+    if (gange !== r.gange) {
+      throw new Error(`${turnering}: rettelsen «${r.fra}» → «${r.til}» står ${gange} gang(e) på siden, ikke ${r.gange} — `
+        + 'siden har ændret sig. Efterse rettelsen i TURNERINGER_DAMER. Intet er skrevet.');
+    }
+    tekst = dele.join(r.til);
+    rettet.push({ fra: r.fra, til: r.til, gange });
+  }
+  return { tekst, rettet };
+}
+
 // VM 2019 og EM 2020-2026 har 24 hold (≈ 65-84 kampe); VM 2021+ har 32 (108).
 // 60 er under dem alle og over en side, der kun har sine knockout-kampe.
 export const MIN_SPILLEDE = 60;
@@ -94,16 +165,22 @@ export const SAMME_HOLD = new Map([['FAR', 'FRO']]);
  * Én sides kampe.
  * @param {string} wikitekst
  * @param {string} turnering  nøglen, fx 'vm2025'
- * @param {{minSpillede?: number, kraevKamptal?: boolean, andreSider?: Record<string, string>}} [o]
+ * @param {{minSpillede?: number, kraevKamptal?: boolean, andreSider?: Record<string, string>,
+ *   rettelser?: Array<{fra: string, til: string, gange: number}>}} [o]
  *   kun testene sænker gulvet og slår kravet om infoboksens kamptal fra (en
  *   beskåret fixture har ingen infoboks). `andreSider`: sidetitel → wikitekst
  *   for de transkluderede sider, der er givet med (indsaetTransklusioner).
+ *   `rettelser`: ordrette rettelser, før noget læses (anvendRettelser).
  * @returns {{kampe: Array, afviste: Array<{nr, sektion, grund, art}>, ikkeSpillet: number,
  *   ukendteFelter: Record<string, number>, infoboksKampe: number|null,
- *   transkluderet: Array<{side: string, afsnit: string, sektion: string}>}}
+ *   transkluderet: Array<{side: string, afsnit: string, sektion: string}>,
+ *   rettet: Array<{fra: string, til: string, gange: number}>}}
  */
-export function udtraekKampe(raaTekst, turnering, { minSpillede = MIN_SPILLEDE, kraevKamptal = true, andreSider = {} } = {}) {
-  const { tekst: wikitekst, indsat } = indsaetTransklusioner(raaTekst, andreSider, turnering);
+export function udtraekKampe(raaTekst, turnering, {
+  minSpillede = MIN_SPILLEDE, kraevKamptal = true, andreSider = {}, rettelser = [],
+} = {}) {
+  const { tekst: rettetTekst, rettet } = anvendRettelser(raaTekst, rettelser, turnering);
+  const { tekst: wikitekst, indsat } = indsaetTransklusioner(rettetTekst, andreSider, turnering);
   const kampe = [];
   const afviste = [];
   const ukendteFelter = {};
@@ -168,7 +245,7 @@ export function udtraekKampe(raaTekst, turnering, { minSpillede = MIN_SPILLEDE, 
     }
   }
   kampe.sort((a, b) => a.dato.localeCompare(b.dato) || String(a.tid).localeCompare(String(b.tid)) || a.hjemme.localeCompare(b.hjemme));
-  return { kampe, afviste, ikkeSpillet, ukendteFelter, infoboksKampe: tal.antal, transkluderet: indsat };
+  return { kampe, afviste, ikkeSpillet, ukendteFelter, infoboksKampe: tal.antal, transkluderet: indsat, rettet };
 }
 
 // {{#section:Side|Afsnit}} / {{#lst:Side|Afsnit}} — præcis ét afsnit, intet

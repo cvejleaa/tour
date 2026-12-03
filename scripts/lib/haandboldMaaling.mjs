@@ -151,12 +151,16 @@ export function flestKampePrTurnering(historik) {
  *                             gang EFTER den første turnering
  * @param {number} [p.vaert=0] værtsfordel i Elo-point; lægges til værtens side
  *                             (hjemme +, ude −) i både forventning og opdatering
+ * @param {Object<string, string[]>} [p.vaerter=VAERTER] værterne pr. turnering
+ *                             (damehistorikken har sine egne: VAERTER_DAMER)
  * @returns {{obs: Array, ratings: Map<string, number>, kampeProHold: Map<string, number>,
  *            sidst: Map<string, string>}}
  *   obs: én pr. kamp {turnering, sektion, hjemme, ude, eloHjemme, eloUde, hfa, udfald}
  *   med ratings FØR kampen.
  */
-export function koerElo(kampe, { k, kOpvarmning = k, opvarmning = OPVARMNING, carry = 1, nyStart = MIDTE, vaert = 0 } = {}) {
+export function koerElo(kampe, {
+  k, kOpvarmning = k, opvarmning = OPVARMNING, carry = 1, nyStart = MIDTE, vaert = 0, vaerter: vaerterPr = VAERTER,
+} = {}) {
   const ratings = new Map();
   const kampeProHold = new Map();
   const sidst = new Map();
@@ -180,7 +184,7 @@ export function koerElo(kampe, { k, kOpvarmning = k, opvarmning = OPVARMNING, ca
     // (kilder[].afviste); står der alligevel én, er filen forkert.
     const u = udfald60(m);
     if (!u) throw new Error(`Kamp uden gyldig stilling efter 60 min: ${m.turnering} ${m.dato} ${m.hjemme}-${m.ude} (${JSON.stringify(m.efter60)})`);
-    const vaerter = VAERTER[m.turnering] || [];
+    const vaerter = vaerterPr[m.turnering] || [];
     const hfa = (vaerter.includes(m.hjemme) ? vaert : 0) - (vaerter.includes(m.ude) ? vaert : 0);
     const eh = ratings.get(m.hjemme);
     const ea = ratings.get(m.ude);
@@ -485,20 +489,68 @@ export function valgteParametre(profil) {
  * (p.nyStart) for et hold uden kampe i historikken.
  * @param {Array<{hbKode: string, name: string}>} hold
  * @param {{k, kOpvarmning, carry, nyStart, vaert}} p  fx valgteParametre(profil)
+ * @param {{vaerterNu?: readonly string[]}} [o]  den kommende turnerings værter
+ *   (standard VAERT_2027; dame-EM 2026: VAERT_EM2026_DAMER)
  * @returns {Array<{kode, navn, elo, harHistorik, kampe, sidst, vaert}>}
  */
-export function holdStartElo(historik, hold, p) {
+export function holdStartElo(historik, hold, p, { vaerterNu = VAERT_2027 } = {}) {
   const st = startStyrker(historik, p);
   return hold.map((t) => {
     const raa = st.ratings.get(t.hbKode);
     const harHistorik = raa !== undefined;
-    const vaert = VAERT_2027.includes(t.hbKode) ? p.vaert : 0;
+    const vaert = vaerterNu.includes(t.hbKode) ? p.vaert : 0;
     return {
       kode: t.hbKode, navn: t.name, harHistorik, vaert,
       elo: harHistorik ? Math.round(raa) + vaert : p.nyStart,
       kampe: st.kampeProHold.get(t.hbKode) || 0, sidst: st.sidst.get(t.hbKode) || '—',
     };
   });
+}
+
+// --- Damerne (dame-EM 2026) ------------------------------------------------------
+//
+// Damehistorikken (scripts/haandbold-historik-damer.json: kvinde-EM 2018-2024
+// og kvinde-VM 2019-2025) måles med PRÆCIS samme metode som herrerne:
+// koerElo over alle kampe, de to første turneringer som opvarmning, værter
+// med værtsfordel, og holdStartElo til sidst.
+//
+// ANTAGELSE (ikke målt): parametrene er HERRERNES — profilens K og
+// STARTMETODE (kOpvarmning, carry, nyStart, vaert) — uændret. Der var ikke
+// tid til at kalibrere på damekampene, før dame-EM 2026 startede (3/12 2026).
+// Damehåndbold har større niveauforskelle (flere kæmpesejre), så den rigtige
+// K og nyStart kan være en anden; en kalibrering à la scripts/maal-haandbold.mjs
+// på damehistorikken er det, der afgør det.
+
+/** Damernes opvarmning: de to første turneringer (som herrernes vm2019+em2020). */
+export const OPVARMNING_DAMER = Object.freeze(['kem2018', 'kvm2019']);
+
+/**
+ * Værterne pr. dameturnering, som infoboksens `country`/`country2`/`country3`
+ * står på siderne (hentet 3/12 2026). Samme tilnærmelse som VAERTER: en vært
+ * regnes som hjemme i alle sine kampe. EM 2020 var tildelt Norge og Danmark,
+ * men Norge trak sig; siden har kun Denmark.
+ */
+export const VAERTER_DAMER = Object.freeze({
+  kem2018: ['FRA'],
+  kvm2019: ['JPN'],
+  kem2020: ['DEN'],
+  kvm2021: ['ESP'],
+  kem2022: ['SLO', 'MKD', 'MNE'],
+  kvm2023: ['DEN', 'NOR', 'SWE'],
+  kem2024: ['AUT', 'HUN', 'SUI'],
+  kvm2025: ['GER', 'NED'],
+});
+
+/**
+ * Dame-EM 2026's værter — de får værtsfordelen (+STARTMETODE.vaert) lagt i
+ * start-Elo, som Tyskland for herrerne. Ejerens beslutning 3/12 2026; samme
+ * forbehold som VAERT_2027 (et valg, ikke en måling).
+ */
+export const VAERT_EM2026_DAMER = Object.freeze(['CZE', 'POL', 'ROU', 'SVK', 'TUR']);
+
+/** Damernes Elo-parametre: herrernes (valgteParametre) + damernes opvarmning og værter. */
+export function damerParametre(profil) {
+  return { ...valgteParametre(profil), opvarmning: [...OPVARMNING_DAMER], vaerter: VAERTER_DAMER };
 }
 
 /**
