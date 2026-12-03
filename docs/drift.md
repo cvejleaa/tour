@@ -276,7 +276,8 @@ Det, scriptet **ikke** gør: seede (det gør `seed-football.mjs` med filen som
 `--fixtures` i delopgave D6, med tør-kørsel og ejerens ja), oprette
 hovedrunde- eller knockoutkampe (de har pladsholdere som `A1` og `WQF1` indtil
 holdene kendes, og de lægges ind med **📥 Læg næste fases kampe ind** under
-Admin → 🗓️ Spil-tidsplan) eller synke facit (D8). Det kører heller
+Admin → 🗓️ Spil-tidsplan) eller synke facit (dame-EM: Highlightly, se
+nedenfor; VM 2027: D8). Det kører heller
 aldrig af sig selv.
 
 **Flytter en kamp til en anden dag**, efter at den er seedet, får den et nyt id
@@ -410,6 +411,46 @@ scriptet og prøver **ikke** igen af sig selv. Vent, eller gem siden fra
 browseren og brug nødvejen: `--fil <side>` for programmet, `--filer <mappe>`
 for historikken (se ovenfor). Fejlbeskeden nævner den rigtige. Indholdet er
 CC BY-SA 4.0. Filerne bærer kilde, revision og licens.
+
+## Dame-EM 2026: facit fra Highlightly
+
+`hem2026-damer` får facit automatisk fra Highlightly Handball API
+(`functions-platform/highlightly.js`). Ejerens beslutninger (3/12 2026): egen
+konto på gratis-niveauet (100 opslag pr. døgn), og spillet spilles kun om
+point og ære — ingen indsats og ingen præmier af værdi (Highlightlys vilkår
+forbyder brug til spil om penge).
+
+**Nøglen** ligger i Secret Manager og sættes af ejeren selv — FØR functions
+deployes (ellers fejler deployet af de tre synk-funktioner, der binder den):
+
+```bash
+firebase functions:secrets:set HIGHLIGHTLY_API_KEY --project spil-89af9
+```
+
+**Hvad synken gør.** Minut-jobbet og times-sweep'et slår en kampdag op, når en
+kamp fra de seneste tre døgn mangler facit og er mindst 85 min gammel. Facit
+er stillingen efter 60 min (1X2); er en knockoutkamp afgjort i forlænget
+spilletid eller på straffekast, gemmes det som `slut`. En uafgjort knockoutkamp,
+kilden IKKE har markeret som forlænget/straffekast, skrives aldrig — den sættes
+med ✍️, hvis kilden ikke retter sig. Ingen kickoff-synk (pulje-deadlinen sættes
+stadig i hånden), ingen live-stilling, ingen tabel og ingen xG.
+
+**Kvoten** (`functions-platform/kildeKvote.js`): hvert svar caches, og vi
+tæller vores egne kald pr. døgn. Loftet er 75 for skemaet og 92 med knapperne;
+resten er reserve. Døgnet nulstilles kl. 01 dansk tid. Status står som en linje
+på **Times-sweep**-kortet for dame-EM i Admin → 🩺 Driftstatus (gul ved under
+20 tilbage). Afvises et kald, fordi kvoten er brugt, rejses alarmen **«Kildens
+dagskvote er brugt»**: vent til næste døgn, eller sæt de manglende facit med
+**✍️ Sæt eller ret facit i hånden** under 🗓️ Spil-tidsplan. Hvert tryk på
+**⬇️ Synk resultater nu** koster ét opslag pr. kampdag.
+
+**Spillets dokument** skal have `sync`-feltet fra `scripts/games.mjs`, før
+⬇️-knappen vises, og før Driftstatus forventer Times-sweep-kortet (uden feltet
+står kortet kun, når sweep'et har skrevet det, og en udeblevet kørsel meldes
+ikke). Kør derfor `seedGames` som tør-kørsel og derefter med `seedGamesSkriv`
+(ejerens ja) lige efter functions-deployet: strandet-alarmen for et synket
+spil siger «Kør ⬇️ Synk resultater nu», og uden feltet findes den knap ikke.
+Serveren synker uanset feltet.
 
 ## Kickoff-tider, der flytter sig (Premier League)
 
@@ -1366,3 +1407,4 @@ to gange, hvis begge apps skal bruge dem:
 | `SMTP_PASSWORD` | begge | Udgående mail |
 | `ANTHROPIC_API_KEY` | `spil-89af9` | Runde-Botten |
 | `TDF_REFRESH_TOKEN` | `tour-85928` | Tour-datasynk |
+| `HIGHLIGHTLY_API_KEY` | `spil-89af9` | Facit til dame-EM 2026 (Highlightly) |

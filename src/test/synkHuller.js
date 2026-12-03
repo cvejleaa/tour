@@ -14,5 +14,4 @@
 // ---------------------------------------------------------------------------
 export const SYNK_HULLER = Object.freeze({
   hvm2027: 'planens D8: provideren til håndbold-VM 2027 er ikke bygget',
-  'hem2026-damer': 'som håndbold-VM 2027: ingen håndbold-provider — facit sættes i hånden',
 });

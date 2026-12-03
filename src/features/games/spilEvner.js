@@ -12,12 +12,16 @@
 // Mangler en kilde her, mister spillet BÅDE sit Drift-kort ("afventer/
 // fejlede") OG sin manuelle "🗓️ Synk kamptider nu"-knap — dvs. en tavst
 // fejlende synk bliver usynlig, og en flyttet kamp kan ikke rettes med vilje.
+// Highlightly er med VILJE ikke her (QC på planen 3/12 2026): dame-EM har en
+// runde-pulje, og kickoff-synken udleder pulje-deadlinen af runde 1.
 export const KICKOFF_PROVIDERE = new Set(['pulselive', 'superliga']);
 
-// Kilder med resultat-synk (provider har hentFaerdige/hentStandings — de er
-// obligatoriske i provider-kontrakten, så listen er identisk med de
-// IMPLEMENTEREDE providere). Gater den manuelle "⬇️ Synk resultater nu"-knap.
-export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga']);
+// Kilder med resultat-synk (provider har hentFaerdige — den er obligatorisk i
+// provider-kontrakten, så listen er identisk med de IMPLEMENTEREDE providere).
+// Gater den manuelle "⬇️ Synk resultater nu"-knap. Highlightly (håndbold) har
+// resultat-synk, men hverken tabel, xG eller live — hentStandings, hentXg og
+// hentLive er VALGFRIE i kontrakten (kernen springer over).
+export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightly']);
 
 // Kilder med xG (provider har hentXg på serveren — VALGFRI i kontrakten,
 // modsat hentFaerdige). Gater den SPIL-brede forklaring i guiden.
@@ -28,6 +32,13 @@ export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga']);
 // spil-scopet (FootballHelp.jsx:57-60), og en regelbog må ikke forklare et
 // tal, spillet aldrig får. Derfor denne evne ved siden af felt-tjekket.
 export const XG_PROVIDERE = new Set(['pulselive', 'superliga']);
+
+// Spil, hvis kilde har en DAGSKVOTE (Highlightly gratis: 100 opslag pr. døgn).
+// SPEJLER functions-platform/syncProviders.js' SYNCED_GAMES[].kvote — nøglet på
+// SPILLET, fordi serveren nøgler kvote-vagten dér (fetchForSpil). Gater
+// ⬇️-knappens ord: med en kvote koster hvert tryk opslag, og kilden kigges kun
+// tre døgn tilbage — så «har kilden det ikke endnu» er ikke hele forklaringen.
+export const KVOTE_SPIL = new Set(['hem2026-damer']);
 
 // Kilder med LEVENDE STILLING (provider har hentLive på serveren — minut-
 // synken skriver `live` på kampen, og kampkortet viser DIREKTE og halvlegen).
@@ -113,6 +124,16 @@ export function harKickoffSynk(game) {
  */
 export function harResultatSynk(game) {
   return RESULTAT_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Har spillets kilde en dagskvote (kildeKvote.js på serveren)? Så koster hvert
+ * ⬇️-tryk opslag, og knappens tekster skal sige det.
+ * @param {{id?: string}} game
+ * @returns {boolean}
+ */
+export function harDagskvote(game) {
+  return KVOTE_SPIL.has(game?.id);
 }
 
 /**

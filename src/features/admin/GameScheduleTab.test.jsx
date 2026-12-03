@@ -459,6 +459,11 @@ describe('⬇️ Synk resultater nu — manuel udløsning af resultat-synken', (
     // Næste skridt er KNAPPEN lige nedenfor — ikke en guide, der beskrev en
     // vej, som kun gik gennem Firebase-konsollen.
     expect(screen.getByText(/brug ✍️ Sæt eller ret facit i hånden nedenfor/)).toBeInTheDocument();
+    // Et spil UDEN dagskvote må ikke få Highlightlys to særgrunde (tre døgn,
+    // uafgjort knockoutkamp) — de er forkerte for kilder, der tjekker hele sæsonen.
+    const linje = screen.getByText(/Intet manglede/).textContent;
+    expect(linje).toContain('Står en kamp stadig uden facit, har kilden det ikke endnu — brug ✍️');
+    expect(linje).not.toMatch(/tre døgn|knockoutkamp/);
     expect(screen.getByRole('button', { name: /Sæt eller ret facit i hånden/ })).toBeInTheDocument();
     expect(screen.queryByText(/admin-guiden/)).not.toBeInTheDocument();
     expect(screen.queryByText(/fik nyt facit/)).not.toBeInTheDocument();
@@ -1801,5 +1806,71 @@ describe('Spil-tidsplan — ⚠️ grupperne', async () => {
     expect(screen.queryByTestId('grupper-ugyldige')).toBeNull();
     expect(screen.queryByTestId('grupper-advarsel')).toBeNull();
     expect(mockGetDocs).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DAME-EM 2026 SOM DET SEEDES — nu med Highlightly-synk. Fladen bevises på
+// PRÆCIS dette spil (games.mjs gennem seedPayload), ikke på en fixture, der
+// ligner (CLAUDE.md: en knap er først færdig, når den vises for det konkrete
+// spil). Evnen er RESULTAT-synk alene: ingen kickoff-synk (QC B1 — den ville
+// udlede pulje-deadlinen af runde 1), ingen kampdetaljer.
+// ---------------------------------------------------------------------------
+describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra Highlightly', async () => {
+  const { GAMES } = await import('../../../scripts/games.mjs');
+  const { seedPayload } = await import('../../../scripts/seed-payload.mjs');
+  const { id, ...data } = GAMES.find((g) => g.id === 'hem2026-damer');
+  const dok = seedPayload(data, { exists: false, now: null });
+  delete dok.createdAt;
+  delete dok.updatedAt;
+  const HEM = { id, ...dok };
+
+  beforeEach(() => {
+    mockGames.mockReturnValue({ games: [HEM], loading: false });
+  });
+
+  it('har ⬇️ Synk resultater nu, ✍️ og 📥 — men hverken 🗓️ kamptider eller ⚽ kampdetaljer', () => {
+    expect(HEM.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    render(<GameScheduleTab />);
+    expect(screen.getByRole('button', { name: '⬇️ Synk resultater nu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sæt eller ret facit i hånden/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '📥 Læg næste fases kampe ind' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Synk kamptider nu/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Synk kampdetaljer nu/ })).toBeNull();
+    // Deadlinen sættes stadig i hånden — resultat-synken udleder intet.
+    expect(screen.getByTestId('pulje-runde-uden-synk').textContent).toMatch(/ingen kickoff-synk/);
+  });
+
+  it('confirm siger, at kilden har en dagskvote og kun kigger tre døgn tilbage — ikke «hele turneringen hver time»', async () => {
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<GameScheduleTab />);
+      fireEvent.click(screen.getByRole('button', { name: '⬇️ Synk resultater nu' }));
+      await waitFor(() => expect(bekraeft).toHaveBeenCalled());
+      const tekst = bekraeft.mock.calls[0][0];
+      expect(tekst).toContain('Kampe fra de seneste tre døgn, der mangler facit, slås op');
+      expect(tekst).toContain('Kilden har en dagskvote: hvert tryk koster ét opslag pr. kampdag af dagens kvote.');
+      expect(tekst).not.toMatch(/Hele turneringen tjekkes|hver time/);
+      expect(tekst).toContain('poster Runde-Botten sit opslag på liga-væggene NU');
+      expect(mockSyncResults).not.toHaveBeenCalled();
+    } finally { bekraeft.mockRestore(); }
+  });
+
+  it('«Intet manglede» nævner de tre døgn og den uafgjorte knockoutkamp — de to grunde, kun denne kilde har', async () => {
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockSyncResults.mockResolvedValue({
+      ok: true, data: { checked: 2, updated: 0, rettede: [], standings: { rows: 0, changed: false, understoettet: false } },
+    });
+    try {
+      render(<GameScheduleTab />);
+      fireEvent.click(screen.getByRole('button', { name: '⬇️ Synk resultater nu' }));
+      const linje = await screen.findByText(/Intet manglede/);
+      expect(linje.textContent).toBe('Intet manglede — de 2 færdige kampe hos kilden står allerede rigtigt. '
+        + 'Står en kamp stadig uden facit, har kilden det ikke endnu, er kampen mere end tre døgn gammel, '
+        + 'eller er det en knockoutkamp, kilden ikke har afgjort med forlænget spilletid/straffekast '
+        + '— brug ✍️ Sæt eller ret facit i hånden nedenfor.');
+      // Kilden har ingen tabel: ingen «Tabellen: 0 hold».
+      expect(linje.textContent).not.toMatch(/Tabellen/);
+    } finally { bekraeft.mockRestore(); }
   });
 });

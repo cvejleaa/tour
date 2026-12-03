@@ -70,7 +70,16 @@
 //       runde-sæt: kilde-kampe uden for det skal droppes FØR tolkning —
 //       ellers drukner mangler-alarmen i forårskampe, spillet ikke har, og
 //       én ulæselig tid i en irrelevant kamp vælter hele dagens kørsel.
-//   resolveDocs(sourceKeys, docIds) → Map<sourceKey, docId>
+//   VALGFRIE EKSTRA-ARGUMENTER (Highlightly, 3/12 2026): resultat-kernen
+//   sender kampene med — hentFaerdige(sync, fetchFn, kampe, nowMs), kampe =
+//   [{id, data}] — og facit- og live-kernen dokumenternes data som
+//   resolveDocs' tredje argument (Map id → data). En kilde med kvote spørger
+//   kun om de datoer, kampene peger på, og en kilde uden stabilt kamp-id
+//   vælger kampen med nærmeste kickoff. Superligaen og PL ignorerer
+//   argumenterne. hentFaerdige-events må bære `slut` ({home, away, afgjort} —
+//   facit.js) og `kildeId` (tæller én kildekamp, der udsendes flere gange).
+//   hentLive og hentStandings er VALGFRIE (kernen springer over uden dem).
+//   resolveDocs(sourceKeys, docIds, docs?) → Map<sourceKey, docId>
 //       Hvordan en API-kamp genfinder sit dokument. Ukendte nøgler udelades —
 //       kernen springer dem over, som den altid har gjort. BEMÆRK: docIds kan
 //       være en engangs-iterator (kernen sender current.keys()) — læs den ÉN
@@ -640,7 +649,11 @@ const pulselive = {
 
 // --- Registret --------------------------------------------------------------
 
-const PROVIDERS = { superliga, pulselive };
+// Highlightly (håndbold) bor i sin egen fil — kvoten og facit-reglen for
+// knockout fylder for meget til at stå her (highlightly.js).
+const { highlightly } = require('./highlightly');
+
+const PROVIDERS = { superliga, pulselive, highlightly };
 
 // Spillene, den skemalagte synk kører for. STATISK af tre grunde: nul
 // Firestore-opslag pr. minut, et produktionsdokument uden sync-felt kan ikke
@@ -673,6 +686,17 @@ const SYNCED_GAMES = [
     provider: 'pulselive',
     sync: { competitionId: 8, season: 2026 },
     livescore: { land: 'england', liga: 'premier-league' },
+  },
+  {
+    // Dame-EM i håndbold 2026. `kvote` = kilden har et dagligt loft (100
+    // opslag på gratis-niveauet), så hvert kald går gennem kvote-vagten
+    // (kildeKvote.js). Ingen livescore: ingen kortlægning for håndbold.
+    gameId: 'hem2026-damer',
+    provider: 'highlightly',
+    // knockoutFraRunde: første runde i en knockout-fase (semifinalerne, 15) —
+    // bundet til fasekalenderen i scripts/games.mjs af highlightly.test.js.
+    sync: { leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
+    kvote: { kilde: 'highlightly' },
   },
 ];
 

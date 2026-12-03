@@ -5,7 +5,7 @@ import { readFileSync } from 'fs';
 const require = createRequire(import.meta.url);
 const {
   liveMaalAf, syncLiveMaalCore, syncLiveMaalForSpil, liveMaalLinje, liveMaalNiveau, sammeListe,
-  LIVE_SKRIVBARE, LIVE_LOFT, LIVE_BUDGET_MS, LIVE_TIMEOUT_S, LIVE_NEDKOELING_MS, ANNULLERET_IT, ANNULLERET_LOFT,
+  LIVE_SKRIVBARE, LIVE_LOFT, LIVE_BUDGET_MS, LIVE_SPIL, LIVE_TIMEOUT_S, LIVE_NEDKOELING_MS, ANNULLERET_IT, ANNULLERET_LOFT,
 } = require('./liveMaal');
 const { SYNCED_GAMES } = require('./syncProviders');
 const { SKRIVBARE_FELTER, KALD_TIMEOUT_MS } = require('./kampDetaljer');
@@ -379,7 +379,14 @@ describe('syncLiveMaalCore — målscorere for kampe i gang', () => {
     // og 70 s ved tre — præcis timeouten og over (Security målte).
     expect(LIVE_TIMEOUT_S).toBe(60);
     expect(KALD_TIMEOUT_MS).toBe(10000);
-    const loft = SYNCED_GAMES.length * (LIVE_BUDGET_MS + KALD_TIMEOUT_MS);
+    // Kun spil MED livescore kører jobbet — de tælles, ikke hele SYNCED_GAMES
+    // (Dame-EM har ingen livescore). Med 3 synkede spil og 2 live-spil gav
+    // den gamle tælling 3 × (11.666 + 10.000) = 65 s > 55 s: rød for et spil,
+    // der aldrig kører. Den nye: 2 × (17.500 + 10.000) = 55 s.
+    const liveSpil = SYNCED_GAMES.filter((g) => g.livescore).length;
+    expect(LIVE_SPIL).toBe(liveSpil);
+    expect(LIVE_BUDGET_MS).toBe(17500);
+    const loft = liveSpil * (LIVE_BUDGET_MS + KALD_TIMEOUT_MS);
     expect(loft).toBeLessThanOrEqual(LIVE_TIMEOUT_S * 1000 - 5000);
     // Og ikke degenereret: der er tid til mindst ét kald pr. spil. Gulvet i
     // formlen sikrer det også ved seks spil — og så bliver summen ovenfor

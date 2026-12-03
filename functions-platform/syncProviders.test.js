@@ -257,20 +257,40 @@ describe('SYNCED_GAMES ⇄ scripts/games.mjs', () => {
     }
   });
 
-  it('Håndbold-VM og dame-EM er huller: ingen synk-evne nogen steder, men vogtet af facit-vagten', () => {
-    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027', 'hem2026-damer']);
-    const { aktive, lukkes } = spilUdenSynk(GAMES, SYNCED_GAMES.map((g) => g.gameId));
-    expect(aktive.map((g) => g.id)).toEqual(['hvm2027', 'hem2026-damer']);
-    for (const id of ['hvm2027', 'hem2026-damer']) {
-      const g = GAMES.find((x) => x.id === id);
-      expect(g, id).not.toHaveProperty('sync');
-      expect(SYNCED_GAMES.some((x) => x.gameId === id), id).toBe(false);
-      expect(harResultatSynk(g), id).toBe(false);
-      expect(harKickoffSynk(g), id).toBe(false);
-      // Facit forventes — og så er det facit-vagten, ikke sweep'et, der vogter.
-      expect(forventerFacit(g), id).toBe(true);
-      expect(lukkes.map((x) => x.id)).not.toContain(id);
-    }
+  it('Håndbold-VM er hullet: ingen synk-evne nogen steder, men vogtet af facit-vagten', () => {
+    expect(Object.keys(SYNK_HULLER)).toEqual(['hvm2027']);
+    const { aktive } = spilUdenSynk(GAMES, SYNCED_GAMES.map((g) => g.gameId));
+    expect(aktive.map((g) => g.id)).toEqual(['hvm2027']);
+    const g = GAMES.find((x) => x.id === 'hvm2027');
+    expect(g).not.toHaveProperty('sync');
+    expect(SYNCED_GAMES.some((x) => x.gameId === 'hvm2027')).toBe(false);
+    expect(harResultatSynk(g)).toBe(false);
+    expect(harKickoffSynk(g)).toBe(false);
+    // Facit forventes — og så er det facit-vagten, ikke sweep'et, der vogter.
+    expect(forventerFacit(g)).toBe(true);
+  });
+
+  // VENDT BEVIDST (3/12 2026): dame-EM var et hul ved siden af VM 2027 og
+  // asserterede FRAVÆR af synk. Nu har det Highlightly — og vagten skifter
+  // hånd: sweep'ets strandet-alarm i stedet for facit-vagten, uden et hul.
+  it('Dame-EM er synket med Highlightly: resultat-evne (ikke kickoff), sweep i stedet for facit-vagten', () => {
+    const g = GAMES.find((x) => x.id === 'hem2026-damer');
+    const s = SYNCED_GAMES.find((x) => x.gameId === 'hem2026-damer');
+    expect(s).toEqual({
+      gameId: 'hem2026-damer', provider: 'highlightly',
+      sync: { leagueId: 113967, season: 2025, knockoutFraRunde: 15 }, kvote: { kilde: 'highlightly' },
+    });
+    expect(g.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    expect(harResultatSynk(g)).toBe(true);
+    // INGEN kickoff-synk (QC B1): den ville udlede pulje-deadlinen af runde 1.
+    expect(harKickoffSynk(g)).toBe(false);
+    expect(typeof PROVIDERS.highlightly.hentKickoffs).toBe('undefined');
+    expect(forventerFacit(g)).toBe(true);
+    const { aktive } = spilUdenSynk(GAMES, SYNCED_GAMES.map((x) => x.gameId));
+    expect(aktive.map((x) => x.id)).not.toContain('hem2026-damer');
+    expect(Object.hasOwn(SYNK_HULLER, 'hem2026-damer')).toBe(false);
+    // Ingen livescore: ingen live-mål-job og intet kampdetalje-kort.
+    expect(s).not.toHaveProperty('livescore');
   });
 
   it('hver post i SYNCED_GAMES peger på en provider, der findes', () => {
