@@ -33,6 +33,8 @@ const SHAPES = {
   superliga: ['provider', 'seasonId', 'stageId', 'tournamentId'],
   pulselive: ['competitionId', 'provider', 'season'],
   highlightly: ['knockoutFraRunde', 'leagueId', 'provider', 'season'],
+  // EHF's ticker slås op pr. kamp-id (ehfKampe.js / opdagelse) — kun knockout-grænsen er spillets.
+  ehf: ['knockoutFraRunde', 'provider'],
 };
 
 // De faktiske værdier, pinnet. Et forkert seasonId synker den forkerte sæson
@@ -41,8 +43,8 @@ const SHAPES = {
 const FORVENTET_SYNC = {
   superliga2627: { provider: 'superliga', seasonId: 35802, tournamentId: 46, stageId: 935487 },
   'pl2627-efteraar': { provider: 'pulselive', competitionId: 8, season: 2026 },
-  // Highlightly kalder dame-EM 2026 for sæson 2025 (league.season i svaret).
-  'hem2026-damer': { provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
+  // Dame-EM: EHF's ticker fra 3/12 2026 (før: Highlightly, liga 113967).
+  'hem2026-damer': { provider: 'ehf', knockoutFraRunde: 15 },
 };
 
 const medSync = GAMES.filter((g) => g.sync);
@@ -339,7 +341,7 @@ describe('faser på spillene', () => {
     expect(em.season).toBeUndefined();
     // VENDT BEVIDST 3/12 2026: før `toBeUndefined` (facit i hånden). Nu
     // Highlightly — se FORVENTET_SYNC ovenfor for de pinnede værdier.
-    expect(em.sync).toEqual({ provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 });
+    expect(em.sync).toEqual({ provider: 'ehf', knockoutFraRunde: 15 });
     // knockoutFraRunde ER kalenderens første knockout-runde (Highlightlys
     // knockout-vagt læser den) — en ny fase må ikke tavst flytte grænsen.
     expect(em.sync.knockoutFraRunde).toBe(em.faser.find((f) => f.knockout).fra);

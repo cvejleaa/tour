@@ -1726,7 +1726,9 @@ describe('liveTavsBesked', () => {
     const b = liveTavsBesked({ liveIGang: 2 });
     expect(b).toContain('2 kampe');
     expect(b).toContain('Opdatering afbrudt');
-    expect(b).toContain('Facit og point rammes IKKE');
+    // Løftet er blødt med vilje: for EHF er facit og live samme kilde.
+    expect(b).toContain('Facit og point går ikke tabt — de lander via sweep\'et, når kilden svarer; gør de ikke, melder strandet-alarmen kampen.');
+    expect(b).not.toContain('rammes IKKE');
     expect(b).toContain('minut-kortet');
     // Den skal skelne server fra browser — det var hele pointen med alarmen.
     expect(b).toContain('genindlæs siden');

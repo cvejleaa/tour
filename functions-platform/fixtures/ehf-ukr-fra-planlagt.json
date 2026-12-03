@@ -1,0 +1,62 @@
+{
+ "matchId": "202612010101029",
+ "lineup": {
+  "matchID": "202612010101029",
+  "periods": [
+   {
+    "name": "Halftime 1",
+    "shortName": "H1",
+    "duration": 30,
+    "sort": 1
+   },
+   {
+    "name": "Halftime 2",
+    "shortName": "H2",
+    "duration": 30,
+    "sort": 2
+   }
+  ],
+  "venue": {
+   "date": {
+    "utc": "2026-12-09T19:30:00Z",
+    "local": "2026-12-09T20:30:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Preliminary Round"
+   },
+   "group": {
+    "name": "E"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "nationAbbreviation": "UKR",
+    "name": "Ukraine"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "nationAbbreviation": "FRA",
+    "name": "France"
+   }
+  }
+ },
+ "livescores": [],
+ "events": [
+  {
+   "phaseScores": [
+    {
+     "periodId": 0,
+     "period": "C",
+     "name": "current",
+     "scoreA": 0,
+     "scoreB": 0,
+     "order": 0,
+     "clockState": "STOPPED"
+    }
+   ]
+  }
+ ]
+}

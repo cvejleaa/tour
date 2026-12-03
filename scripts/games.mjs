@@ -265,8 +265,9 @@ export const GAMES = [
     // nedenfor — læs kommentarerne dér om hvert felt): et kampspil med
     // sporten på `sport`, oprettet SKJULT (joinable: false; synligheden slås
     // til fra Spil-tidsplan) og ingen `season`. MODSAT VM 2027 har spillet en
-    // `sync`: FACIT kommer fra Highlightly (functions-platform/highlightly.js,
-    // 3/12 2026). Kamptiderne gør IKKE — ingen kickoff-synk, fordi den ville
+    // `sync`: FACIT OG LIVE kommer fra EHF's officielle ticker
+    // (functions-platform/ehf.js — ejerens beslutning 3/12 2026; før det
+    // Highlightly, som ikke kunne levere live). Kamptiderne gør IKKE — ingen kickoff-synk, fordi den ville
     // udlede pulje-deadlinen af runde 1 (QC B1); deadlinen sættes i hånden.
     // ✍️ under Spil-tidsplan er nødbremsen.
     id: 'hem2026-damer',
@@ -276,7 +277,9 @@ export const GAMES = [
     order: 6,
     // Spejler SYNCED_GAMES i functions-platform/syncProviders.js (paritets-
     // testet). Klientens evner (spilEvner.js) læser provider-navnet herfra.
-    sync: { provider: 'highlightly', leagueId: 113967, season: 2025, knockoutFraRunde: 15 },
+    // NB: seedGames MERGER — leagueId/season fra Highlightly-tiden bliver
+    // liggende på dokumentet. De læses af ingen, når provider er 'ehf'.
+    sync: { provider: 'ehf', knockoutFraRunde: 15 },
     // FASEKALENDEREN — én runde pr. spilledag til og med hovedrunden;
     // semifinalerne og finaledagen er hver én runde. Kopieret ordret fra
     // `faser` i scripts/haandbold-em2026-damer-program.json (games.test.mjs

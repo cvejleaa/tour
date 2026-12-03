@@ -46,6 +46,7 @@ export default defineConfig({
       'puljeRykMail.test.js',
       'faseKampe.test.js',
       'highlightly.test.js',
+      'ehf.test.js',
       'kildeKvote.test.js',
     ],
     exclude: ['node_modules/**'],

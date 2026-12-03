@@ -129,6 +129,22 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(screen.queryByTestId('hjaelp-uden-live')).toBeNull();
   });
 
+  // Dame-EM fik live 3/12 2026 (EHF's ticker). Kilden er turneringens, ikke
+  // en ligas — «ligaens eget system» var forkert for en turnering (QC på planen).
+  it('dame-EM (EHF) lover levende stilling — og kalder kilden turneringens, ikke ligaens', () => {
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    const { container } = render(<MemoryRouter><FootballHelp game={em} /></MemoryRouter>);
+    expect(screen.getByText(/Mens kampen spilles/)).toBeInTheDocument();
+    expect(screen.queryByTestId('hjaelp-uden-live')).toBeNull();
+    expect(container.textContent).toContain('Alt kommer fra turneringens officielle system, så der kan gå et minut eller to');
+    expect(container.textContent).not.toContain('ligaens eget system');
+  });
+  it('Superligaen kalder stadig kilden ligaens eget system', () => {
+    const { container } = render(<MemoryRouter><FootballHelp game={{ sync: { provider: 'superliga' } }} /></MemoryRouter>);
+    expect(container.textContent).toContain('Alt kommer fra ligaens eget system, så der kan gå');
+    expect(container.textContent).not.toContain('turneringens officielle system');
+  });
+
   it('et spil uden levende stilling lover hverken DIREKTE eller «Slut · afventer facit»', () => {
     const { container } = render(<MemoryRouter><FootballHelp game={{ id: 'uden-kilde' }} /></MemoryRouter>);
     expect(screen.queryByText(/Mens kampen spilles/)).toBeNull();

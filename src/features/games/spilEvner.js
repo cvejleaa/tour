@@ -18,10 +18,17 @@ export const KICKOFF_PROVIDERE = new Set(['pulselive', 'superliga']);
 
 // Kilder med resultat-synk (provider har hentFaerdige — den er obligatorisk i
 // provider-kontrakten, så listen er identisk med de IMPLEMENTEREDE providere).
-// Gater den manuelle "⬇️ Synk resultater nu"-knap. Highlightly (håndbold) har
-// resultat-synk, men hverken tabel, xG eller live — hentStandings, hentXg og
-// hentLive er VALGFRIE i kontrakten (kernen springer over).
-export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightly']);
+// Gater den manuelle "⬇️ Synk resultater nu"-knap. Håndboldkilderne
+// (Highlightly, EHF) har resultat-synk, men hverken tabel eller xG —
+// hentStandings og hentXg er VALGFRIE i kontrakten (kernen springer over).
+export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightly', 'ehf']);
+
+// Kilder, hvis resultat-synk kun kigger på kampe UDEN facit fra de seneste TRE
+// DØGN (highlightly.js MAKS_ALDER_DAGE, ehf.js MAKS_ALDER_DAGE) — modsat
+// sæson-kilderne, der gennemgår hele sæsonen hver time. Gater ⬇️-knappens ord
+// («Kampe fra de seneste tre døgn …»). Adskilt fra dagskvoten (QC på planen
+// 3/12 2026): EHF har vinduet, men ingen kvote.
+export const KORT_FACIT_VINDUE_PROVIDERE = new Set(['highlightly', 'ehf']);
 
 // Kilder med xG (provider har hentXg på serveren — VALGFRI i kontrakten,
 // modsat hentFaerdige). Gater den SPIL-brede forklaring i guiden.
@@ -34,18 +41,20 @@ export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightl
 export const XG_PROVIDERE = new Set(['pulselive', 'superliga']);
 
 // Spil, hvis kilde har en DAGSKVOTE (Highlightly gratis: 100 opslag pr. døgn).
+// TOM siden 3/12 2026: dame-EM skiftede til EHF's ticker, som ingen kvote har.
 // SPEJLER functions-platform/syncProviders.js' SYNCED_GAMES[].kvote — nøglet på
 // SPILLET, fordi serveren nøgler kvote-vagten dér (fetchForSpil). Gater
 // ⬇️-knappens ord: med en kvote koster hvert tryk opslag, og kilden kigges kun
 // tre døgn tilbage — så «har kilden det ikke endnu» er ikke hele forklaringen.
-export const KVOTE_SPIL = new Set(['hem2026-damer']);
+export const KVOTE_SPIL = new Set([]);
 
 // Kilder med LEVENDE STILLING (provider har hentLive på serveren — minut-
 // synken skriver `live` på kampen, og kampkortet viser DIREKTE og halvlegen).
 // Gater guidens afsnit om, hvad man ser, MENS kampen spilles: en regelbog må
 // ikke love et rødt DIREKTE på et spil, hvis kilde aldrig leverer det (plan
-// §5 punkt 12: håndboldens live-stilling er valgfri og kommer senere).
-export const LIVE_PROVIDERE = new Set(['pulselive', 'superliga']);
+// §5 punkt 12: håndboldens live-stilling er valgfri og kommer senere). EHF's
+// ticker leverer den (ehf.js hentLive) — dame-EM har live fra 3/12 2026.
+export const LIVE_PROVIDERE = new Set(['pulselive', 'superliga', 'ehf']);
 
 // Spil med KAMPDETALJER fra livescore (halvleg, målscorere, tilskuertal).
 //
@@ -124,6 +133,15 @@ export function harKickoffSynk(game) {
  */
 export function harResultatSynk(game) {
   return RESULTAT_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Kigger spillets resultat-synk kun tre døgn tilbage (kampe uden facit)?
+ * @param {{sync?: {provider?: string}}} game
+ * @returns {boolean}
+ */
+export function harKortFacitVindue(game) {
+  return KORT_FACIT_VINDUE_PROVIDERE.has(game?.sync?.provider);
 }
 
 /**

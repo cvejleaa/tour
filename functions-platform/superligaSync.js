@@ -340,9 +340,14 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   if (typeof provider.hentLive !== 'function') {
     return { live: 0, skrevet: 0, sluttet: 0, sluttede: [], pulsSkrevet: false, understoettet: false };
   }
-  const { events, stadigIGang } = await provider.hentLive(sync, fetchFn);
-
+  // Kampene gives MED (3. argument, som hentFaerdige): en kilde, der henter
+  // PR. KAMP (EHF), har ingen sæsonliste og skal vide, hvilke kampe vinduet
+  // holder. Superligaen og PL ignorerer argumentet.
   const current = new Map((opts.only || []).map((m) => [m.id, m.data]));
+  const { events, stadigIGang } = await provider.hentLive(
+    sync, fetchFn, [...current].map(([id, data]) => ({ id, data })), nowMs,
+  );
+
   // Én opløsning for BÅDE stillings-events og stadig-i-gang-nøglerne, så
   // slut-løkken nedenfor kan sammenligne på dokument-id'er.
   const resolved = provider.resolveDocs(
@@ -647,7 +652,10 @@ function skalMeldeLiveTavs({ liveIGang, pulsSkrevet, pulsAtMs, nowMs }) {
 function liveTavsBesked({ liveIGang }) {
   return `Live-stillingen opdateres ikke for ${liveIGang} kamp${liveIGang === 1 ? '' : 'e'}, `
     + 'der er i gang: kortene står med den sidste stilling og "Opdatering afbrudt". '
-    + 'Facit og point rammes IKKE — de lander via sweep\'et. '
+    // Ikke længere «rammes IKKE»: for EHF (dame-EM) er facit og live SAMME
+    // kilde, så et kildeudfald holder også facit tilbage (QC på planen 3/12 2026).
+    + 'Facit og point går ikke tabt — de lander via sweep\'et, når kilden svarer; '
+    + 'gør de ikke, melder strandet-alarmen kampen. '
     + 'Fejlteksten står på minut-kortet ovenfor, mens udfaldet står på. '
     + '(Er pulsen frisk her, men mærkatet gult i en browser, er det browserens '
     + 'forbindelse — genindlæs siden.)';

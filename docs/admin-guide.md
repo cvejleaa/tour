@@ -329,13 +329,12 @@ nye alarmer og kørsler, der fejler eller udebliver, **mailes** til ejer og
 globale administratorer inden for et kvarter (knapperne **📨 Send alarm-mail
 nu** og **🧪 Send en test-alarm** på Driftstatus starter det med vilje).
 
-**Dame-EM 2026** får facit fra Highlightly på samme måde, men kun resultater:
-ingen kamptider (pulje-deadlinen sættes i hånden), ingen live-stilling og
-ingen tabel. Kilden har en dagskvote på 100 opslag, og vi bruger højst 75 til
-automatikken. Kvoten står som en linje på dame-EM's **Times-sweep**-kort på
-Driftstatus, og er den brugt, kommer alarmen **«Kildens dagskvote er brugt»**.
-En knockoutkamp afgjort i forlænget spilletid eller på straffekast får facit
-af sig selv, når kilden har markeret den — ellers sættes den med ✍️.
+**Dame-EM 2026** får facit OG levende stilling fra EHF's officielle ticker på
+samme måde: kortet viser DIREKTE og halvlegen, og facit lander minutter efter
+slutfløjt. Ingen kamptider (pulje-deadlinen sættes i hånden) og ingen tabel.
+En knockoutkamp afgjort i forlænget spilletid eller på straffekast får facit af
+sig selv, hvis tickeren viser, hvordan den blev afgjort — ellers sættes den
+med ✍️ (strandet-alarmen siger til).
 
 Vil du ikke vente på næste automatiske kørsel (fx efter en strandet-alarm,
 eller om natten og formiddagen, hvor times-sweep'et holder pause), findes
@@ -343,14 +342,15 @@ eller om natten og formiddagen, hvor times-sweep'et holder pause), findes
 spil. Den
 gør præcis det samme som automatikken — hele sæsonen tjekkes (dame-EM: kampe
 fra de seneste tre døgn, der mangler facit), og nye facit afregner point og
-kan få Runde-Botten til at poste **med det samme**. På dame-EM koster hvert
-tryk ét opslag af dagens kvote pr. kampdag. Melder den "intet manglede", har
+kan få Runde-Botten til at poste **med det samme**. Melder den "intet manglede", har
 kilden ikke facit endnu (dame-EM: eller kampen er over tre døgn gammel, eller
 det er en knockoutkamp, kilden ikke har afgjort): så er **✍️ Sæt eller ret
 facit i hånden** lige nedenfor svaret (se *Facit i hånden* herunder).
 
 Står kampkortene med **⏸ Opdatering afbrudt**, mens en kamp kører, er det
-kun den *levende* stilling, der er gået i stå — facit og point kommer stadig.
+kun den *levende* stilling, der er gået i stå — facit og point går ikke tabt.
+(På dame-EM kommer facit og live fra samme kilde, EHF's ticker: er den nede,
+venter facit også, til den svarer igen — strandet-alarmen siger til.)
 Kig på **Admin → 🩺 Driftstatus**: er der en alarm om, at live-pulsen står
 stille, er det serveren, og fejlen står på minut-kortet. Er der ingen alarm,
 er pulsen frisk, og det er din egen forbindelse — genindlæs siden. Alarmen

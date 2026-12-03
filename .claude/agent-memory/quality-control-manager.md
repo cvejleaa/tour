@@ -343,6 +343,38 @@ PR-teksten, ikke her.
   opfyldt for DET spil** — gaten kan hænge på et seedet felt, serveren ikke
   behøver. Så er seedet en forudsætning for alarmens remedie: sig det til RM.
 
+- **En PR.-KAMP-kilde i en kerne bygget til LISTE-kilder** arver listens
+  signaler med en anden betydning: «fravær fra stadigIGang» (en fejlet
+  enkelt-hentning må aldrig ligne slutfløjt), spillets ÉN puls (én frisk kamp
+  holder en død nabo «Opdateret»), og «i gang ⇔ state===1» (håndboldens
+  15-min-pause uden event → puls tavs > 5 min → live-tavs-alarm hver kampdag).
+  Spørg: hvilken tilstand har kilden i PAUSEN, og hvad er granulariteten af
+  pulsen? Og deler facit og live samme endpoint, dobbelt-hentes hver kamp.
+- **Live i KNOCKOUT, når tippet afgøres efter 60 min:** den kumulative
+  stilling i forlængelsen modsiger 1X2-knapperne lige under (28-28 = X, men
+  «DIREKTE 31-30»). Kræv 60-min-stillingen med på kortet i forlængelse/straffe
+  — og sportens ord i statusteksten (Straffespark ≠ straffekast).
+- **En tekst-gate, der hænger to egenskaber sammen (kvote ⇒ «kun tre døgn,
+  kun uden facit»), lyver, når den ene fjernes** — og fraværs-testen («spil
+  uden kvote må ikke nævne tre døgn») FORSVARER løgnen. Split i to evner.
+- **En alarmtekst, der lover «facit rammes ikke»,** forudsætter at live og
+  facit har HVER SIN kilde/endpoint. Spor det pr. provider.
+  Løftet bor også i DOKUMENTATIONEN (drift.md «Facit går ikke tabt uanset
+  hvad», fejlsøgnings-tabellen, admin-guidens «facit og point kommer stadig»)
+  — grep «facit» + «rammes/tabt/stadig» i docs/ ved et kildeskifte.
+- **En pr.-instans-cache uden udsmidning er en lækage** (svar à 0,3-0,6 MB
+  parset, nøglet pr. kamp-id, slettes kun ved FEJL; funktionen har default
+  256 MiB). Kræv `delete` af udløbne poster ved hvert opslag. Og en
+  opdagelse/hentning, der IKKE husker en FEJL, prøves igen i samme kørsel af
+  søster-kaldet (facit + live) — fejl-backoff på minutter, ikke kun på «tom».
+- **Worst-case-tid i et job med ÉN fælles timeout regnes pr. ALLE led i
+  kørslen**, ikke pr. led: alarmer/driftkort skrives først EFTER løkken over
+  alle spil, så en platform-timeout slukker alarmen for NABOSPILLENE også.
+- **En tilstandsmaskine, hvis ene tilstand ikke er set (pausen), skal
+  afgrænses af den ENTYDIGE slutmarkør alene** (fase 86), ikke af en
+  eksklusion på en tilstandsværdi (`state===2`), der kan vise sig også at
+  gælde pausen.
+
 ## Nye tal og ny skala på en eksisterende flade
 
 - **Et nyt aggregat-tal skal komme af den samme KILDE som fladens
