@@ -311,7 +311,7 @@ function sammeMaal(x, y) {
   const b = y ?? null;
   if (a === null || b === null) return a === b;
   return a.navn === b.navn && a.side === b.side && a.minut === b.minut
-    && a.home === b.home && a.away === b.away;
+    && a.home === b.home && a.away === b.away && (a.loeb ?? null) === (b.loeb ?? null);
 }
 
 /**

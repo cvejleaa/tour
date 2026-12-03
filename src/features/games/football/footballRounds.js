@@ -262,8 +262,20 @@ function sidsteMaal(l) {
   if (g.side !== 'home' && g.side !== 'away') return null;
   if (!Number.isInteger(g.minut) || g.minut < 1 || g.minut > MAKS_KAMPUR_MIN) return null;
   if (g.home !== Number(l.home) || g.away !== Number(l.away)) return null;
-  return { navn: g.navn.trim(), side: g.side, minut: g.minut };
+  return {
+    navn: g.navn.trim(),
+    side: g.side,
+    minut: g.minut,
+    loeb: Number.isInteger(g.loeb) && g.loeb >= 1 && g.loeb <= 99 ? g.loeb : null,
+  };
 }
+
+/**
+ * Fra så mange mål i træk viser kortet LØBET («Danmark har scoret 4 i træk»).
+ * Spilførers grænse: under 3 er det støj — og et 3-0-løb er et gængs
+ * håndboldbegreb. Guiden læser samme konstant.
+ */
+export const LOEB_MIN = 3;
 
 /**
  * EFTERSLÆBERE: kampe, der ikke spilles i deres egen rundes uge.

@@ -251,9 +251,16 @@ describe('liveScore', () => {
       for (const m of [0, 81, 20.5, '20', -1]) expect(liveScore(live({ minut: m }), NU, NU).minut).toBeNull();
     });
     it('sidste mål læses, når stillingen passer på BEGGE sider', () => {
-      expect(liveScore(live({ sidsteMaal: MAAL }), NU, NU).sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'away', minut: 20 });
+      expect(liveScore(live({ sidsteMaal: MAAL }), NU, NU).sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'away', minut: 20, loeb: null });
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: 4 } }), NU, NU).sidsteMaal.loeb).toBe(4);
       expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
       expect(liveScore(live({ sidsteMaal: { ...MAAL, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+    });
+    it('løbet: heltal 1..99, ellers null — men scoreren står', () => {
+      for (const l of [1, 99]) expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: l } }), NU, NU).sidsteMaal.loeb).toBe(l);
+      for (const l of [0, 100, 2.5, '4', -1, null]) {
+        expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: l } }), NU, NU).sidsteMaal).toMatchObject({ navn: 'Matea Šošo', loeb: null });
+      }
     });
     it('ugyldige felter giver intet sidste mål', () => {
       for (const g of [

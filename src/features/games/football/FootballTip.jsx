@@ -26,7 +26,7 @@ import { formatKickoff, relativeDeadline, formatDateRange } from '../../../lib/d
 import { fmtPoints, fmtDec, fmtSignedPoints, fmtHeltal } from '../../../lib/daNum';
 import { shareText } from '../../../lib/share';
 import {
-  groupByRound, activeRound, isLocked, toMillis, matchScore, liveScore, efterslaebPaaRunde,
+  groupByRound, activeRound, isLocked, toMillis, matchScore, liveScore, efterslaebPaaRunde, LOEB_MIN,
 } from './footballRounds';
 import { fraStartRunde, startRundeFor } from '../../../lib/startGate';
 import {
@@ -81,12 +81,39 @@ function kampurNote(live) {
 /**
  * Linjen om sidste mål (kampur-kilder): «Sidste mål: 20′ Matea Šošo
  * (Montenegro)». Holdnavnet som i målrækken — kortet bruger ingen koder.
+ *
+ * LØB (ejerens ønske 3/12 2026, Spilførers forslag): har holdet scoret
+ * LOEB_MIN eller flere i træk, bliver linjen til «Danmark har scoret 4 i
+ * træk · seneste Julie Scaglione 51′» — navnet før minuttet i sætningsform
+ * (QC). To spans, så en telefon brydes ved «·», ikke midt i «4 i træk».
  */
 function SidsteMaal({ g, live, h, a }) {
   const hold = g.side === 'home' ? h.navn : a.navn;
+  const loeb = g.loeb != null && g.loeb >= LOEB_MIN ? g.loeb : null;
+  const klasse = `match-card__live-maal match-card__sidste-maal ${live.sluttet || live.forældet ? 'match-card__live-maal--doed' : ''}`;
+  if (loeb) {
+    return (
+      <div
+        className={klasse}
+        aria-label={`${hold} har scoret ${loeb} mål i træk. Seneste: ${g.navn} i ${g.minut}. minut.`}
+        data-testid="sidste-maal"
+      >
+        <span className="match-card__maal-liste" aria-hidden="true">
+          <span className="match-card__loeb">
+            {hold} har scoret <span style={{ whiteSpace: 'nowrap' }}>{loeb} i træk</span>
+          </span>
+          {' · '}
+          <span className="match-card__maal-post">
+            seneste <bdi>{g.navn}</bdi>
+            {' '}<span className="match-card__maal-minut">{g.minut}′</span>
+          </span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div
-      className={`match-card__live-maal match-card__sidste-maal ${live.sluttet || live.forældet ? 'match-card__live-maal--doed' : ''}`}
+      className={klasse}
       aria-label={`Sidste mål: ${g.navn}, ${hold}, i ${g.minut}. minut.`}
       data-testid="sidste-maal"
     >

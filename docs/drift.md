@@ -447,7 +447,9 @@ bagefter, når rettelsen ikke ind — ret med ✍️.
 **Live.** Minut-jobbet henter hver kamp i vinduet én gang i minuttet (facit og
 live deler svaret). Kortet viser DIREKTE, halvleg og pause, under tallet
 **kampuret** (minuttet ved seneste opdatering, «ved pausen» i pausen) og en
-linje med **sidste målscorer**. Linjen vises kun, når målets stilling er
+linje med **sidste målscorer** — eller, når et hold har scoret tre eller flere
+i træk, **løbet** («Danmark har scoret 4 i træk · seneste …»; kun af en ubrudt
+kæde af mål fra 0-0, ellers blot scoreren). Linjen vises kun, når målets stilling er
 præcis stillingen på kortet — tickerens hændelser kan halte et minut, og så
 står der hellere intet end en forkert scorer. Står pulsen stille, viser
 noten klokkeslættet for seneste opdatering, som i de andre spil. Forlænget

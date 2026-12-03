@@ -183,6 +183,7 @@ function laesTicker(d) {
     navne,
     ur: tekst(st.time),
     sidste: sidsteMaalRaa(d),
+    maal: rigtigeMaal(d),
   };
 }
 
@@ -210,15 +211,60 @@ function minutAf(v) {
  * mellem de to vise en spiller fra det forkerte hold under stillingen.
  */
 function sidsteMaalRaa(d) {
-  const liste = d?.events?.[0]?.actions?.action;
-  if (!Array.isArray(liste)) return null;
   let bedst = null;
-  for (const x of liste) {
-    if (x?.result !== 'GOAL' || x?.action !== 'SHOT' || !Number.isInteger(x.order)) continue;
+  for (const x of rigtigeMaal(d)) {
     if (bedst && x.order <= bedst.order) continue;
     bedst = x;
   }
   return bedst;
+}
+
+/** Alle RIGTIGE mål (samme filter som sidsteMaalRaa), i kildens rækkefølge. */
+function rigtigeMaal(d) {
+  const liste = d?.events?.[0]?.actions?.action;
+  if (!Array.isArray(liste)) return [];
+  return liste.filter((x) => x?.result === 'GOAL' && x?.action === 'SHOT' && Number.isInteger(x.order));
+}
+
+/**
+ * LØBET: hvor mange mål i træk det hold, der scorede sidst, har scoret — et
+ * heltal ≥ 1, eller null. Ejerens ønske 3/12 2026 efter Spilførers forslag
+ * («Danmark har scoret 4 i træk»).
+ *
+ * Kun af en UBRUDT kæde: målene sorteret på `order` (strengt stigende — to mål
+ * med samme order er null), fra 0-0, hvert mål +1 til præcis én side, og
+ * sidste led er PRÆCIS `t.sidste` og stillingen `rh`-`ra` (rå retning). Ét
+ * manglende eller dubleret mål giver ellers et forkert løb. Quality Control
+ * kørte kæden på 22 ægte svar: ubrudt i alle.
+ *
+ * ÉN KILDE TIL LØB OG SCORER (QC K1): siden af kædens sidste trin skal være
+ * scorerens organisation (rå retning), ellers null — ellers kunne linjen sige
+ * «Danmark har scoret 4 i træk · seneste [norsk spiller]». Løbet bærer ingen
+ * egen side; kortet tager holdet fra `sidsteMaal.side`.
+ */
+function loebAf(t, rh, ra) {
+  const maal = [...t.maal].sort((x, y) => x.order - y.order);
+  if (maal.length === 0 || maal[maal.length - 1] !== t.sidste) return null;
+  let h = 0;
+  let a = 0;
+  let forrigeOrder = -Infinity;
+  const sider = [];
+  for (const x of maal) {
+    if (x.order <= forrigeOrder) return null;
+    forrigeOrder = x.order;
+    if (x.scoreH === h + 1 && x.scoreA === a) sider.push('H');
+    else if (x.scoreH === h && x.scoreA === a + 1) sider.push('A');
+    else return null;
+    h = x.scoreH;
+    a = x.scoreA;
+  }
+  if (h !== rh || a !== ra) return null;
+  const sidst = sider[sider.length - 1];
+  const kode = vores(t.sidste?.competitor?.[0]?.organisation);
+  if (kode !== (sidst === 'H' ? t.h : t.a)) return null;
+  let n = 0;
+  for (let i = sider.length - 1; i >= 0 && sider[i] === sidst; i -= 1) n += 1;
+  return n;
 }
 
 /**
@@ -265,7 +311,9 @@ function sidsteMaalAf(t, r, home, away) {
   const navn = rentNavn(`${tekst(ds.givenName)} ${tekst(ds.familyName)}`);
   const minut = minutAf(x.when);
   if (!navn || minut == null) return null;
-  return { navn, side, minut, home: mh, away: ma };
+  // `loeb` står ALTID på objektet, også som null (QC K2): kernen fletter, og
+  // et udeladt felt ville lade et gammelt «4 i træk» stå under en ny scorer.
+  return { navn, side, minut, home: mh, away: ma, loeb: loebAf(t, x.scoreH, x.scoreA) };
 }
 
 /** Passer tickerens kamp på dokumentet? → 'lige' | 'vendt' | null. */
@@ -569,7 +617,7 @@ const ehf = {
 
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
-  minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, MAKS_KAMPUR_MIN, MAKS_NAVN,
+  minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, loebAf, rigtigeMaal, MAKS_KAMPUR_MIN, MAKS_NAVN,
   hentTicker, docPar, vores, _nulstil, _cacheStoerrelse,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,

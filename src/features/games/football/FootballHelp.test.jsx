@@ -4,7 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import FootballHelp from './FootballHelp';
 import TipsHistorik from './TipsHistorik';
 import { buildTipsHistory } from './tipsHistory';
-import { groupByRound } from './footballRounds';
+import { groupByRound, LOEB_MIN } from './footballRounds';
 import { RUBRIKKER } from './PointOpdeling';
 import { COMBI, ODDS, TRAEF_BONUS, SPORT_PROFILER } from '../../../lib/superligaScoring';
 import { medProeveSport, PROEVE } from '../../../test/proeveSport';
@@ -149,7 +149,10 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(t).toContain('Står uret stille, er tiden stoppet, fx ved en timeout.');
     expect(t).toContain('I pausen står der ved pausen.');
     // Ikke et løfte om altid: linjen mangler ved 0–0, og når hændelserne halter (QC).
-    expect(t).toContain('Når tickeren har nået det seneste mål, står scoreren nedenunder.');
+    // VENDT BEVIDST (løbet, 3/12 2026): sætningen fortsætter nu med løbet, og
+    // tallet er kortets egen grænse (LOEB_MIN), ikke en kopi.
+    expect(t).toContain(`Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret ${LOEB_MIN} eller flere i træk, står det der også.`);
+    expect(LOEB_MIN).toBe(3);
     expect(t).not.toContain('Nedenunder står, hvem der scorede sidst');
     expect(t).toContain('Holder opdateringerne op med at komme, skifter uret til klokkeslættet for den sidste');
     expect(t).not.toContain('Under tallet står klokkeslættet for seneste opdatering');

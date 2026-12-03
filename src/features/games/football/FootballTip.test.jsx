@@ -985,6 +985,33 @@ describe('FootballTip — kampen er i gang', () => {
       expect(linje.className).not.toContain('--doed');
       expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
     });
+    it('LØB fra 3 i træk: «Holdet har scoret N i træk · seneste Navn M′» — og ikke den korte form', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, loeb: 4 } }));
+      const linje = screen.getByTestId('sidste-maal');
+      expect(linje).toHaveTextContent('F.C. København har scoret 4 i træk · seneste Matea Šošo 52′');
+      expect(linje).not.toHaveTextContent('Sidste mål');
+      expect(linje).not.toHaveTextContent('AGF');
+      expect(linje.getAttribute('aria-label')).toBe('F.C. København har scoret 4 mål i træk. Seneste: Matea Šošo i 52. minut.');
+      expect(linje.querySelector('bdi').textContent).toBe('Matea Šošo');
+      expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
+    });
+    it('løbet på hjemmeholdet nævner hjemmeholdet', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, side: 'home', loeb: 3 } }));
+      expect(screen.getByTestId('sidste-maal')).toHaveTextContent('AGF har scoret 3 i træk · seneste Matea Šošo 52′');
+    });
+    it('under 3 i træk (og uden løb): den korte form — grænsen er bogstavelig', () => {
+      for (const loeb of [2, 1, null, undefined]) {
+        const r = setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, loeb } }));
+        expect(r.getByTestId('sidste-maal')).toHaveTextContent('Sidste mål52′ Matea Šošo (F.C. København)');
+        expect(r.getByTestId('sidste-maal')).not.toHaveTextContent('i træk');
+        r.unmount();
+      }
+    });
+    it('løbet dæmpes ved slutfløjt som linjen', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, status: 'slut', sidsteMaal: { ...MAAL, loeb: 5 } }));
+      expect(screen.getByTestId('sidste-maal').className).toContain('match-card__live-maal--doed');
+      expect(screen.getByTestId('sidste-maal')).toHaveTextContent('har scoret 5 i træk');
+    });
     it('sidste mål for udeholdet nævner udeholdet', () => {
       setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL } }));
       expect(screen.getByTestId('sidste-maal')).toHaveTextContent('(F.C. København)');
