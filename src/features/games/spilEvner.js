@@ -31,14 +31,14 @@ export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightl
 // indtil sweep'et har kørt. FORKLARINGEN kan ikke gates sådan — guiden er
 // spil-scopet (FootballHelp.jsx:57-60), og en regelbog må ikke forklare et
 // tal, spillet aldrig får. Derfor denne evne ved siden af felt-tjekket.
+export const XG_PROVIDERE = new Set(['pulselive', 'superliga']);
+
 // Spil, hvis kilde har en DAGSKVOTE (Highlightly gratis: 100 opslag pr. døgn).
 // SPEJLER functions-platform/syncProviders.js' SYNCED_GAMES[].kvote — nøglet på
 // SPILLET, fordi serveren nøgler kvote-vagten dér (fetchForSpil). Gater
 // ⬇️-knappens ord: med en kvote koster hvert tryk opslag, og kilden kigges kun
 // tre døgn tilbage — så «har kilden det ikke endnu» er ikke hele forklaringen.
 export const KVOTE_SPIL = new Set(['hem2026-damer']);
-
-export const XG_PROVIDERE = new Set(['pulselive', 'superliga']);
 
 // Kilder med LEVENDE STILLING (provider har hentLive på serveren — minut-
 // synken skriver `live` på kampen, og kampkortet viser DIREKTE og halvlegen).

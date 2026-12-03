@@ -182,14 +182,18 @@ describe('hentFaerdige — kun de datoer, hvor et facit kan være kommet', () =>
   });
 
   it('BACKOFF: cachens levetid følger den YNGSTE ventende kamp på datoen', () => {
-    expect([datoTtlMs(85), datoTtlMs(110), datoTtlMs(111), datoTtlMs(150), datoTtlMs(151)])
-      .toEqual([5 * MIN, 5 * MIN, 15 * MIN, 15 * MIN, 180 * MIN]);
+    // 151-300 min: 55 min (før: 3 t). Under én time, så hvert times-sweep ser
+    // et nyt svar — ellers gav en kilde, der melder færdig efter 150 min,
+    // først facit næste nat (QC på koden).
+    expect([datoTtlMs(85), datoTtlMs(110), datoTtlMs(111), datoTtlMs(150), datoTtlMs(151), datoTtlMs(300), datoTtlMs(301)])
+      .toEqual([5 * MIN, 5 * MIN, 15 * MIN, 15 * MIN, 55 * MIN, 55 * MIN, 180 * MIN]);
     const kampe = [
       { id: 'gammel', data: doc(KO_DEN_ESP - 5 * 3600000) }, // samme dato, 5 t ældre
       { id: 'ny', data: doc(KO_DEN_ESP) },
     ];
     expect(facitDatoer(kampe, KO_DEN_ESP + 100 * MIN)).toEqual([{ dato: '2026-12-03', ttlMs: 5 * MIN }]);
-    expect(facitDatoer(kampe, KO_DEN_ESP + 200 * MIN)).toEqual([{ dato: '2026-12-03', ttlMs: 180 * MIN }]);
+    expect(facitDatoer(kampe, KO_DEN_ESP + 200 * MIN)).toEqual([{ dato: '2026-12-03', ttlMs: 55 * MIN }]);
+    expect(facitDatoer(kampe, KO_DEN_ESP + 400 * MIN)).toEqual([{ dato: '2026-12-03', ttlMs: 180 * MIN }]);
   });
 
   it('TTL\'en går til vagten som kvoteTtlMs', async () => {

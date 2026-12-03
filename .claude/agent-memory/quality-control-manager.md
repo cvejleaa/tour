@@ -320,6 +320,19 @@ PR-teksten, ikke her.
   navnekollisioner på tværs af sektioner (Presidents Cup «Group I/II»).
   Klassificér på stien, aldrig på navnet.
 
+- **En kvote-cache, der kun gemmer SUCCES-svar, er ingen backoff ved fejl:**
+  et nedbrud/en forkert nøgle kaldes hvert minut og brænder loftet. Og en TTL
+  længere end sweep'ets kadence gør «sikkerhedsnettet» til en cache-læser —
+  en kilde, der er sen, giver facit næste nat. Spørg: hvad koster en FEJL pr.
+  minut, og kalder nettet overhovedet kilden i det sene tilfælde?
+- **Et fravalg midt i arbejdet (en evne skåret fra efter plan-review) efterlader
+  planens gamle ordlyd** i kommentarer/seed-filer skrevet før beslutningen
+  («facit og kamptider kommer fra X»), og en «ikke set på rigtige data»-
+  kommentar lyver, så snart den ægte fixture lægges ind. Grep fravalgets ord.
+- **En alarm-tekst, der peger på en knap, er kun sand, når knappens gate er
+  opfyldt for DET spil** — gaten kan hænge på et seedet felt, serveren ikke
+  behøver. Så er seedet en forudsætning for alarmens remedie: sig det til RM.
+
 ## Nye tal og ny skala på en eksisterende flade
 
 - **Et nyt aggregat-tal skal komme af den samme KILDE som fladens

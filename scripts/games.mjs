@@ -265,8 +265,10 @@ export const GAMES = [
     // nedenfor — læs kommentarerne dér om hvert felt): et kampspil med
     // sporten på `sport`, oprettet SKJULT (joinable: false; synligheden slås
     // til fra Spil-tidsplan) og ingen `season`. MODSAT VM 2027 har spillet en
-    // `sync`: facit og kamptider kommer fra Highlightly (functions-platform/
-    // highlightly.js, 3/12 2026). ✍️ under Spil-tidsplan er nødbremsen.
+    // `sync`: FACIT kommer fra Highlightly (functions-platform/highlightly.js,
+    // 3/12 2026). Kamptiderne gør IKKE — ingen kickoff-synk, fordi den ville
+    // udlede pulje-deadlinen af runde 1 (QC B1); deadlinen sættes i hånden.
+    // ✍️ under Spil-tidsplan er nødbremsen.
     id: 'hem2026-damer',
     name: 'Dame-EM i håndbold 2026', shortName: 'Dame-EM', emoji: '🤾‍♀️',
     type: 'football', sport: 'haandbold',

@@ -32,8 +32,10 @@
 //   «Finished after penalties»   slut = current, afgjort 'straffe'.
 //   Alt andet (Awarded, Cancelled, …) giver intet facit: det sættes i hånden,
 //   og strandet-alarmen sørger for, at nogen ser det.
-// De to «after»-tilstande er IKKE set på rigtige data (EM 2024 havde ingen
-// knockoutkamp ud over 60 min). Derfor er de vogtet af facitFelter: et slut,
+// «Finished after extra time» ER set på rigtige data: herre-EM-finalen 2024
+// (fixtures/highlightly-herre-em-2024-01-28.json — halvlegene er 60-min-
+// stillingen, current er slutresultatet). «after penalties» er IKKE set.
+// Derfor er begge vogtet af facitFelter: et slut,
 // der ikke hænger sammen med stillingen (fx et uafgjort current, fordi kilden
 // ikke tæller straffekast med), forkastes HELT — intet skrives, og kampen
 // sættes i hånden. Aldrig et halvt knockout-facit uden vinder.
@@ -155,13 +157,17 @@ async function hentDag(sync, fetchFn, dato, ttlMs) {
  * ventende kamp har stået uden facit, jo sjældnere spørges der:
  *   ≤ 110 min efter kickoff   5 min  (facit kommer typisk ved 95-100 min)
  *   ≤ 150 min                15 min  (forsinket — men stadig minut-jobbets)
- *   ældre                     3 timer (sweep'ets; typisk en kamp, reglen
- *                                     afviser — forlænget uden «after», tildelt)
+ *   ≤ 300 min                55 min  (sweep'ets — under én time, så hvert
+ *                                     sweep ser et nyt svar: en sen kilde giver
+ *                                     facit samme aften, ikke næste nat)
+ *   ældre                     3 timer (typisk en kamp, reglen afviser —
+ *                                     forlænget uden «after», tildelt)
  * Prognosen over hele programmet: scripts/kvote-prognose-highlightly.mjs.
  */
 function datoTtlMs(alderMin) {
   if (alderMin <= 110) return 5 * 60000;
   if (alderMin <= 150) return 15 * 60000;
+  if (alderMin <= 300) return 55 * 60000;
   return 3 * 3600000;
 }
 

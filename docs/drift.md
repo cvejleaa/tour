@@ -445,8 +445,12 @@ dagskvote er brugt»**: vent til næste døgn, eller sæt de manglende facit med
 **⬇️ Synk resultater nu** koster ét opslag pr. kampdag.
 
 **Spillets dokument** skal have `sync`-feltet fra `scripts/games.mjs`, før
-⬇️-knappen og Times-sweep-kortet vises — kør `seedGames` som tør-kørsel og
-derefter med `seedGamesSkriv` (ejerens ja). Serveren synker uanset feltet.
+⬇️-knappen vises, og før Driftstatus forventer Times-sweep-kortet (uden feltet
+står kortet kun, når sweep'et har skrevet det, og en udeblevet kørsel meldes
+ikke). Kør derfor `seedGames` som tør-kørsel og derefter med `seedGamesSkriv`
+(ejerens ja) lige efter functions-deployet: strandet-alarmen for et synket
+spil siger «Kør ⬇️ Synk resultater nu», og uden feltet findes den knap ikke.
+Serveren synker uanset feltet.
 
 ## Kickoff-tider, der flytter sig (Premier League)
 

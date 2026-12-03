@@ -347,7 +347,7 @@ async function facitVagtUdenSynk(db, FieldValue, {
     }
   }
 
-  // De synkede spil med runde-pulje eller fasekalender (i dag ingen): samme
+  // De synkede spil med runde-pulje eller fasekalender (i dag dame-EM): samme
   // vagter, ét opslag af kampene pr. spil.
   for (const g of lukkes.filter((x) => synkede.has(x.id) && forventerFacit(x) && (harRundePulje(x) || forventerFaseKampe(x)))) {
     let kampe;

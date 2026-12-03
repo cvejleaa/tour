@@ -3,8 +3,8 @@
 // functions-platform/kildeKvote.js — KVOTE-VAGTEN for kilder med et dagligt
 // loft på antal opslag (i dag: Highlightly, 100 i døgnet på gratis-niveauet).
 //
-// Minut-jobbet kører hvert minut, mens en kamp venter på facit, og sweep'et,
-// kickoff-jobbet og knapperne kalder oveni. Uden en vagt ville én kampaften
+// Minut-jobbet kører hvert minut, mens en kamp venter på facit, og sweep'et
+// og knappen kalder oveni. Uden en vagt ville én kampaften
 // bruge hele døgnets kvote — og kilden svarer så ingenting «until quota
 // resets», også for det facit, der var hele pointen. Derfor går hvert kald
 // gennem lavKvoteFetch, som har to lag:
@@ -37,11 +37,18 @@ const { createHash } = require('node:crypto');
 const TTL_MS = 5 * 60 * 1000;
 const CACHE_LEVETID_MS = 24 * 60 * 60 * 1000;
 /**
+ * Et FEJLSVAR (ikke-2xx) caches også — men højst 5 min. Uden det blev en
+ * forkert nøgle (401) eller et nedbrud (5xx) slået op HVERT minut, så længe en
+ * kamp er 85-150 min gammel: ~65 kald, næsten hele skemaloftet på én aften
+ * (QC på koden). Fejlen er stadig synlig: kortet viser HTTP-status hvert minut.
+ */
+const FEJL_TTL_MS = 5 * 60 * 1000;
+/**
  * Vores egen loft-tælling pr. UTC-døgn. Skemaet bruger højst 75. Prognosen
  * over den indledende runde (scripts/kvote-prognose-highlightly.mjs — de
  * tætteste dage, 6 kampe pr. dag) giver typisk højst 18 kald på et døgn (40,
  * hvis kilden er 2 t om at melde færdig) og i værste fald (kilden melder
- * aldrig færdig) 67. Lægges hovedrundens første dag oven i et sådant værste
+ * aldrig færdig) 68. Lægges hovedrundens første dag oven i et sådant værste
  * fald, kan loftet nås — så stopper skemaet, og alarmen «kvote» melder det.
  * Knapperne må til 92, så der altid er opslag til at starte med vilje.
  */
@@ -106,8 +113,9 @@ function lavKvoteFetch(db, FieldValue, { kilde, manuel = false, fetchFn = fetch,
       const doc = snap.exists ? snap.data() : {};
       const c = doc.cache?.[k];
       // En post uden læseligt `at` er udløbet (NaN < ttl er falsk).
-      if (!manuel && c && nowMs - Number(c.at) < ttl && c.status >= 200 && c.status < 300) {
-        return { cache: c };
+      if (!manuel && c) {
+        const ok = c.status >= 200 && c.status < 300;
+        if (nowMs - Number(c.at) < (ok ? ttl : Math.min(ttl, FEJL_TTL_MS))) return { cache: c };
       }
       const nej = afvisning(doc, { nowMs, manuel });
       if (nej) return { nej };
@@ -155,6 +163,7 @@ function lavKvoteFetch(db, FieldValue, { kilde, manuel = false, fetchFn = fetch,
     if (remaining != null) Object.assign(opd, { remaining, remainingDag: utcDag(nowMs), remainingAt: nowMs });
     if (limit != null) opd.limit = limit;
     if (laest) opd.cache = { [k]: { at: nowMs, status: res.status, body } };
+    else if (!res.ok) opd.cache = { [k]: { at: nowMs, status: res.status, body: null } };
     try {
       await ref.set(opd, { merge: true });
     } catch (err) {
@@ -232,5 +241,5 @@ function fetchForSpil(db, FieldValue, g, { manuel = false } = {}) {
 
 module.exports = {
   lavKvoteFetch, kvoteStatus, kvoteLinje, fetchForSpil, sweepKvote, afvisning, KvoteFejl, erKvoteFejl,
-  LOFT, RESERVE, TTL_MS, utcDag,
+  LOFT, RESERVE, TTL_MS, FEJL_TTL_MS, utcDag,
 };

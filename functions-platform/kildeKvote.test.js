@@ -7,7 +7,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const {
-  lavKvoteFetch, afvisning, kvoteStatus, kvoteLinje, sweepKvote, fetchForSpil, erKvoteFejl, LOFT, RESERVE, TTL_MS,
+  lavKvoteFetch, afvisning, kvoteStatus, kvoteLinje, sweepKvote, fetchForSpil, erKvoteFejl, LOFT, RESERVE, TTL_MS, FEJL_TTL_MS,
 } = require('./kildeKvote');
 
 const DEL = { __delete: true };
@@ -130,13 +130,39 @@ describe('lavKvoteFetch — cache og tælling', () => {
     expect(db.doc().brugt).toBe(1);
   });
 
-  it('et fejlsvar caches ikke — næste kørsel spørger igen', async () => {
+  // Før blev et fejlsvar slet ikke cachet: en forkert nøgle (401) blev slået
+  // op hvert minut, ~65 kald på én kampaften (QC på koden). Nu højst hvert
+  // 5. minut — også når kalderens TTL er længere — og stadig som fejl.
+  it('et fejlsvar caches i højst 5 min (ikke kalderens længere TTL) og serveres som fejl', async () => {
+    const db = fakeDb();
+    const f = kilde({ status: 401, body: { fejl: 'x' } });
+    const kald = (t, ttl) => lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU + t })('u', { kvoteTtlMs: ttl });
+    const r = await kald(0, 3 * 3600000);
+    expect(r.ok).toBe(false);
+    expect(Object.values(db.doc().cache)).toEqual([{ at: NU, status: 401, body: null }]);
+    const igen = await kald(4 * 60000 + 59000, 3 * 3600000);
+    expect(igen.ok).toBe(false);
+    expect(igen.status).toBe(401);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(db.doc().brugt).toBe(1);
+    await kald(5 * 60000, 3 * 3600000);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(FEJL_TTL_MS).toBe(5 * 60000);
+  });
+
+  it('et fejlsvar respekterer en KORTERE kalder-TTL', async () => {
     const db = fakeDb();
     const f = kilde({ status: 500 });
-    const r = await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU })('u');
-    expect(r.ok).toBe(false);
-    expect(db.doc().cache).toBeUndefined();
-    await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU + 1000 })('u');
+    await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU })('u', { kvoteTtlMs: 60000 });
+    await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU + 61000 })('u', { kvoteTtlMs: 60000 });
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('knappen (manuel) spørger igen trods et cachet fejlsvar', async () => {
+    const db = fakeDb();
+    const f = kilde({ status: 503 });
+    await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU })('u');
+    await lavKvoteFetch(db, FV, { kilde: 'h', fetchFn: f, nowFn: () => NU + 1000, manuel: true })('u');
     expect(f).toHaveBeenCalledTimes(2);
   });
 
