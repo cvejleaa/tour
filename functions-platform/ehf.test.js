@@ -1062,6 +1062,8 @@ describe('løbet på sidste mål', () => {
     expect(loebAf(t, 1, 3)).toBe(3);
     expect(loebAf({ ...t, sidste: { ...t.sidste } }, 1, 3)).toBeNull();
     expect(loebAf(t, 1, 4)).toBeNull();
+    // Hver side af slutstillingen for sig (rå retning): 2-3 og 1-4 mod kædens 1-3.
+    expect(loebAf(t, 2, 3)).toBeNull();
     expect(loebAf({ ...t, maal: [] }, 0, 0)).toBeNull();
   });
 
