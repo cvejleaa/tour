@@ -788,10 +788,19 @@ er `period` nu delvist efterprøvet mod en ægte live-capture (runde 1,
 23/8-2026, to kampe i gang): på **kamp-niveau** sås `PreMatch`, `SecondHalf`
 og `FullTime` — og **ingen ukendte tokens**. Capturen ligger som
 `functions-platform/fixtures/pl-live-runde1.json` og er bundet af en test, så
-tolkningen ikke kan skride ubemærket. `FirstHalf` er derimod **stadig kun set
-på hændelses-niveau** (begge kampe var forbi pausen, da capturen blev taget) —
-en capture fra en kamps første halvleg ville lukke det punkt. `halftime`,
-`extratime`, `shootout`, `abandoned` m.fl. er uobserverede naboer.
+tolkningen ikke kan skride ubemærket. `FirstHalf` er set på **kamp-niveau**
+3/12 2026 (Tottenham–Fulham, `functions-platform/fixtures/pl-live-foerste-halvleg.json`).
+`halftime`, `extratime`, `shootout`, `abandoned` m.fl. er uobserverede naboer.
+
+**Kampuret** (minuttet under stillingen, «22′», «45+2′»): minut-synken skriver
+det på **spil-dokumentet** (`liveUr: [{id, minut}]`) i samme skrivning som
+pulsen (`liveHeartbeatAt`) — aldrig på kampdokumentet, hvor hver klient læser
+hver skrivning. PL: kildens eget `clock` (`plKlokMinut`). Superligaen: kilden
+har intet minut-felt, så det regnes af kildens stempler for halvlegenes start
+(`properties.gameStarted`/`secondHalfStarted`, `slKlokMinut`) mod serverens tid
+i kørslen. Kortet viser kun minuttet, mens pulsen er frisk; ellers, i pausen og
+ved et ulæseligt eller urimeligt minut (mere end 15 min ud over halvlegen)
+står klokkeslættet for seneste opdatering som før.
 
 For **Superligaen** er `statusFull` efterprøvet på samme vis: en live-capture
 fra runde 5 (`functions-platform/fixtures/sl-live-runde5.json`, AC Horsens–

@@ -14,7 +14,7 @@ import { fmtDec, fmtPoints, fmtSignedPoints } from '../../../lib/daNum';
 // Rubrik-navnene HENTES og skrives ikke af. Ellers hedder de noget andet på
 // hjælpesiden end på skærmen, næste gang et ord ændres — præcis den drift,
 // denne fils formål er at undgå.
-import { harXg, harKampdetaljer, harLiveStilling } from '../spilEvner';
+import { harXg, harKampdetaljer, harLiveStilling, harKampUr } from '../spilEvner';
 import { RUBRIKKER } from './PointOpdeling';
 import { chanceDelTekst, indsatsTekst } from './TipsHistorik';
 import { harLandeflag } from './teamInfo';
@@ -179,6 +179,7 @@ export default function FootballHelp({ game }) {
   const gp = grupper ? game.grupper : null;
   const faseBestemt = (navn) => ((game.faser || []).find((f) => f.navn === navn)?.bestemt || navn).toLowerCase();
   const live = harLiveStilling(game);
+  const kampur = harKampUr(game);
   const ko = harKnockout(game);
   const startOrd = kal ? 'startdag' : 'startrunde';
   const startOrdet = kal ? 'startdagen' : 'startrunden';
@@ -225,8 +226,12 @@ export default function FootballHelp({ game }) {
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Mens kampen spilles:</strong> Stillingen står mellem holdnavnene med et rødt
             {' '}<em>DIREKTE</em> og halvlegen, og den opdaterer sig selv hvert minut — du behøver ikke
-            hente siden igen. Under tallet står klokkeslættet for seneste opdatering; holder den op med at
-            komme, siger kortet det i stedet for at lade som ingenting.
+            hente siden igen. {kampur
+              ? <>Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>; holder
+                opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og kortet siger
+                det i stedet for at lade som ingenting.</>
+              : <>Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger
+                kortet det i stedet for at lade som ingenting.</>}
           </li>
           )}
           {live ? (

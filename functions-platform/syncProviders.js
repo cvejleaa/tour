@@ -10,7 +10,9 @@
 // KONTRAKTEN, en provider skal opfylde:
 //   hentFaerdige(sync, fetchFn) → [{ sourceKey, homeGoals, awayGoals }]
 //       Kun kampe med ENDELIGT facit og brugbare mål.
-//   hentLive(sync, fetchFn)     → { events, stadigIGang }
+//   hentLive(sync, fetchFn, nowMs) → { events, stadigIGang } — events kan
+//                                 bære `minut` (kampuret, se slKlokMinut/
+//                                 plKlokMinut); nowMs er kørslens servertid
 //       events: [{ sourceKey, home, away, status, statusRaw }] — kampe i gang
 //       med brugbar stilling; status fra det LUKKEDE sæt i footballRounds.js.
 //       stadigIGang: Set af sourceKeys, kilden stadig kalder i gang — bygget
@@ -167,6 +169,29 @@ function resultsUrl(seasonId = SEASON_ID) {
 }
 
 /** URL til kampe, der er I GANG lige nu. */
+/**
+ * KAMPURET for Superligaen, regnet af KILDENS EGNE tidsstempler: kilden har
+ * intet minut-felt, men `properties.gameStarted` og `secondHalfStarted`
+ * (observeret i fixtures/sl-live-runde5.json, AC Horsens–Lyngby 23/8 2026).
+ * Første halvleg: hele minutter siden kampstart; anden: 45 + hele minutter
+ * siden genstarten — samme tælling som Premier Leagues `clock` ("22" kl.
+ * 20.22 for en kamp sat i gang 20.00). `nowMs` er SERVERENS tid i den kørsel,
+ * der skriver pulsen, så minuttet hører til pulsen.
+ * Alt andet → null (pause, forlænget, et manglende eller ulæseligt stempel,
+ * et stempel i fremtiden, mere end 75 min ind i en halvleg): så viser kortet
+ * klokkeslættet — aldrig et gættet minut.
+ */
+function slKlokMinut(e, nowMs) {
+  const p = e?.properties || {};
+  const fra = (v) => (typeof v === 'string' ? Date.parse(v) : NaN);
+  const status = String(e?.statusFull ?? '').trim().toLowerCase();
+  const [start, basis] = status === '1st half' ? [fra(p.gameStarted), 0]
+    : status === '2nd half' ? [fra(p.secondHalfStarted), 45] : [NaN, 0];
+  if (!Number.isFinite(start) || !Number.isFinite(nowMs) || nowMs < start) return null;
+  const inde = Math.floor((nowMs - start) / 60000);
+  return inde <= 75 ? basis + inde : null;
+}
+
 function liveUrl(seasonId = SEASON_ID) {
   return `${API_BASE}/events-v2?appName=${APP_NAME}&access_token=${ACCESS_TOKEN}`
     + `&env=production&locale=da&seasonId=${seasonId}&status=inprogress`;
@@ -268,7 +293,7 @@ const superliga = {
     return ud;
   },
 
-  async hentLive(sync, fetchFn) {
+  async hentLive(sync, fetchFn, nowMs = Date.now()) {
     const res = await fetchFn(liveUrl(sync.seasonId), hentOpt());
     if (!res.ok) throw new Error(`superliga live HTTP ${res.status}`);
     const data = await res.json();
@@ -288,6 +313,8 @@ const superliga = {
           home: e.score.home,
           away: e.score.away,
           status: liveStatus(e.statusFull),
+          // Kampuret af kildens tidsstempler (slKlokMinut) — rejser med pulsen.
+          minut: slKlokMinut(e, nowMs),
           // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet:
           // feltet kommer fra en fremmed kilde og udleveres til alle klienter.
           statusRaw: String(e.statusFull ?? '').slice(0, 40),
@@ -431,12 +458,8 @@ async function plAlleKampe(sync, fetchFn) {
 // Det er 'secondhalf' der betyder noget her: den var før GÆTTET, og er nu
 // bundet af en test mod ægte kildedata.
 //
-// 'firsthalf' er STADIG kun set på HÆNDELSES-niveau (mål/kort bærer
-// period "FirstHalf" i docs/PL_match_liv_bou.har og i samme capture) — ikke
-// på kampen selv, for begge kampe var forbi pausen, da capturen blev taget.
-// Samme status som før; den er altså ikke efterprøvet, blot sandsynlig.
-// Ærligheden koster ingenting: en capture fra en kamps første 45 minutter
-// ville lukke punktet.
+// 'firsthalf' er set på KAMP-niveau 3/12 2026 (Tottenham–Fulham i 22. minut,
+// fixtures/pl-live-foerste-halvleg.json) — før kun på hændelses-niveau.
 //
 // halftime, extratime, shootout, abandoned, postponed og suspended er
 // uobserverede naboer i samme familie. En værdi, vi ikke kender, bliver
@@ -464,6 +487,24 @@ const PL_PERIOD_STATUS = {
 function plPeriodStr(p) {
   if (typeof p === 'string') return p;
   return p == null ? '' : 'ikke-streng';
+}
+
+/**
+ * KAMPURET: kildens `clock` som et helt minut, eller null. Observeret på
+ * kamp-niveau: "22" i første halvleg (Tottenham–Fulham 3/12 2026, live,
+ * fixtures/pl-live-foerste-halvleg.json), "72" i anden
+ * (fixtures/pl-live-runde1.json), "94"-"99" efter slutfløjt — altså
+ * fortløbende minutter fra kampstart. Formen «45+2» er IKKE set, men tages
+ * som summen (47), så den ikke falder ud, hvis kilden en dag skriver den.
+ * Alt andet (tom, ikke-streng, bogstaver, absurde tal) → null: så viser
+ * kortet klokkeslættet som i dag — aldrig et gættet minut.
+ */
+function plKlokMinut(clock) {
+  if (typeof clock !== 'string') return null;
+  const m = /^(\d{1,3})(?:\+(\d{1,2}))?$/.exec(clock.trim());
+  if (!m) return null;
+  const n = Number(m[1]) + (m[2] ? Number(m[2]) : 0);
+  return n <= 150 ? n : null;
 }
 
 /** Normaliseret period til sammenligning — ÉN stavemåde-vagt for alle veje. */
@@ -579,6 +620,11 @@ const pulselive = {
           home: m.homeTeam.score,
           away: m.awayTeam.score,
           status: plLiveStatus(plPeriodStr(m.period)),
+          // Kildens kampur (null, når feltet mangler eller ikke er et rent
+          // minut). Rejser med PULSEN på spil-dokumentet, ikke med `live` —
+          // se syncLiveCore: et minut hvert minut på kampdokumentet ville
+          // koste en læsning pr. klient pr. kamp.
+          minut: plKlokMinut(m.clock),
           // Kun til fejlsøgning i loggen — må ALDRIG renderes (samme klip og
           // samme grund som superligaens statusRaw).
           statusRaw: plPeriodStr(m.period).slice(0, 40),
@@ -680,5 +726,5 @@ module.exports = {
   PROVIDERS, SYNCED_GAMES,
   SEASON_ID, TOURNAMENT_ID, STAGE_ID,
   matchDocId, rundeTal, liveStatus, LIVE_STATUS, resultsUrl, liveUrl, kickoffsUrl, standingsUrl, hentOpt,
-  plLiveStatus, PL_PERIOD_STATUS,
+  plLiveStatus, PL_PERIOD_STATUS, plKlokMinut, slKlokMinut,
 };

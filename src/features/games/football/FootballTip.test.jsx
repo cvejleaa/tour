@@ -939,6 +939,40 @@ describe('FootballTip — kampen er i gang', () => {
     expect(container.querySelector('.match-card__score-note').textContent).toMatch(/^sidst \d{2}[.:]\d{2}$/);
   });
 
+  // KAMPURET (ejeren 3/12 2026): kildens minut, skrevet med pulsen på
+  // spil-dokumentet (game.liveUr), står under tallet i stedet for klokkeslættet.
+  const note = (c) => c.querySelector('.match-card__score-note').textContent;
+  it('viser kampens minut under tallet, når kilden har et — og siger det i oplæsningen', () => {
+    const { container } = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toBe('72′');
+    expect(note(container)).not.toMatch(/\d{2}[.:]\d{2}/);
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label'))
+      .toContain('Kampen er i gang, 2. halvleg, 72. minut.');
+  });
+
+  it('tillægstid står som «90+3′» — og i første halvleg «45+2′»', () => {
+    const { container, unmount } = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 93 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toBe('90+3′');
+    unmount();
+    const r2 = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 47 }] }, '/spil/pl',
+      kampe({ ...LIVE, status: 'foerste', statusRaw: 'FirstHalf' }));
+    expect(note(r2.container)).toBe('45+2′');
+  });
+
+  it('en forældet puls viser ALDRIG et minut — kun «sidst» og klokkeslættet', () => {
+    const { container } = setup({ liveHeartbeatAt: NU - 30 * 60000, liveUr: [{ id: 'L1', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toMatch(/^sidst \d{2}[.:]\d{2}$/);
+    expect(note(container)).not.toContain('′');
+  });
+
+  it('intet minut for netop denne kamp (eller pause) → klokkeslættet som før', () => {
+    const { container, unmount } = setup({ ...frisk, liveUr: [{ id: 'ANDEN', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+    unmount();
+    const r2 = setup({ ...frisk, liveUr: [{ id: 'L1', minut: 45 }] }, '/spil/pl', kampe({ ...LIVE, status: 'pause', statusRaw: 'HalfTime' }));
+    expect(note(r2.container)).toMatch(/^\d{2}[.:]\d{2}$/);
+  });
+
   // Panelet vælger kampen ÉN gang ved montering. Tipper man sin første kamp,
   // mens panelet står åbent, gik listen fra tom til fyldt uden at valget fulgte
   // med — og <select> viste den første kamp, mens state stadig var tom. Så

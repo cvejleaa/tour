@@ -820,7 +820,7 @@ export default function FootballTip({ game, me, matches }) {
         // Reglen står ved KNAPPERNE på hver knockout-kamp — før og efter
         // kampen. Den skal læses, før man tipper (Spilførerens krav).
         const koRegel = erKnockout(game, m.round) ? knockoutRegel(game) : null;
-        const live = liveScore(m, game?.liveHeartbeatAt, liveNu);
+        const live = liveScore(m, game?.liveHeartbeatAt, liveNu, game?.liveUr);
         // Live-listen findes kun, hvor live-stillingen findes: liveScore
         // svarer null på en kamp med facit, så et efterladt liveMaal på en
         // afgjort kamp kan aldrig give to lister.
@@ -1047,7 +1047,8 @@ export default function FootballTip({ game, me, matches }) {
                   aria-label={`${live.sluttet ? 'Stillingen ved slutfløjt' : 'Stillingen lige nu'}:`
                     + ` ${m.home} ${live.home}, ${m.away} ${live.away}.`
                     + ` ${live.sluttet ? 'Kampen er slut, det officielle resultat er ikke nået frem endnu.'
-                      : live.afbrudt ? 'Kampen er afbrudt.' : live.halvleg ? `Kampen er i gang, ${live.halvleg}.` : 'Kampen er i gang.'}`
+                      : live.afbrudt ? 'Kampen er afbrudt.'
+                        : live.halvleg ? `Kampen er i gang, ${live.halvleg}${live.uret ? `, ${live.uret.replace('′', '')}. minut` : ''}.` : 'Kampen er i gang.'}`
                     // Tidsstemplet hører til opdateringen, ikke til slutfløjtet.
                     // På en sluttet kamp er "Opdateret 19.52" misvisende: tallet
                     // står nu stille, fordi kampen er forbi, ikke fordi vi kigger.
@@ -1056,8 +1057,12 @@ export default function FootballTip({ game, me, matches }) {
                 >
                   <span aria-hidden="true">{live.home} – {live.away}</span>
                   <span className="match-card__score-note" aria-hidden="true">
+                    {/* KAMPURET (ejeren 3/12 2026: «tidsuret for kampen i stedet
+                        for aktuel tid»), når kilden har et — ellers, og når
+                        pulsen er forældet, klokkeslættet som før. */}
                     {live.sluttet ? 'ved slutfløjt'
-                      : `${live.forældet ? 'sidst ' : ''}${live.setAt ? klokken(live.setAt) : 'lige nu'}`}
+                      : live.uret
+                        || `${live.forældet ? 'sidst ' : ''}${live.setAt ? klokken(live.setAt) : 'lige nu'}`}
                   </span>
                 </div>
               ) : (

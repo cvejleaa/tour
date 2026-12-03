@@ -186,6 +186,28 @@ const HALVLEG = {
   afbrudt: 'Afbrudt',
 };
 
+// Hvor langt ud over halvlegens slut kildens minut troes (QC 3/12 2026):
+// derover falder kortet tilbage til klokkeslættet — «45+′» ville love en
+// viden, vi ikke har.
+export const KAMPUR_TILLAEG_MAX = 15;
+
+/**
+ * KAMPURET som tekst («22′», «45+2′», «90+3′», i forlænget «105′»), eller null.
+ * Minuttet er KILDENS eget (game.liveUr, skrevet med pulsen) — ingen
+ * fremskrivning. null betyder «vis klokkeslættet som før»: intet minut,
+ * en status uden ur (pause, straffe, afbrudt, ukendt), et minut uden for
+ * halvlegen + KAMPUR_TILLAEG_MAX, eller en forældet puls (så kan minuttet ikke
+ * troes — kortet siger «sidst 21.21»). Tegnet er ′ som i målrækken.
+ */
+export function kampUr(status, minut) {
+  if (!Number.isInteger(minut) || minut < 0) return null;
+  const slut = status === 'foerste' ? 45 : status === 'anden' ? 90 : status === 'forlaenget' ? 120 : null;
+  if (slut == null) return null;
+  if (minut > slut + KAMPUR_TILLAEG_MAX) return null;
+  if (status === 'forlaenget' || minut <= slut) return `${minut}′`;
+  return `${slut}+${minut - slut}′`;
+}
+
 /**
  * Den LEVENDE stilling på en kamp, eller null.
  *
@@ -196,13 +218,17 @@ const HALVLEG = {
  * sidst kiggede. Den bruges frem for live.at, fordi live.at kun flytter sig,
  * når stillingen ÆNDRER sig: et 0-0 i 40 minutter ville ellers se dødt ud.
  *
+ * `liveUr` er spillets kampur-liste (game.liveUr: [{id, minut}]), skrevet
+ * i samme skrivning som pulsen — se kampUr.
+ *
  * @param {object} match
  * @param {number|null} friskAt
  * @param {number} nowMs
+ * @param {Array<{id:string, minut:number}>} [liveUr]
  * @returns {{home:number, away:number, halvleg:string|null, afbrudt:boolean,
- *            forældet:boolean, setAt:number|null}|null}
+ *            forældet:boolean, setAt:number|null, uret:string|null}|null}
  */
-export function liveScore(match, friskAt, nowMs) {
+export function liveScore(match, friskAt, nowMs, liveUr = null) {
   if (match?.result != null && match.result !== '') return null;
   // Forsvar i dybden: en stilling hører aldrig til på et kort, der stadig
   // tager imod tips. Skrivestien sikrer det allerede (live skrives kun på
@@ -216,6 +242,10 @@ export function liveScore(match, friskAt, nowMs) {
   // Number('') i matchScore ovenfor.
   const tid = (v) => (v == null || v === '' ? NaN : Number(v));
   const puls = Number.isFinite(tid(friskAt)) ? tid(friskAt) : tid(l.at);
+  const forældet = Number.isFinite(puls) ? nowMs - puls > LIVE_STALE_MS : true;
+  // Kun en FRISK puls bærer et minut: listen står fra pulsens skrivning, og
+  // er pulsen gammel, er minuttet det også.
+  const urPost = Array.isArray(liveUr) && match?.id ? liveUr.find((u) => u?.id === match.id) : null;
   return {
     home: Number(l.home),
     away: Number(l.away),
@@ -232,8 +262,9 @@ export function liveScore(match, friskAt, nowMs) {
     sluttet: l.status === 'slut',
     // Forældet, ikke forsvundet: et tal med et ærligt forbehold er mere værd
     // end en streg. Vi sletter aldrig stillingen, vi dæmper den.
-    forældet: Number.isFinite(puls) ? nowMs - puls > LIVE_STALE_MS : true,
+    forældet,
     setAt: Number.isFinite(puls) ? puls : null,
+    uret: !forældet && urPost ? kampUr(l.status, urPost.minut) : null,
   };
 }
 

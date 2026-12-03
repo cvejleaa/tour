@@ -14,7 +14,7 @@ import { RESULTAT_PROVIDERE, harResultatSynk, harKickoffSynk } from '../src/feat
 import { SYNK_HULLER } from '../src/test/synkHuller.js';
 
 const require = createRequire(import.meta.url);
-const { PROVIDERS, SYNCED_GAMES, rundeTal } = require('./syncProviders');
+const { PROVIDERS, SYNCED_GAMES, rundeTal, plKlokMinut, slKlokMinut } = require('./syncProviders');
 const { runScheduledSyncAll, syncResultsCore, syncLiveCore, syncKickoffsCore } = require('./superligaSync');
 const { spilUdenSynk } = require('./facitVagt');
 const { forventerFacit } = require('./facit');
@@ -160,6 +160,58 @@ describe('kernerne bruger providerens resolveDocs — sourceKey er ikke dokument
     expect(ud.sluttede).toEqual(['r1-102']);
     expect(db._docs.get('r1-101').live.status).toBe('anden'); // IKKE slut
     expect(db._docs.get('r1-102').live.status).toBe('slut');
+  });
+
+  // KAMPURET rejser med PULSEN (QC 3/12 2026): spil-dokumentet skrives
+  // alligevel hvert minut, så minuttet koster ingen ekstra skrivning — og
+  // det må ALDRIG ligge på kampdokumentet, hvor hver klient læser hver
+  // skrivning. En LISTE, så en afsluttet kamp ikke bliver hængende.
+  it('kampuret står på spil-dokumentet med pulsen — ikke i live, og uden ekstra kamp-skrivning', async () => {
+    const lang = new Date(Date.now() - 30 * 60 * 1000);
+    const uaendret = { kickoff: lang, live: { home: 0, away: 1, status: 'foerste', statusRaw: 'x', at: 1 } };
+    const medFacit = { kickoff: lang, result: '1', live: { home: 1, away: 0, status: 'anden', at: 1 } };
+    const db = fakeDb({ 'r1-101': uaendret, 'r1-103': medFacit });
+    const provider = {
+      ...oversaetter,
+      async hentLive() {
+        return {
+          events: [
+            { sourceKey: 'pl-101', home: 0, away: 1, status: 'foerste', minut: 22, statusRaw: 'x' },
+            // Facit slår live — heller intet ur for den kamp.
+            { sourceKey: 'pl-103', home: 1, away: 0, status: 'anden', minut: 88, statusRaw: 'x' },
+            // Ukendt kamp (intet dokument): ingen puls og intet ur fra den.
+            { sourceKey: 'pl-999', home: 5, away: 5, status: 'anden', minut: 60, statusRaw: 'x' },
+          ],
+          stadigIGang: new Set(['pl-101', 'pl-103', 'pl-999']),
+        };
+      },
+    };
+    const NU = Date.now();
+    const ud = await syncLiveCore(db, FieldValue, {
+      gameId: 'pl-test', provider, sync: {}, fetchFn: fetchEksploderer, nowMs: NU,
+      only: [{ id: 'r1-101', data: uaendret }, { id: 'r1-103', data: medFacit }],
+    });
+    expect(ud.skrevet).toBe(0); // stillingen stod stille: ingen kamp-skrivning
+    expect(db._spil.liveHeartbeatAt).toBe(NU);
+    expect(db._spil.liveUr).toEqual([{ id: 'r1-101', minut: 22 }]);
+    expect(db._docs.get('r1-101').live).not.toHaveProperty('minut');
+  });
+
+  it('uden minut fra kilden (Superligaen) er listen tom — aldrig et gammelt minut', async () => {
+    const lang = new Date(Date.now() - 30 * 60 * 1000);
+    const k = { kickoff: lang };
+    const db = fakeDb({ 'r1-101': k });
+    db._spil.liveUr = [{ id: 'r1-101', minut: 40 }]; // fra en tidligere kørsel
+    const provider = {
+      ...oversaetter,
+      async hentLive() {
+        return { events: [{ sourceKey: 'pl-101', home: 0, away: 0, status: 'foerste', statusRaw: 'x' }], stadigIGang: new Set(['pl-101']) };
+      },
+    };
+    await syncLiveCore(db, FieldValue, {
+      gameId: 'pl-test', provider, sync: {}, fetchFn: fetchEksploderer, nowMs: Date.now(), only: [{ id: 'r1-101', data: k }],
+    });
+    expect(db._spil.liveUr).toEqual([]);
   });
 });
 
@@ -399,13 +451,15 @@ describe('pulselive-provideren', () => {
       })],
     ]);
     const ud = await PROVIDERS.pulselive.hentLive(sync, fetchFn);
+    // minut: 97 er fixturets FullTime-clock, som de syntetiske kampe arver
+    // via {...fuldtid}; kampuret testes for sig mod ægte captures nedenfor.
     expect(ud.events).toEqual([
-      { sourceKey: '801', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'foerste', statusRaw: 'FirstHalf' },
-      { sourceKey: '802', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'pause', statusRaw: 'HalfTime' },
-      { sourceKey: '803', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'anden', statusRaw: 'SecondHalf' },
-      { sourceKey: '804', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'ukendt', statusRaw: 'Constructor' },
-      { sourceKey: '806', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'foerste', statusRaw: 'FirstHalf' },
-      { sourceKey: '807', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'ukendt', statusRaw: 'ikke-streng' },
+      { sourceKey: '801', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'foerste', minut: 97, statusRaw: 'FirstHalf' },
+      { sourceKey: '802', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'pause', minut: 97, statusRaw: 'HalfTime' },
+      { sourceKey: '803', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'anden', minut: 97, statusRaw: 'SecondHalf' },
+      { sourceKey: '804', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'ukendt', minut: 97, statusRaw: 'Constructor' },
+      { sourceKey: '806', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'foerste', minut: 97, statusRaw: 'FirstHalf' },
+      { sourceKey: '807', home: fuldtid.homeTeam.score, away: fuldtid.awayTeam.score, status: 'ukendt', minut: 97, statusRaw: 'ikke-streng' },
     ]);
     expect([...ud.stadigIGang].sort()).toEqual(['801', '802', '803', '804', '805', '806', '807']);
     expect(ud.stadigIGang.has(806)).toBe(false); // strengen, aldrig tallet
@@ -1021,10 +1075,11 @@ describe('runScheduledSyncAll', () => {
 // tokens efter første kampaften.
 //
 // PRÆCIST hvad capturen lukker: 'SecondHalf' er nu set på KAMP-niveau, og der
-// var INGEN ukendte tokens. 'FirstHalf' er den STADIG ikke bevis for — begge
-// kampe var forbi pausen, da den blev taget, så det token sås kun på
-// hændelses-niveau, som før. Den skelnen skal stå, ellers påstår testen mere
-// end den måler.
+// var INGEN ukendte tokens. 'FirstHalf' er den IKKE bevis for — begge kampe
+// var forbi pausen, da den blev taget. Det lukker den næste capture
+// (fixtures/pl-live-foerste-halvleg.json, 3/12 2026: FirstHalf og clock "22"
+// på kamp-niveau). Den skelnen skal stå, ellers påstår testen mere end den
+// måler.
 // ---------------------------------------------------------------------------
 describe('pulselive mod ægte live-capture (PL runde 1)', () => {
   const side = JSON.parse(
@@ -1047,8 +1102,8 @@ describe('pulselive mod ægte live-capture (PL runde 1)', () => {
   it('læser de to kampe i gang som "anden" (2. halvleg) med stillingen', async () => {
     const { events, stadigIGang } = await PROVIDERS.pulselive.hentLive(sync, fetchFn);
     expect(events).toEqual([
-      { sourceKey: '2645201', home: 4, away: 0, status: 'anden', statusRaw: 'SecondHalf' },
-      { sourceKey: '2645202', home: 0, away: 1, status: 'anden', statusRaw: 'SecondHalf' },
+      { sourceKey: '2645201', home: 4, away: 0, status: 'anden', minut: 72, statusRaw: 'SecondHalf' },
+      { sourceKey: '2645202', home: 0, away: 1, status: 'anden', minut: 72, statusRaw: 'SecondHalf' },
     ]);
     // Kun de to spillende kampe — de færdige og de ikke-startede må ALDRIG
     // med, ellers holder de sig selv kunstigt "i gang".
@@ -1076,6 +1131,70 @@ describe('pulselive mod ægte live-capture (PL runde 1)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// ÆGTE LIVE-CAPTURE (fixtures/pl-live-foerste-halvleg.json) — Tottenham–Fulham
+// 3/12 2026 kl. ~21.22 dansk tid. Lukker FirstHalf på kamp-niveau og viser
+// KAMPURET (`clock`), som ejeren ville have under stillingen i stedet for
+// klokkeslættet.
+// ---------------------------------------------------------------------------
+describe('pulselive mod ægte live-capture (første halvleg, kampuret)', () => {
+  const side = JSON.parse(
+    readFileSync(new URL('./fixtures/pl-live-foerste-halvleg.json', import.meta.url), 'utf8'),
+  );
+  const fetchFn = async () => ({ ok: true, status: 200, json: async () => side });
+  const sync = { competitionId: 8, season: 2026 };
+
+  it('FirstHalf er "foerste", og kildens clock "22" bliver minut 22', async () => {
+    const { events, stadigIGang } = await PROVIDERS.pulselive.hentLive(sync, fetchFn);
+    expect(events).toEqual([
+      { sourceKey: '2645324', home: 0, away: 1, status: 'foerste', minut: 22, statusRaw: 'FirstHalf' },
+    ]);
+    expect([...stadigIGang]).toEqual(['2645324']);
+  });
+});
+
+describe('slKlokMinut — Superligaens kampur af kildens halvlegs-stempler', () => {
+  const e = (statusFull, props) => ({ statusFull, properties: props });
+  const START = '2026-08-23T14:00:31.000Z';
+  const ANDEN = '2026-08-23T15:06:52.000Z';
+  const ms = (iso) => Date.parse(iso);
+  it('første halvleg tæller fra kampstart, anden fra genstarten (+45)', () => {
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T14:00:40Z'))).toBe(0);
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T14:22:40Z'))).toBe(22);
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T14:47:40Z'))).toBe(47); // 45+2
+    expect(slKlokMinut(e('2nd half', { gameStarted: START, secondHalfStarted: ANDEN }), ms('2026-08-23T15:07:00Z'))).toBe(45);
+    expect(slKlokMinut(e('2nd half', { secondHalfStarted: ANDEN }), ms('2026-08-23T15:55:00Z'))).toBe(93);
+  });
+  it('pause, forlænget, manglende/ulæseligt stempel, fremtid og over 75 min → null', () => {
+    const nu = ms('2026-08-23T15:30:00Z');
+    expect(slKlokMinut(e('halftime', { gameStarted: START }), nu)).toBeNull();
+    expect(slKlokMinut(e('extra time', { gameStarted: START }), nu)).toBeNull();
+    expect(slKlokMinut(e('2nd half', { gameStarted: START }), nu)).toBeNull(); // genstart mangler
+    expect(slKlokMinut(e('1st half', { gameStarted: 'i går' }), nu)).toBeNull();
+    expect(slKlokMinut(e('1st half', { gameStarted: 12345 }), nu)).toBeNull();
+    expect(slKlokMinut(e('1st half', { gameStarted: '2026-08-23T16:00:00Z' }), nu)).toBeNull();
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T15:16:00Z'))).toBe(75); // grænsen
+    expect(slKlokMinut(e('1st half', { gameStarted: START }), ms('2026-08-23T15:17:00Z'))).toBeNull(); // 76 min
+    expect(slKlokMinut(e('1st half', undefined), nu)).toBeNull();
+    expect(slKlokMinut(null, nu)).toBeNull();
+  });
+});
+
+describe('plKlokMinut — kildens clock som et helt minut, ellers null', () => {
+  it('rene minutter, og «45+2» som summen', () => {
+    expect(plKlokMinut('22')).toBe(22);
+    expect(plKlokMinut(' 72 ')).toBe(72);
+    expect(plKlokMinut('0')).toBe(0);
+    expect(plKlokMinut('45+2')).toBe(47);
+    expect(plKlokMinut('90+12')).toBe(102);
+  });
+  it('alt andet giver null — kortet viser så klokkeslættet, aldrig et gæt', () => {
+    for (const v of [undefined, null, '', 'HT', '22\'', '1e3', '-5', '200', 22, {}, '45+', '+2']) {
+      expect(plKlokMinut(v), JSON.stringify(v)).toBeNull();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // ÆGTE LIVE-CAPTURE (fixtures/sl-live-runde5.json) — Superligaen runde 5,
 // 23/8-2026, AC Horsens–Lyngby hentet mens kampen kørte.
 //
@@ -1094,13 +1213,17 @@ describe('superliga mod ægte live-capture (runde 5)', () => {
   );
   const fetchFn = async () => ({ ok: true, status: 200, json: async () => svar });
 
-  it('læser den levende kamp med dansk halvleg og korrekt nøgle', async () => {
-    const { events, stadigIGang } = await superliga.hentLive({ seasonId: 35802 }, fetchFn);
+  // Kampuret af kildens egne stempler: anden halvleg genstartede
+  // 15:06:52Z, så kl. 15:30:00Z er det 45 + 23 = 68.
+  const KL_1530 = Date.parse('2026-08-23T15:30:00Z');
+  it('læser den levende kamp med dansk halvleg, korrekt nøgle og kampuret', async () => {
+    const { events, stadigIGang } = await superliga.hentLive({ seasonId: 35802 }, fetchFn, KL_1530);
     expect(events).toEqual([{
       sourceKey: 'r5-achorsens-lyngbyboldklub',
       home: 1,
       away: 0,
       status: 'anden',
+      minut: 68,
       statusRaw: '2nd half',
     }]);
     expect([...stadigIGang]).toEqual(['r5-achorsens-lyngbyboldklub']);

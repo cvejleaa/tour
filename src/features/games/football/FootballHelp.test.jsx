@@ -129,6 +129,19 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(screen.queryByTestId('hjaelp-uden-live')).toBeNull();
   });
 
+  // KAMPURET (3/12 2026): begge ligaers kort viser minuttet (PL: kildens
+  // clock; Superligaen: regnet af kildens halvlegs-stempler). Teksten under
+  // tallet skal sige det, kortet viser — og ikke det gamle løfte.
+  for (const provider of ['pulselive', 'superliga']) {
+    it(`${provider}: under tallet står kampens minut — ikke klokkeslættet`, () => {
+      render(<MemoryRouter><FootballHelp game={{ sync: { provider } }} /></MemoryRouter>);
+      const li = screen.getByText(/Mens kampen spilles/).closest('li');
+      expect(li.textContent).toContain('Under tallet står kampens minut, fx 22′ — i tillægstid 45+2′');
+      expect(li.textContent).toContain('står klokkeslættet for den seneste i stedet');
+      expect(li.textContent).not.toMatch(/Under tallet står klokkeslættet/);
+    });
+  }
+
   it('et spil uden levende stilling lover hverken DIREKTE eller «Slut · afventer facit»', () => {
     const { container } = render(<MemoryRouter><FootballHelp game={{ id: 'uden-kilde' }} /></MemoryRouter>);
     expect(screen.queryByText(/Mens kampen spilles/)).toBeNull();
@@ -668,15 +681,26 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     return h.replace(CHANCE_MAERKE, '');
   };
 
-  it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen og chance-mærket er ændret', () => {
+  //   5. Kampuret (3/12 2026): begge ligaer (harKampUr) siger nu, at der under
+  //      tallet står kampens minut. Den gamle sætning er facit for
+  //      tilbageføringen.
+  const KAMPUR_NY = 'Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>; holder '
+    + 'opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og kortet siger '
+    + 'det i stedet for at lade som ingenting.';
+  const KAMPUR_GAMMEL = 'Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger '
+    + 'kortet det i stedet for at lade som ingenting.';
+
+  it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret', () => {
     let h = tilbage(html({ ...spil('superliga2627'), standings: { rows: [] } }), RUBRIK_NY, RUBRIK_GAMMEL);
+    h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     expect(sha(h)).toBe('627bbe82c683e729b99fd6b9d2eb73509cb153937e012f2ca02d8de531047c96');
   });
 
-  it('Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen og chance-mærket', () => {
+  it('Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen, chance-mærket og kampuret', () => {
     let h = tilbage(html(spil('pl2627-efteraar')), RUBRIK_NY, RUBRIK_GAMMEL);
+    h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = tilbage(h, '— i Elo-tabellen, i trøjeoversigten under', '— i Elo-tabellen, i den officielle tabel, i trøjeoversigten under');
     h = hvemTilbage(h);
     h = maerkeTilbage(h);

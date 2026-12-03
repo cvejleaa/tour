@@ -96,6 +96,19 @@ export function harLiveStilling(game) {
   return LIVE_PROVIDERE.has(game?.sync?.provider);
 }
 
+// Spil, hvis kilde giver et KAMPUR (minuttet) med live-stillingen:
+//   pulselive  Pulselives eget `clock` (observeret i 1. og 2. halvleg, 3/12 2026)
+//   superliga  regnet af kildens tidsstempler for halvlegenes start
+//              (properties.gameStarted/secondHalfStarted, sl-live-runde5.json)
+// Begge skrives med pulsen (game.liveUr). Et live-spil uden ur viser
+// klokkeslættet for seneste opdatering.
+export const KAMPUR_PROVIDERE = new Set(['pulselive', 'superliga']);
+
+/** Viser live-kortet kampens minut (i stedet for klokkeslættet)? */
+export function harKampUr(game) {
+  return harLiveStilling(game) && KAMPUR_PROVIDERE.has(game?.sync?.provider);
+}
+
 /**
  * Har spillet en daglig kickoff-synk (og dermed et Drift-kort + en manuel
  * "Synk kamptider nu"-udløser)?

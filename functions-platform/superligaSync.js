@@ -305,7 +305,9 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   // så ved vi INTET om, hvem der stadig spiller, og slut-markeringen springes
   // over. En tom Set ville betyde det modsatte — alle kampe væk fra listen —
   // og give hver spillende kamp et falsk "Slut".
-  const { events, stadigIGang } = await provider.hentLive(sync, fetchFn);
+  // nowMs med: Superligaens kampur regnes af kildens tidsstempler mod
+  // SERVERENS tid i denne kørsel — samme tid som pulsen, det rejser med.
+  const { events, stadigIGang } = await provider.hentLive(sync, fetchFn, nowMs);
 
   const current = new Map((opts.only || []).map((m) => [m.id, m.data]));
   // Én opløsning for BÅDE stillings-events og stadig-i-gang-nøglerne, så
@@ -421,7 +423,26 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   // strandet stilling. resolved indeholder netop kun nøgler med dokument.
   const pulsSkrevet = events.some((e) => resolved.get(e.sourceKey) != null);
   if (pulsSkrevet) {
-    await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs }, { merge: true });
+    // KAMPURET rejser med pulsen (QC 3/12 2026): spil-dokumentet skrives
+    // ALLEREDE hvert minut og lyttes på af alle klienter, så kildens minut
+    // koster her hverken en skrivning eller en læsning ekstra — modsat et
+    // minut i `live` på kampdokumentet (én læsning pr. klient pr. kamp pr.
+    // minut). Det er kildens eget ur, ikke en fremskrivning: kortet viser det
+    // kun, mens pulsen er frisk (liveScore → `uret`), og falder ellers
+    // tilbage til klokkeslættet.
+    //
+    // En LISTE, ikke et map: med { merge: true } fletter Firestore et map
+    // nøgle for nøgle, og en afsluttet kamps minut ville blive liggende. En
+    // liste erstattes helt ved hver skrivning. Kun kampe med dokument og
+    // uden facit (facit slår live), og kun et rent minut fra provideren.
+    const liveUr = [];
+    for (const e of events) {
+      const id = resolved.get(e.sourceKey);
+      const cur = id == null ? null : current.get(id);
+      if (!cur || (cur.result != null && cur.result !== '')) continue;
+      if (Number.isInteger(e.minut)) liveUr.push({ id, minut: e.minut });
+    }
+    await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs, liveUr }, { merge: true });
   }
   // pulsSkrevet rapporteres OP: udebliver pulsen, mens kampe er i vinduet,
   // står kortene med "OPDATERING AFBRUDT" — og det er i dag den ENESTE fejl,
