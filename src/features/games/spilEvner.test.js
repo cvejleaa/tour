@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import {
   KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE, KVOTE_SPIL,
-  KORT_FACIT_VINDUE_PROVIDERE, harKortFacitVindue,
+  KORT_FACIT_VINDUE_PROVIDERE, harKortFacitVindue, LIVE_KAMPUR_PROVIDERE, harLiveKampur,
   harKickoffSynk, harDagskvote, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
 } from './spilEvner';
 import { GAMES } from '../../../scripts/games.mjs';
@@ -19,6 +19,25 @@ const { SYNCED_GAMES, PROVIDERS } = require('../../../functions-platform/syncPro
 // PROVIDERS: kun en kilde, der HAR hentLive, må stå i sættet — og hver kilde
 // med hentLive skal tages stilling til (en ny kilde, hvis hentLive bare
 // svarer null, skal ikke have guidens løfte; så skal testen ændres med vilje).
+// KAMPUR (kampuret og sidste målscorer på live-kortet): spejles mod serverens
+// markør `kampur: true` på provideren — kun kilder, hvis hentLive sender
+// `minut`/`sidsteMaal` (ehf.test.js beviser, at EHF gør).
+describe('harLiveKampur', () => {
+  it('sættet er præcis de kilder, serveren markerer med kampur', () => {
+    const server = Object.entries(PROVIDERS).filter(([, p]) => p.kampur === true).map(([k]) => k).sort();
+    expect([...LIVE_KAMPUR_PROVIDERE].sort()).toEqual(server);
+    expect([...LIVE_KAMPUR_PROVIDERE]).toEqual(['ehf']);
+  });
+  it('kun en kilde med kampur OG levende stilling', () => {
+    for (const p of LIVE_KAMPUR_PROVIDERE) expect(LIVE_PROVIDERE.has(p)).toBe(true);
+    expect(harLiveKampur({ sync: { provider: 'ehf' } })).toBe(true);
+    for (const p of ['superliga', 'pulselive', 'highlightly', 'ihf']) expect(harLiveKampur({ sync: { provider: p } })).toBe(false);
+    expect(harLiveKampur({})).toBe(false);
+    expect(harLiveKampur(null)).toBe(false);
+    expect(GAMES.filter((g) => harLiveKampur(g)).map((g) => g.id)).toEqual(['hem2026-damer']);
+  });
+});
+
 describe('harLiveStilling', () => {
   it('sættet er præcis de kilder, serveren har hentLive for', () => {
     const server = Object.entries(PROVIDERS).filter(([, p]) => typeof p.hentLive === 'function').map(([k]) => k).sort();

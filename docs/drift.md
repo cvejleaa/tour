@@ -445,8 +445,16 @@ til de har facit, og højst tre døgn efter kickoff: retter EHF et resultat
 bagefter, når rettelsen ikke ind — ret med ✍️.
 
 **Live.** Minut-jobbet henter hver kamp i vinduet én gang i minuttet (facit og
-live deler svaret). Kortet viser DIREKTE, halvleg og pause. Forlænget
-spilletid og straffekast vises som blot DIREKTE med den kumulative stilling —
+live deler svaret). Kortet viser DIREKTE, halvleg og pause, under tallet
+**kampuret** (minuttet ved seneste opdatering, «ved pausen» i pausen) og en
+linje med **sidste målscorer** — eller, når et hold har scoret tre eller flere
+i træk, **løbet** («Danmark har scoret 4 i træk · seneste …»; kun af en ubrudt
+kæde af mål fra 0-0, ellers blot scoreren). Linjen vises kun, når målets stilling er
+præcis stillingen på kortet — tickerens hændelser kan halte et minut, og så
+står der hellere intet end en forkert scorer. Står pulsen stille, viser
+noten klokkeslættet for seneste opdatering, som i de andre spil. Forlænget
+spilletid og straffekast vises som blot DIREKTE (uden halvleg; kampuret løber
+videre, fx 64′) med den kumulative stilling —
 NB: tippet afgøres af stillingen efter 60 min (se Facit). Fejler blot ét kald,
 springes hele minuttets live over, og live-tavs-alarmen går efter 5 min; da
 facit kommer fra samme kilde, venter facit også, til tickeren svarer.

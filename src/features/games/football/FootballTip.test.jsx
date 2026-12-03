@@ -939,6 +939,126 @@ describe('FootballTip — kampen er i gang', () => {
     expect(container.querySelector('.match-card__score-note').textContent).toMatch(/^sidst \d{2}[.:]\d{2}$/);
   });
 
+  // KAMPUR OG SIDSTE MÅL (ejerens ønske 3/12 2026, dame-EM via EHF). Kortet er
+  // data-drevet: kun en kilde, der sender `minut`, får uret — SL/PL-testene
+  // ovenfor (uden nøglen) beviser, at klokkeslættet står uændret dér.
+  describe('kampur og sidste mål', () => {
+    const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 52, home: 1, away: 0 };
+    const UR = { ...LIVE, minut: 53, sidsteMaal: null };
+    const note = (c) => c.querySelector('.match-card__score-note').textContent;
+
+    it('viser kampminuttet i stedet for klokkeslættet — og intet klokkeslæt', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe(UR));
+      expect(note(container)).toBe('53′');
+      expect(note(container)).not.toMatch(/\d{2}[.:]\d{2}/);
+      const label = screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label');
+      expect(label).toContain('Kampen er i gang, 2. halvleg, 53. minut.');
+      // Oplæsningen beholder opdateringens klokkeslæt: det er dén, der siger, om noget halter.
+      expect(label).toMatch(/Opdateret \d{2}[.:]\d{2}\./);
+    });
+    it('i pausen: «ved pausen», ikke «pause» (pillen siger det) og intet minut', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'pause', minut: null }));
+      expect(note(container)).toBe('ved pausen');
+    });
+    it('forældet: klokkeslættet for seneste opdatering — ALDRIG «sidst 53′» (QC B3)', () => {
+      const { container } = setup({ liveHeartbeatAt: NU - 30 * 60000 }, '/spil/sl', kampe(UR));
+      expect(note(container)).toMatch(/^sidst \d{2}[.:]\d{2}$/);
+      expect(note(container)).not.toContain('′');
+    });
+    it('kilde UDEN ur (SL/PL) i pausen: klokkeslættet, aldrig «ved pausen» (kun kampur-kilder får den tekst)', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...LIVE, status: 'pause' }));
+      expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+      expect(note(container)).not.toContain('pausen');
+    });
+    it('afbrudt kamp: ingen minut under tallet — klokkeslættet i stedet', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'afbrudt' }));
+      expect(note(container)).not.toContain('′');
+      expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+    });
+    it('forældet: oplæsningen nævner heller ikke minuttet', () => {
+      setup({ liveHeartbeatAt: NU - 30 * 60000 }, '/spil/sl', kampe(UR));
+      expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).not.toMatch(/minut/);
+    });
+    it('slut: «ved slutfløjt», ikke minuttet', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'slut', minut: 60 }));
+      expect(note(container)).toBe('ved slutfløjt');
+    });
+    it('kilde med ur, men uret kan ikke læses: klokkeslættet som før', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, minut: null }));
+      expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+    });
+
+    it('sidste mål: minut, navn og SCORERENS hold med navn — ingen kode', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, home: 1, away: 0, sidsteMaal: { ...MAAL, side: 'home' } }));
+      const linje = screen.getByTestId('sidste-maal');
+      expect(linje).toHaveTextContent('Sidste mål52′ Matea Šošo (AGF)');
+      expect(linje.getAttribute('aria-label')).toBe('Sidste mål: Matea Šošo, AGF, i 52. minut.');
+      expect(linje).not.toHaveTextContent('F.C. København');
+      // Navnet er isoleret i <bdi>, så retningstegn ikke kan vende holdet (Security g).
+      expect(linje.querySelector('bdi').textContent).toBe('Matea Šošo');
+      expect(linje.className).not.toContain('--doed');
+      expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
+    });
+    it('LØB fra 3 i træk: «Holdet har scoret N i træk · seneste Navn M′» — og ikke den korte form', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, loeb: 4 } }));
+      const linje = screen.getByTestId('sidste-maal');
+      expect(linje).toHaveTextContent('F.C. København har scoret 4 i træk · seneste Matea Šošo 52′');
+      expect(linje).not.toHaveTextContent('Sidste mål');
+      expect(linje).not.toHaveTextContent('AGF');
+      expect(linje.getAttribute('aria-label')).toBe('F.C. København har scoret 4 mål i træk. Seneste: Matea Šošo i 52. minut.');
+      expect(linje.querySelector('bdi').textContent).toBe('Matea Šošo');
+      // «4 i træk» må ikke brydes midt i på en telefon (jsdom har intet layout,
+      // så stilen asserteres direkte — QC og Test Manager).
+      expect(screen.getByText('4 i træk').style.whiteSpace).toBe('nowrap');
+      // Oplæsningen står i aria-label: den synlige tekst skal være skjult for skærmlæsere (ellers læses løbet to gange).
+      expect(linje.querySelector('.match-card__maal-liste').getAttribute('aria-hidden')).toBe('true');
+      expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
+    });
+    it('løbet på hjemmeholdet nævner hjemmeholdet', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, side: 'home', loeb: 3 } }));
+      expect(screen.getByTestId('sidste-maal')).toHaveTextContent('AGF har scoret 3 i træk · seneste Matea Šošo 52′');
+    });
+    it('under 3 i træk (og uden løb): den korte form — grænsen er bogstavelig', () => {
+      for (const loeb of [2, 1, null, undefined]) {
+        const r = setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, loeb } }));
+        expect(r.getByTestId('sidste-maal')).toHaveTextContent('Sidste mål52′ Matea Šošo (F.C. København)');
+        expect(r.getByTestId('sidste-maal')).not.toHaveTextContent('i træk');
+        r.unmount();
+      }
+    });
+    it('løbet dæmpes ved slutfløjt som linjen', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, status: 'slut', sidsteMaal: { ...MAAL, loeb: 5 } }));
+      expect(screen.getByTestId('sidste-maal').className).toContain('match-card__live-maal--doed');
+      expect(screen.getByTestId('sidste-maal')).toHaveTextContent('har scoret 5 i træk');
+    });
+    it('sidste mål for udeholdet nævner udeholdet', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL } }));
+      expect(screen.getByTestId('sidste-maal')).toHaveTextContent('(F.C. København)');
+      expect(screen.getByTestId('sidste-maal')).not.toHaveTextContent('AGF');
+    });
+    it('passer målets stilling ikke på tallet, vises INGEN linje (en forkert «sidste» er ikke sand dæmpet)', () => {
+      setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL, home: 0, away: 1 } }));
+      expect(screen.queryByTestId('sidste-maal')).toBeNull();
+    });
+    it('dæmpes ved slutfløjt og forældet — står i pausen', () => {
+      const a = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'slut', sidsteMaal: { ...MAAL } }));
+      expect(a.getByTestId('sidste-maal').className).toContain('match-card__live-maal--doed');
+      a.unmount();
+      const b = setup({ liveHeartbeatAt: NU - 30 * 60000 }, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL } }));
+      expect(b.getByTestId('sidste-maal').className).toContain('match-card__live-maal--doed');
+      b.unmount();
+      const c = setup(frisk, '/spil/sl', kampe({ ...UR, status: 'pause', minut: null, sidsteMaal: { ...MAAL } }));
+      expect(c.getByTestId('sidste-maal').className).not.toContain('--doed');
+    });
+    it('står der en målliste (liveMaal), vises sidste-mål-linjen IKKE — aldrig to målvisninger', () => {
+      const { container } = setup(frisk, '/spil/sl', kampe({ ...UR, sidsteMaal: { ...MAAL } }, {
+        liveMaal: { maal: [{ hold: 'home', minut: 10, scorer: 'Hansen' }], annullerede: [], at: NU },
+      }));
+      expect(screen.queryByTestId('sidste-maal')).toBeNull();
+      expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
+    });
+  });
+
   // Panelet vælger kampen ÉN gang ved montering. Tipper man sin første kamp,
   // mens panelet står åbent, gik listen fra tom til fyldt uden at valget fulgte
   // med — og <select> viste den første kamp, mens state stadig var tom. Så

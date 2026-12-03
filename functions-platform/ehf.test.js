@@ -2,7 +2,8 @@
 // Fixtures er ÆGTE tickersvar fra 3/12 2026, beskåret til de felter, ehf.js
 // læser: TUR-GRE færdig (24-22, 12-10 ved pausen — ejeren har bekræftet),
 // DEN-ESP live (16-11, 26:16 i 1. halvleg), HUN-MNE før kampstart og UKR-FRA
-// planlagt (9/12).
+// planlagt (9/12). HUN-MNE live (9-11, 19:54 i 1. halvleg) bærer de sidste
+// ti hændelser — mål, skud, dubletter — til kampuret og sidste målscorer.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import { readFileSync } from 'fs';
@@ -10,17 +11,19 @@ import { readFileSync } from 'fs';
 const require = createRequire(import.meta.url);
 const {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, kendtId, erKnockout, vores, _nulstil, _cacheStoerrelse,
+  minutAf, sidsteMaalAf, MAKS_KAMPUR_MIN, MAKS_NAVN, loebAf, rigtigeMaal,
   TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 } = require('./ehf');
 const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
-const { syncResultsCore, syncLiveCore } = require('./superligaSync');
+const { syncResultsCore, syncLiveCore, sammeMaal } = require('./superligaSync');
 
 const fx = (navn) => JSON.parse(readFileSync(new URL(`./fixtures/${navn}.json`, import.meta.url)));
 const TUR_GRE = fx('ehf-tur-gre-slut');
 const DEN_ESP = fx('ehf-den-esp-live');
 const HUN_MNE_FOER = fx('ehf-hun-mne-foer');
+const HUN_MNE_LIVE = fx('ehf-hun-mne-live');
 const UKR_FRA = fx('ehf-ukr-fra-planlagt');
 const program = JSON.parse(readFileSync(new URL('../scripts/haandbold-em2026-damer-program.json', import.meta.url)));
 
@@ -303,7 +306,11 @@ describe('ehf.hentLive', () => {
   it('DEN-ESP live: 16-11, foerste, og i stadigIGang', async () => {
     const f = tickerFetch({ [ID(14)]: DEN_ESP });
     const { events, stadigIGang } = await ehf.hentLive(SYNC, f, [kamp('r1-den-esp', KO_DEN_ESP)], NU);
-    expect(events).toEqual([{ sourceKey: 'r1-den-esp', home: 16, away: 11, status: 'foerste', statusRaw: '1st Half 1' }]);
+    // 26:16 er det 27. minut. Fixturet har ingen hændelser → intet sidste mål,
+    // men nøglen står der som null (kernen skriver med merge).
+    expect(events).toEqual([{
+      sourceKey: 'r1-den-esp', home: 16, away: 11, status: 'foerste', statusRaw: '1st Half 1', minut: 27, sidsteMaal: null,
+    }]);
     expect([...stadigIGang]).toEqual(['r1-den-esp']);
   });
   it('vendt dokument (Spanien–Danmark) får stillingen fra sin egen side', async () => {
@@ -695,4 +702,519 @@ describe('TM: overlevende mutanter', () => {
   it('svar uden events (men med livescores) kaster', async () => {
     await expect(ehf.hentLive(SYNC, tickerFetch({ [ID(14)]: { lineup: {}, livescores: [] } }), [kamp('r1-den-esp', KO_DEN_ESP)], NU)).rejects.toThrow(/formatet/);
   });
+});
+
+// ---------------------------------------------------------------------------
+// KAMPUR OG SIDSTE MÅL (ejerens ønske 3/12 2026: «skrive tiden fra kampen» og
+// «sidste målscorer»).
+// ---------------------------------------------------------------------------
+describe('minutAf — kampuret som påbegyndt minut', () => {
+  it('minutter:sekunder, også uden nulpolstring ("2:5" er 125 s → 3, ikke 2:50 → 3 ved et uheld)', () => {
+    expect(minutAf('19:54')).toBe(20);
+    expect(minutAf('20:00')).toBe(20);
+    expect(minutAf('20:01')).toBe(21);
+    expect(minutAf('2:5')).toBe(3);
+    expect(minutAf('2:0')).toBe(2); // "2:0" er 120 s (som "60:0" i tickeren) — ikke 2:00-misforstået som 2,0 min + 1
+    expect(minutAf('0:00')).toBe(1);
+    expect(minutAf(' 32:8 ')).toBe(33);
+  });
+  it('loftet er 80 minutter (to gange forlænget), og grænsen er bogstavelig', () => {
+    expect(MAKS_KAMPUR_MIN).toBe(80);
+    expect(minutAf('80:00')).toBe(80);
+    expect(minutAf('79:01')).toBe(80);
+    expect(minutAf('80:01')).toBeNull();
+  });
+  it('alt andet end mm:ss er intet minut', () => {
+    for (const v of ['-', '', '12:60', '12', '1234:00', '12:345', 'ab:cd', null, undefined, 1200, { toString: () => '12:00' }]) {
+      expect(minutAf(v)).toBeNull();
+    }
+  });
+});
+
+describe('sidste målscorer', () => {
+  const NU = KO_HUN_MNE + 24 * 60000;
+  const kopi = () => JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+  // _nulstil først: svar-cachen deler et svar i 30 s, og testene her spørger
+  // flere gange om samme id med ændrede svar.
+  const live = async (d, docId = 'r1-hun-mne') => (_nulstil(), await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: d }), [kamp(docId, KO_HUN_MNE)], NU)).events[0];
+
+  it('ægte svar ved 19:54: 9-11, 20. minut, Matea Šošo for Montenegro (ude)', async () => {
+    const ev = await live(HUN_MNE_LIVE);
+    expect(ev).toMatchObject({ home: 9, away: 11, status: 'foerste', minut: 20 });
+    expect(ev.sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'away', minut: 20, home: 9, away: 11, loeb: 1 });
+  });
+  it('vendt dokument: siden og stillingen følger dokumentet', async () => {
+    const ev = await live(HUN_MNE_LIVE, 'r1-mne-hun');
+    expect(ev).toMatchObject({ home: 11, away: 9 });
+    expect(ev.sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'home', minut: 20, home: 11, away: 9, loeb: 1 });
+  });
+  it('en skygge uden action og en «TO»-forløber med næste scorers navn vælges ALDRIG (QC B1)', async () => {
+    // Mønstret fra TUR-GRE: order 167 «TO, GOAL, 16-15, Gökdemir (TUR)» lå
+    // lige før 168 «SHOT, GOAL, 17-15, Gökdemir» — men 16-15 var GRE's mål.
+    // Her: en HUN-forløber på 9-11 med størst order. Valgtes den, stod der
+    // «Horváth (Ungarn)» under et mål, Montenegro scorede.
+    const d = kopi();
+    const forloeber = JSON.parse(JSON.stringify(d.events[0].actions.action.find((x) => x.order === 71)));
+    Object.assign(forloeber, { order: 99, action: 'TO', result: 'GOAL', scoreH: 9, scoreA: 11, when: '19:58' });
+    const skygge = { ...JSON.parse(JSON.stringify(forloeber)), order: 100 };
+    delete skygge.action;
+    d.events[0].actions.action.push(forloeber, skygge);
+    expect((await live(d)).sidsteMaal).toMatchObject({ navn: 'Matea Šošo', side: 'away' });
+  });
+  it('største order vinder, ikke listens rækkefølge', async () => {
+    const d = kopi();
+    d.events[0].actions.action.reverse();
+    expect((await live(d)).sidsteMaal).toMatchObject({ navn: 'Matea Šošo' });
+  });
+  it('målets stilling skal være PRÆCIS stillingen — begge sider, ikke summen', async () => {
+    const d = kopi();
+    // Hændelserne halter: seneste mål står på 9-10, stillingen siger 9-11.
+    d.events[0].actions.action = d.events[0].actions.action.filter((x) => x.order !== 75);
+    expect((await live(d)).sidsteMaal).toBeNull();
+    // Samme sum, byttede sider: 11-9 ≠ 9-11.
+    const e = kopi();
+    const m = e.events[0].actions.action.find((x) => x.order === 75);
+    Object.assign(m, { scoreH: 11, scoreA: 9 });
+    expect((await live(e)).sidsteMaal).toBeNull();
+  });
+  it('scoreren er atleten med rollen SCR, ikke den første (assisten kan stå først)', async () => {
+    const d = kopi();
+    const m = d.events[0].actions.action.find((x) => x.order === 75);
+    const atl = m.competitor[0].composition.athlete;
+    atl.unshift({ role: 'ASSIST', description: { givenName: 'Assist', familyName: 'Spiller' } });
+    expect((await live(d)).sidsteMaal.navn).toBe('Matea Šošo');
+    // Uden en SCR er der ingen scorer — og så intet sidste mål.
+    for (const a of atl) if (a.role === 'SCR') a.role = 'GK';
+    expect((await live(d)).sidsteMaal).toBeNull();
+  });
+  it('et hold, der ikke er i kampen, eller et minut, der ikke kan læses → intet sidste mål', async () => {
+    const d = kopi();
+    d.events[0].actions.action.find((x) => x.order === 75).competitor[0].organisation = 'NOR';
+    expect((await live(d)).sidsteMaal).toBeNull();
+    const e = kopi();
+    e.events[0].actions.action.find((x) => x.order === 75).when = '-';
+    expect((await live(e)).sidsteMaal).toBeNull();
+  });
+  it('navnet: kun strenge, trimmet og klippet til 40 tegn', async () => {
+    expect(MAKS_NAVN).toBe(40);
+    const d = kopi();
+    const ds = d.events[0].actions.action.find((x) => x.order === 75).competitor[0].composition.athlete.find((a) => a.role === 'SCR').description;
+    ds.givenName = ` ${'x'.repeat(60)} `;
+    expect((await live(d)).sidsteMaal.navn).toBe('x'.repeat(40));
+    ds.givenName = { toString: () => 'Ondsindet' };
+    ds.familyName = ' Šošo ';
+    expect((await live(d)).sidsteMaal.navn).toBe('Šošo');
+    ds.familyName = 7;
+    expect((await live(d)).sidsteMaal).toBeNull();
+  });
+  it('mål uden for 0..99 fra kilden giver intet sidste mål', () => {
+    const t = laesTicker(HUN_MNE_LIVE);
+    t.sidste = { ...t.sidste, scoreH: -1 };
+    expect(sidsteMaalAf(t, 'lige', -1, 11)).toBeNull();
+  });
+  it('pausen: intet minut (uret står stille, kortet siger «ved pausen»), men sidste mål består', async () => {
+    const d = kopi();
+    d.livescores[0].matchStats = { time: '30:00', phase: 'Half time', state: 1 };
+    const ev = await live(d);
+    expect(ev.status).toBe('pause');
+    expect(ev.minut).toBeNull();
+    expect(ev.sidsteMaal).toMatchObject({ navn: 'Matea Šošo' });
+  });
+  it('forlænget spilletid (status ukendt) beholder sit minut — uret løber jo', async () => {
+    const d = kopi();
+    d.livescores[0].matchStats = { time: '63:12', phase: 'Extra time 1st half', state: 1 };
+    // Begge halvlege spillet (72-74), så fase-fallbacken ikke gætter «foerste».
+    d.events[0].phaseScores.push(
+      { periodId: 72, name: '1st half ended', scoreA: 9, scoreB: 11 },
+      { periodId: 73, name: '2nd Half', scoreA: 9, scoreB: 11 },
+      { periodId: 74, name: '2nd half ended', scoreA: 9, scoreB: 11 },
+    );
+    const ev = await live(d);
+    expect(ev.status).toBe('ukendt');
+    expect(ev.minut).toBe(64);
+  });
+  it('begge nøgler står ALTID på eventet, også som null (kernen fletter med merge)', async () => {
+    const d = kopi();
+    d.livescores[0].matchStats.time = 'nonsens';
+    d.events[0].actions.action = [];
+    const ev = await live(d);
+    expect(Object.prototype.hasOwnProperty.call(ev, 'minut')).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(ev, 'sidsteMaal')).toBe(true);
+    expect(ev.minut).toBeNull();
+    expect(ev.sidsteMaal).toBeNull();
+  });
+  it('evne-markøren: kun EHF har kampur', () => {
+    expect(ehf.kampur).toBe(true);
+    expect(Object.entries(PROVIDERS).filter(([, p]) => p.kampur === true).map(([k]) => k)).toEqual(['ehf']);
+  });
+});
+
+// --- Kernens skrivning af kampur og sidste mål ------------------------------
+//
+// Firestores merge FLETTER map-felter dybt: et underfelt, der ikke skrives
+// med, bliver stående. Den delte fakeDb ovenfor erstatter hele `live`, og den
+// kan derfor ikke se Quality Controls fund B2 — her flettes som Firestore.
+function fletDb(matchDocs) {
+  const db = fakeDb(matchDocs);
+  const docs = db._docs;
+  const flet = (gl, ny) => {
+    const ud = { ...(gl || {}) };
+    for (const [k, v] of Object.entries(ny)) {
+      ud[k] = v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && k === 'live'
+        ? { ...(gl?.[k] || {}), ...v } : v;
+    }
+    return ud;
+  };
+  db.batch = () => {
+    const ops = [];
+    return {
+      set(ref, data, opt) { expect(opt).toEqual({ merge: true }); ops.push([ref.__id, data]); },
+      update(ref, data) { ops.push([ref.__id, data]); },
+      async commit() { for (const [id, d] of ops) docs.set(id, flet(docs.get(id), d)); },
+    };
+  };
+  return db;
+}
+
+describe('kernen skriver kampur og sidste mål (EHF)', () => {
+  const DOC = 'r1-hun-mne';
+  const NU = KO_HUN_MNE + 24 * 60000;
+  const grund = { home: 'Ungarn', away: 'Montenegro', round: 1, kickoff: new Date(KO_HUN_MNE) };
+  const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 20, home: 9, away: 11, loeb: 1 };
+  const koer = async (db, svar, nowMs = NU) => {
+    _nulstil();
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    return syncLiveCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch({ [ID(2)]: svar }), nowMs, only,
+    });
+  };
+  const kopi = () => JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+
+  it('første skrivning: stilling, minut og sidste mål', async () => {
+    const db = fletDb({ [DOC]: { ...grund } });
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live).toEqual({
+      home: 9, away: 11, status: 'foerste', statusRaw: '1st Half 1', at: NU, minut: 20, sidsteMaal: MAAL,
+    });
+  });
+  it('samme stilling, samme minut, samme mål → INGEN skrivning (hver skrivning koster en læsning pr. klient)', async () => {
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'foerste', statusRaw: 'x', at: 1, minut: 20, sidsteMaal: { ...MAAL } } } });
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 0 });
+  });
+  it('kun minuttet flytter sig → skrives, men `at` (stillingens alder) står', async () => {
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'foerste', statusRaw: 'x', at: 1, minut: 19, sidsteMaal: { ...MAAL } } } });
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live).toMatchObject({ minut: 20, at: 1 });
+  });
+  it('kun det sidste mål flytter sig (fx scorerens navn rettet) → skrives', async () => {
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'foerste', statusRaw: 'x', at: 1, minut: 20, sidsteMaal: { ...MAAL, navn: 'M. Šošo' } } } });
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live.sidsteMaal).toEqual(MAAL);
+  });
+  it('B2: halter hændelserne efter stillingen, SLETTES den forrige scorer — den står ikke under det nye tal', async () => {
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 10, status: 'foerste', statusRaw: 'x', at: 1, minut: 19, sidsteMaal: { navn: 'Fanni Horváth', side: 'home', minut: 19, home: 9, away: 10 } } } });
+    const d = kopi();
+    d.events[0].actions.action = d.events[0].actions.action.filter((x) => x.order !== 75);
+    await koer(db, d);
+    const l = db._docs.get(DOC).live;
+    expect(l).toMatchObject({ home: 9, away: 11 });
+    expect(l.sidsteMaal).toBeNull();
+  });
+  it('B2: i pausen skrives minuttet som null — et gammelt «20′» bliver ikke stående', async () => {
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'foerste', statusRaw: 'x', at: 1, minut: 20, sidsteMaal: { ...MAAL } } } });
+    const d = kopi();
+    d.livescores[0].matchStats = { time: '30:00', phase: 'Half time', state: 1 };
+    expect(await koer(db, d)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live).toMatchObject({ status: 'pause', minut: null, sidsteMaal: MAAL });
+    // Og pausen falder til ro: minuttet er null i begge, så næste minut skrives intet.
+    expect(await koer(db, d, NU + 60000)).toMatchObject({ skrevet: 0 });
+  });
+});
+
+describe('slutfløjt bevarer kampuret og sidste mål (QC, P2 server-side)', () => {
+  it('TUR-GRE «Match ended» uden facit: status slut, minut og sidste mål står — kortet viser «ved slutfløjt» og en dæmpet linje', async () => {
+    const MAAL = { navn: 'Erika Zeneli', side: 'away', minut: 60, home: 24, away: 22 };
+    const db = fletDb({
+      'r1-tur-gre': {
+        home: 'Tyrkiet', away: 'Grækenland', round: 1, kickoff: new Date(KO_TUR_GRE),
+        live: { home: 24, away: 22, status: 'anden', statusRaw: 'x', at: 7, minut: 60, sidsteMaal: { ...MAAL } },
+      },
+    });
+    _nulstil();
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    const ud = await syncLiveCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch({ [ID(13)]: TUR_GRE }), nowMs: KO_TUR_GRE + 100 * 60000, only,
+    });
+    expect(ud).toMatchObject({ sluttet: 1 });
+    expect(db._docs.get('r1-tur-gre').live).toEqual({
+      home: 24, away: 22, status: 'slut', statusRaw: 'x', at: 7, minut: 60, sidsteMaal: MAAL,
+    });
+  });
+});
+
+describe('rentNavn — fjendtlige navne fra kilden (Security f/g)', () => {
+  const { rentNavn } = require('./ehf');
+  it('ensomt surrogat gøres helt (ellers faldt hele spillets live-batch)', () => {
+    const n = rentNavn('Matea\ud800');
+    expect(n).toBe('Matea�');
+    expect(n.isWellFormed()).toBe(true);
+  });
+  it('klip på kodepunkter deler aldrig et tegn', () => {
+    const n = rentNavn(`${'x'.repeat(39)}😀😀`);
+    expect(Array.from(n)).toHaveLength(40);
+    expect(n.isWellFormed()).toBe(true);
+    expect(n.endsWith('😀')).toBe(true);
+  });
+  it('bidi-, usynlige, kontrol- og linjeskift-tegn fjernes; mellemrum samles', () => {
+    expect(rentNavn('Ma\u202Etea\u200B  Šo\nšo\0')).toBe('Matea Šošo');
+    expect(rentNavn('A\u2028B\u2029C\u2066D\u2069')).toBe('ABCD');
+  });
+  it('uden et bogstav tilbage er det intet navn', () => {
+    for (const s of ['\u200B', '  ', '123', '\u202E\u202C', '', null, { toString: () => 'x' }]) expect(rentNavn(s)).toBe('');
+  });
+  it('end-to-end: et usynligt navn giver intet sidste mål — ikke «20′  (Montenegro)»', async () => {
+    _nulstil();
+    const d = JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+    const ds = d.events[0].actions.action.find((x) => x.order === 75).competitor[0].composition.athlete.find((a) => a.role === 'SCR').description;
+    ds.givenName = '\u200B';
+    ds.familyName = '\u200B';
+    const { events } = await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: d }), [kamp('r1-hun-mne', KO_HUN_MNE)], KO_HUN_MNE + 24 * 60000);
+    expect(events[0].sidsteMaal).toBeNull();
+  });
+  it('end-to-end: et ensomt surrogat i det RÅ svar (JSON-escape) ender velformet', async () => {
+    _nulstil();
+    const raa = JSON.stringify(HUN_MNE_LIVE).replaceAll('"familyName":"Šošo"', '"familyName":"Šošo\\ud800"');
+    expect(raa).toContain('\\ud800');
+    const { events } = await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: raa }), [kamp('r1-hun-mne', KO_HUN_MNE)], KO_HUN_MNE + 24 * 60000);
+    expect(events[0].sidsteMaal.navn).toBe('Matea Šošo�');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LØBET («Danmark har scoret 4 i træk») — ejerens ønske 3/12 2026 efter
+// Spilførers forslag. Kun af en ubrudt kæde, og løb og scorer af SAMME mål.
+// ---------------------------------------------------------------------------
+describe('løbet på sidste mål', () => {
+  const NU = KO_HUN_MNE + 24 * 60000;
+  const SKABELON = HUN_MNE_LIVE.events[0].actions.action.find((x) => x.order === 75);
+  const HOLD = { H: 'HUN', A: 'MNE' };
+  /** Et svar, hvis mål er præcis sekvensen af sider ('H'/'A'), stilling og fase efter sidste mål. */
+  function medSider(sider, { tweak } = {}) {
+    const d = JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+    let h = 0;
+    let a = 0;
+    const maal = [...sider].map((s, i) => {
+      if (s === 'H') h += 1; else a += 1;
+      const x = JSON.parse(JSON.stringify(SKABELON));
+      Object.assign(x, { order: 1000 + 10 * i, scoreH: h, scoreA: a, when: `${Math.min(i + 1, 59)}:00` });
+      x.competitor[0].organisation = HOLD[s];
+      return x;
+    });
+    d.events[0].actions.action = maal;
+    d.events[0].phaseScores = [{ periodId: 71, name: '1st Half', scoreA: 0, scoreB: 0 }, { periodId: 0, name: 'current', scoreA: h, scoreB: a }];
+    if (tweak) tweak(maal, d);
+    return d;
+  }
+  const live = async (d, docId = 'r1-hun-mne') => (_nulstil(), (await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: d }), [kamp(docId, KO_HUN_MNE)], NU)).events[0]);
+
+  it('ægte svar ved 19:54 (20 mål, kæden ubrudt fra 0-0): Montenegros 11. mål er ét i træk', async () => {
+    expect(rigtigeMaal(HUN_MNE_LIVE)).toHaveLength(20);
+    expect((await live(HUN_MNE_LIVE)).sidsteMaal.loeb).toBe(1);
+  });
+  it('tæller sidste holds mål i træk bagfra', async () => {
+    expect((await live(medSider('HAHHAAAA'))).sidsteMaal).toMatchObject({ side: 'away', loeb: 4, home: 3, away: 5 });
+    expect((await live(medSider('AAAH'))).sidsteMaal).toMatchObject({ side: 'home', loeb: 1 });
+    expect((await live(medSider('HHHHHH'))).sidsteMaal).toMatchObject({ side: 'home', loeb: 6 });
+    expect((await live(medSider('A'))).sidsteMaal).toMatchObject({ loeb: 1 });
+  });
+  it('vendt dokument: løbet er et rent tal — holdet følger sidsteMaal.side', async () => {
+    expect((await live(medSider('HAAA'), 'r1-mne-hun')).sidsteMaal).toMatchObject({ side: 'home', loeb: 3, home: 3, away: 1 });
+  });
+  it('listens rækkefølge er ligegyldig — order afgør', async () => {
+    expect((await live(medSider('HAAA', { tweak: (m) => m.reverse() }))).sidsteMaal.loeb).toBe(3);
+  });
+  it('et manglende mål i kæden → intet løb (men scoreren står)', async () => {
+    const ev = await live(medSider('HAAA', { tweak: (m) => m.splice(1, 1) }));
+    expect(ev.sidsteMaal).toMatchObject({ navn: 'Matea Šošo', loeb: null });
+  });
+  it('et dubleret mål (samme stilling to gange) → intet løb', async () => {
+    const ev = await live(medSider('HAAA', { tweak: (m) => m.splice(2, 0, { ...m[1], order: m[1].order + 5 }) }));
+    expect(ev.sidsteMaal.loeb).toBeNull();
+  });
+  it('to mål med samme order → intet løb (sortering og «sidste» kunne være uenige)', async () => {
+    const ev = await live(medSider('HAAA', { tweak: (m) => { m[2].order = m[1].order; } }));
+    expect(ev.sidsteMaal.loeb).toBeNull();
+  });
+  it('kæden skal starte i 0-0 — en beskåret liste giver scoreren, men intet løb', async () => {
+    // Første mål fjernet: listen starter i 1-1, men sidste mål (1-3) passer stadig på stillingen.
+    const ev = await live(medSider('HAAA', { tweak: (m) => m.shift() }));
+    expect(ev.sidsteMaal).toMatchObject({ navn: 'Matea Šošo', home: 1, away: 3, loeb: null });
+  });
+  it('K1: stillingens trin og scorerens hold uenige → intet løb, aldrig «4 i træk · seneste [modstander]»', async () => {
+    const ev = await live(medSider('HAAAA', { tweak: (m) => { m[4].competitor[0].organisation = 'HUN'; } }));
+    // Scoreren er nu ungarsk (siden følger organisationen), men stillingen steg på MNE's side.
+    expect(ev.sidsteMaal).toMatchObject({ side: 'home', loeb: null });
+  });
+  it('loebAf kræver, at kædens sidste led ER det viste mål', () => {
+    const t = laesTicker(medSider('HAAA'));
+    expect(loebAf(t, 1, 3)).toBe(3);
+    expect(loebAf({ ...t, sidste: { ...t.sidste } }, 1, 3)).toBeNull();
+    expect(loebAf(t, 1, 4)).toBeNull();
+    // Hver side af slutstillingen for sig (rå retning): 2-3 og 1-4 mod kædens 1-3.
+    expect(loebAf(t, 2, 3)).toBeNull();
+    expect(loebAf({ ...t, maal: [] }, 0, 0)).toBeNull();
+  });
+
+  it('K2: kernen skriver loeb: null, når kæden bryder — et gammelt «4 i træk» står ikke tilbage', async () => {
+    const DOC = 'r1-hun-mne';
+    const db = fletDb({
+      [DOC]: {
+        home: 'Ungarn', away: 'Montenegro', round: 1, kickoff: new Date(KO_HUN_MNE),
+        live: { home: 1, away: 3, status: 'foerste', statusRaw: 'x', at: 1, minut: 4, sidsteMaal: { navn: 'Matea Šošo', side: 'away', minut: 4, home: 1, away: 3, loeb: 4 } },
+      },
+    });
+    _nulstil();
+    const d = medSider('HAAA', { tweak: (m) => m.splice(1, 1) });
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    const ud = await syncLiveCore(db, FV, { gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: tickerFetch({ [ID(2)]: d }), nowMs: NU, only });
+    expect(ud).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live.sidsteMaal).toMatchObject({ loeb: null });
+    // Og den falder til ro: samme svar igen giver ingen skrivning.
+    const ud2 = await syncLiveCore(db, FV, { gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: tickerFetch({ [ID(2)]: d }), nowMs: NU + 60000, only: [...db._docs].map(([id, data]) => ({ id, data })) });
+    expect(ud2).toMatchObject({ skrevet: 0 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TM: overlevende mutanter på kampur og sidste mål
+// ---------------------------------------------------------------------------
+describe('TM: kampur og sidste mål — overlevende mutanter', () => {
+  const NU = KO_HUN_MNE + 24 * 60000;
+  const kopi = () => JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+  const live = async (d, docId = 'r1-hun-mne') => (_nulstil(), await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: d }), [kamp(docId, KO_HUN_MNE)], NU)).events[0];
+  const skud75 = (d) => d.events[0].actions.action.find((x) => x.order === 75);
+
+  it('minutAf: 59 sekunder er gyldigt (grænsen er > 59, ikke > 58)', () => {
+    expect(minutAf('12:59')).toBe(13);
+    expect(minutAf('12:60')).toBeNull();
+  });
+  it('et mål med ikke-heltals order (streng) vælges aldrig, selv med størst tal', async () => {
+    const d = kopi();
+    const x = JSON.parse(JSON.stringify(skud75(d)));
+    // Ungarn på 9-10: ville (som streng "999" > 75) vinde og vise forkert scorer.
+    Object.assign(x, { order: '999', scoreH: 9, scoreA: 10 });
+    d.events[0].actions.action.push(x);
+    expect((await live(d)).sidsteMaal).toMatchObject({ navn: 'Matea Šošo', side: 'away', away: 11 });
+  });
+  it('konsistens: HJEMMESIDEN alene skal også passe (8-11 mod stilling 9-11 → intet)', async () => {
+    const d = kopi();
+    skud75(d).scoreH = 8;
+    expect((await live(d)).sidsteMaal).toBeNull();
+  });
+  it('side: scorer fra tickerens hjemmehold er "home" i lige dokument og "away" i vendt', async () => {
+    const d = kopi();
+    skud75(d).competitor[0].organisation = 'HUN';
+    expect((await live(d)).sidsteMaal).toMatchObject({ side: 'home', home: 9, away: 11 });
+    expect((await live(d, 'r1-mne-hun')).sidsteMaal).toMatchObject({ side: 'away', home: 11, away: 9 });
+  });
+  it('udeholdets mål: scoreA skal være et gyldigt mål (-1 afvises, også når hjemmesiden er gyldig)', () => {
+    const t = laesTicker(HUN_MNE_LIVE);
+    t.sidste = { ...t.sidste, scoreA: -1 };
+    expect(sidsteMaalAf(t, 'lige', 9, -1)).toBeNull();
+  });
+  it('navnet: fornavn og efternavn trimmes hver for sig (ingen dobbelt mellemrum)', async () => {
+    const d = kopi();
+    const ds = skud75(d).competitor[0].composition.athlete.find((a) => a.role === 'SCR').description;
+    ds.givenName = 'Matea  ';
+    ds.familyName = 'Šošo';
+    expect((await live(d)).sidsteMaal.navn).toBe('Matea Šošo');
+    ds.givenName = 'Matea';
+    ds.familyName = '  Šošo';
+    expect((await live(d)).sidsteMaal.navn).toBe('Matea Šošo');
+  });
+});
+
+describe('TM: sammeMaal', () => {
+  const M = { navn: 'Matea Šošo', side: 'away', minut: 20, home: 9, away: 11 };
+  it('null, undefined og udeladt er ens; null mod et mål er forskelligt (begge veje)', () => {
+    expect(sammeMaal(null, null)).toBe(true);
+    expect(sammeMaal(undefined, null)).toBe(true);
+    expect(sammeMaal(null, undefined)).toBe(true);
+    expect(sammeMaal(undefined, undefined)).toBe(true);
+    expect(sammeMaal(null, M)).toBe(false);
+    expect(sammeMaal(M, null)).toBe(false);
+    expect(sammeMaal(undefined, M)).toBe(false);
+    expect(sammeMaal(M, undefined)).toBe(false);
+  });
+  it('hvert felt for sig tæller: navn, side, minut, home, away', () => {
+    expect(sammeMaal(M, { ...M })).toBe(true);
+    for (const ændring of [{ navn: 'X' }, { side: 'home' }, { minut: 21 }, { home: 8 }, { away: 10 }, { loeb: 3 }]) {
+      expect(sammeMaal(M, { ...M, ...ændring })).toBe(false);
+    }
+  });
+  it('løbet: null og udeladt er ens (gamle dokumenter); et tal mod null er forskelligt (QC K2)', () => {
+    expect(sammeMaal(M, { ...M, loeb: null })).toBe(true);
+    expect(sammeMaal({ ...M, loeb: 4 }, { ...M, loeb: null })).toBe(false);
+    expect(sammeMaal({ ...M, loeb: null }, { ...M, loeb: 4 })).toBe(false);
+    expect(sammeMaal({ ...M, loeb: 4 }, { ...M, loeb: 4 })).toBe(true);
+  });
+});
+
+describe('TM: kernen — ændringsdetektion', () => {
+  const DOC = 'r1-hun-mne';
+  const NU = KO_HUN_MNE + 24 * 60000;
+  const grund = { home: 'Ungarn', away: 'Montenegro', round: 1, kickoff: new Date(KO_HUN_MNE) };
+  const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 20, home: 9, away: 11, loeb: 1 };
+  const koer = async (db, svar, nowMs = NU) => {
+    _nulstil();
+    const only = [...db._docs].map(([id, data]) => ({ id, data }));
+    return syncLiveCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch({ [ID(2)]: svar }), nowMs, only,
+    });
+  };
+  const gl = (extra) => ({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'foerste', statusRaw: 'x', at: 1, minut: 20, sidsteMaal: { ...MAAL }, ...extra } } });
+
+  it('kun hjemmesiden flytter sig (minut og mål uændrede) → skrives, og `at` følger stillingen', async () => {
+    const db = fletDb(gl({ home: 8 }));
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live).toMatchObject({ home: 9, away: 11, at: NU });
+  });
+  it('kun udesiden flytter sig → skrives', async () => {
+    const db = fletDb(gl({ away: 10 }));
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+  });
+  it('kun halvlegen flytter sig → skrives', async () => {
+    const db = fletDb(gl({ status: 'anden' }));
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live).toMatchObject({ status: 'foerste', at: NU });
+  });
+  it('et ældre live-felt UDEN minut/sidsteMaal-nøgler og et nu-null-ur (pause) giver ingen ny skrivning', async () => {
+    // Alle felter ens, men dokumentet har aldrig fået nøglerne: undefined og null er «intet».
+    const d = JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+    d.livescores[0].matchStats = { time: '30:00', phase: 'Half time', state: 1 };
+    d.events[0].actions.action = [];
+    const db = fletDb({ [DOC]: { ...grund, live: { home: 9, away: 11, status: 'pause', statusRaw: 'Half time 1', at: 1 } } });
+    expect(await koer(db, d)).toMatchObject({ skrevet: 0 });
+  });
+  it('mål gik fra et scorer til intet (null) → skrives, og det gamle mål slettes', async () => {
+    const d = JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+    d.events[0].actions.action = [];
+    const db = fletDb(gl({}));
+    expect(await koer(db, d)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live.sidsteMaal).toBeNull();
+  });
+  it('intet mål → et mål (null → objekt) skrives', async () => {
+    const db = fletDb(gl({ sidsteMaal: null }));
+    expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+    expect(db._docs.get(DOC).live.sidsteMaal).toEqual(MAAL);
+  });
+  it.each([['side', { side: 'home' }], ['minut', { minut: 19 }], ['home', { home: 8 }], ['away', { away: 10 }]])(
+    'kun målets %s er anderledes → skrives', async (_n, ændring) => {
+      const db = fletDb(gl({ sidsteMaal: { ...MAAL, ...ændring } }));
+      expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
+      expect(db._docs.get(DOC).live.sidsteMaal).toEqual(MAAL);
+    });
 });

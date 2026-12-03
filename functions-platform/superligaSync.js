@@ -303,6 +303,18 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
 }
 
 /**
+ * Er to «sidste mål» det samme? null/udeladt er ens; ellers sammenlignes de
+ * felter, kortet viser og gater på.
+ */
+function sammeMaal(x, y) {
+  const a = x ?? null;
+  const b = y ?? null;
+  if (a === null || b === null) return a === b;
+  return a.navn === b.navn && a.side === b.side && a.minut === b.minut
+    && a.home === b.home && a.away === b.away && (a.loeb ?? null) === (b.loeb ?? null);
+}
+
+/**
  * Levende stilling på kampe, der er i gang lige nu.
  *
  * Skriver KUN til feltet `live` — aldrig result, homeGoals, awayGoals eller
@@ -371,20 +383,34 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
     // Skriv KUN når stillingen eller halvlegen faktisk har flyttet sig. Hvert
     // kampdokument lyttes på af hver åben browser, så en skrivning uden
     // ændring koster én læsning pr. klient — og under en kamp sidder folk der.
-    if (f && f.home === e.home && f.away === e.away && f.status === e.status) continue;
-    batch.set(matchesCol.doc(id), {
-      live: {
-        home: e.home,
-        away: e.away,
-        status: e.status,
-        // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet af
-        // provideren: feltet kommer fra en fremmed kilde og udleveres til
-        // alle klienter. Det renderes ikke i dag — og skal ikke kunne blive
-        // en fælde for den, der en dag beslutter at vise det.
-        statusRaw: e.statusRaw,
-        at: nowMs,
-      },
-    }, { merge: true });
+    //
+    // KAMPUR OG SIDSTE MÅL (kun kilder, der sender nøglerne — i dag EHF)
+    // sammenlignes med, ellers ville uret aldrig blive skrevet. Kilder UDEN
+    // nøglerne skriver præcis som før. Nøglen skrives også som null: med
+    // merge fletter Firestore dybt, og et udeladt felt ville lade den forrige
+    // scorer stå under en ny stilling.
+    const harUr = Object.prototype.hasOwnProperty.call(e, 'minut');
+    const harMaal = Object.prototype.hasOwnProperty.call(e, 'sidsteMaal');
+    const stillingSamme = !!f && f.home === e.home && f.away === e.away && f.status === e.status;
+    if (stillingSamme
+      && (!harUr || (f.minut ?? null) === (e.minut ?? null))
+      && (!harMaal || sammeMaal(f.sidsteMaal, e.sidsteMaal))) continue;
+    const live = {
+      home: e.home,
+      away: e.away,
+      status: e.status,
+      // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet af
+      // provideren: feltet kommer fra en fremmed kilde og udleveres til
+      // alle klienter. Det renderes ikke i dag — og skal ikke kunne blive
+      // en fælde for den, der en dag beslutter at vise det.
+      statusRaw: e.statusRaw,
+    };
+    // `at` er hvornår STILLINGEN sidst flyttede sig — ikke uret. Et skift af
+    // minuttet alene lader den stå (merge bevarer den gamle værdi).
+    if (!stillingSamme) live.at = nowMs;
+    if (harUr) live.minut = e.minut ?? null;
+    if (harMaal) live.sidsteMaal = e.sidsteMaal ?? null;
+    batch.set(matchesCol.doc(id), { live }, { merge: true });
     skrevet += 1;
   }
 
@@ -984,7 +1010,7 @@ module.exports = {
   GAME_ID, SEASON_ID, TOURNAMENT_ID, STAGE_ID,
   outcomeFromScore, matchDocId, resultsUrl, syncResultsCore, pendingMatches, WINDOW_MS,
   skalMeldeLiveTavs, kampeMedLevendeStilling, erIGang, liveTavsBesked, tjekLivePuls, LIVE_STALE_MS,
-  liveUrl, liveStatus, syncLiveCore,
+  liveUrl, liveStatus, syncLiveCore, sammeMaal,
   standingsUrl, syncStandingsCore, runScheduledSync, runScheduledSyncAll,
   syncKickoffsCore, strandedMatches, allMatches,
   syncXgCore, XG_LOFT, XG_BUDGET_MS,

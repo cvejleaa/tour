@@ -375,6 +375,29 @@ PR-teksten, ikke her.
   eksklusion på en tilstandsværdi (`state===2`), der kan vise sig også at
   gælde pausen.
 
+- **En hændelsesliste kan bære SKYGGE-hændelser med samme resultat-mærke**
+  (EHF-tickerens `result:'GOAL'` findes også på en forløber-/dublet-hændelse,
+  der ikke flytter stillingen — og forløberen kan have STØRST `order` et
+  øjeblik). «N mål mangler felt X» kan betyde «N er dubletter»: tæl mod
+  stillingen (antal distinkte stillinger = mål i alt). Et sum-tjek fanger
+  ikke en forløber, der står på den GAMLE stilling — filtrér på den hændelse,
+  der faktisk flytter tallet, og vælg navnet på ROLLEN (scorer), ikke `[0]`.
+- **`set({map:{…}}, {merge:true})` DYB-fletter: et udeladt underfelt er ikke
+  slettet.** «Udelad, når det er ukendt» efterlader den gamle værdi (frosset
+  minut i forlængelsen, forrige scorer under ny stilling), og en sammenligning
+  `undefined !== gammel` skriver hvert minut uden at hele. Kræv eksplicit
+  null/delete og normaliseret ændringsdetektion.
+- **En RELATIV/tilstands-værdi i en forældet tilstand siger intet om alderen**
+  («sidst 25′» kan læses som «de sidste 25 minutter»): når pulsen er død, er
+  vægurets tid den eneste ærlige note.
+- **Et AFLEDT felt (løb, tæller) af en hændelsesliste skal bindes til SAMME
+  objekt som det felt, det vises sammen med** (identitet `kæde[-1] === sidste`,
+  samme organisation→side-regel som scoreren) — ellers kan linjen sige «Danmark
+  har scoret 4 i træk · seneste [norsk spiller]». Kræv strengt stigende
+  `order`, kæde fra 0-0, og `null` frem for gæt. En nøgle, der flettes, skrives
+  ALTID (også null), og kernens `sammeMaal` skal dække den med en test, der
+  holder ALLE andre felter ens (ellers redder minut-ændringen testen).
+
 ## Nye tal og ny skala på en eksisterende flade
 
 - **Et nyt aggregat-tal skal komme af den samme KILDE som fladens

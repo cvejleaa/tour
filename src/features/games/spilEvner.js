@@ -56,6 +56,13 @@ export const KVOTE_SPIL = new Set([]);
 // ticker leverer den (ehf.js hentLive) — dame-EM har live fra 3/12 2026.
 export const LIVE_PROVIDERE = new Set(['pulselive', 'superliga', 'ehf']);
 
+// Kilder, hvis live-stilling også bærer KAMPURET og SIDSTE MÅL (`minut`,
+// `sidsteMaal` på live-feltet). Spejles mod serverens markør `kampur: true`
+// på provideren (ehf.js). Fladerne: kortets note under tallet og
+// sidste-mål-linjen (data-drevne, FootballTip.jsx) og guidens live-afsnit
+// (FootballHelp.jsx, gatet her).
+export const LIVE_KAMPUR_PROVIDERE = new Set(['ehf']);
+
 // Spil med KAMPDETALJER fra livescore (halvleg, målscorere, tilskuertal).
 //
 // NØGLET PÅ SPILLET, ikke på provideren — som den eneste af listerne her, og
@@ -114,6 +121,16 @@ export function harXg(game) {
  */
 export function harLiveStilling(game) {
   return LIVE_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Viser live-kortet kampuret og sidste målscorer (i stedet for klokkeslættet
+ * for seneste opdatering)?
+ * @param {{sync?: {provider?: string}}} game
+ * @returns {boolean}
+ */
+export function harLiveKampur(game) {
+  return LIVE_KAMPUR_PROVIDERE.has(game?.sync?.provider);
 }
 
 /**

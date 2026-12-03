@@ -14,7 +14,7 @@ import { fmtDec, fmtPoints, fmtSignedPoints } from '../../../lib/daNum';
 // Rubrik-navnene HENTES og skrives ikke af. Ellers hedder de noget andet på
 // hjælpesiden end på skærmen, næste gang et ord ændres — præcis den drift,
 // denne fils formål er at undgå.
-import { harXg, harKampdetaljer, harLiveStilling } from '../spilEvner';
+import { harXg, harKampdetaljer, harLiveStilling, harLiveKampur } from '../spilEvner';
 import { RUBRIKKER } from './PointOpdeling';
 import { chanceDelTekst, indsatsTekst } from './TipsHistorik';
 import { harLandeflag } from './teamInfo';
@@ -27,6 +27,7 @@ import {
   harFaseKalender, harKnockout, rundeKort, rundeOrd, rundeOrdene, sidsteKalenderRunde, kortDato, fmtFaseStart,
 } from '../../../lib/faser';
 import { knockoutRegel, stillingTekst, AFGJORT_KORT, AFGJORT_NAVN } from '../../../lib/facit';
+import { LOEB_MIN } from './footballRounds';
 
 
 /**
@@ -179,6 +180,7 @@ export default function FootballHelp({ game }) {
   const gp = grupper ? game.grupper : null;
   const faseBestemt = (navn) => ((game.faser || []).find((f) => f.navn === navn)?.bestemt || navn).toLowerCase();
   const live = harLiveStilling(game);
+  const kampur = harLiveKampur(game);
   const ko = harKnockout(game);
   const startOrd = kal ? 'startdag' : 'startrunde';
   const startOrdet = kal ? 'startdagen' : 'startrunden';
@@ -225,8 +227,24 @@ export default function FootballHelp({ game }) {
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Mens kampen spilles:</strong> Stillingen står mellem holdnavnene med et rødt
             {' '}<em>DIREKTE</em> og halvlegen, og den opdaterer sig selv hvert minut — du behøver ikke
-            hente siden igen. Under tallet står klokkeslættet for seneste opdatering; holder den op med at
-            komme, siger kortet det i stedet for at lade som ingenting.
+            hente siden igen.
+            {/* Kampur-kilder (dame-EM) viser kampuret og sidste målscorer i
+                stedet for klokkeslættet — guiden følger kortet. */}
+            {kampur ? (
+              <>
+                {' '}Under tallet står kampuret: det minut, kampen var nået til ved seneste opdatering (det
+                kan halte et minut efter). Står uret stille, er tiden stoppet, fx ved en timeout. I pausen
+                står der <em>ved pausen</em>. Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret
+                {' '}{LOEB_MIN} eller flere i træk, står løbet der også. Holder opdateringerne
+                op med at komme, skifter uret til klokkeslættet for den sidste, og kortet siger det i stedet
+                for at lade som ingenting.
+              </>
+            ) : (
+              <>
+                {' '}Under tallet står klokkeslættet for seneste opdatering; holder den op med at
+                komme, siger kortet det i stedet for at lade som ingenting.
+              </>
+            )}
           </li>
           )}
           {live ? (

@@ -1876,3 +1876,12 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
 - **Paritetsscript mod den gamle kode virker:** jeg kørte den gamle inline-mailskabelon (hentet fra base-commit) mod `puljeRykMail` — byte-identisk for SL/PL, med og uden deadline. Gør det for hver «uændret byte for byte»-påstand, hvor testens egen `gammel()` kunne være en kopi med samme fejl.
 
 - **Highlightly/kvote-vagt (f3f0863, 2026-12-03): 27 af ~120 mutanter overlevede.** Mønstre: (1) et symmetrisk fixture skjuler byt-fejl — flip-testen brugte 30-30, så "mål ikke byttet i den vendte udsendelse" overlevede; brug ULIGE tal. (2) Kun én retning testet af en retningsbundet gate (kun r15-esp-den, aldrig den-esp). (3) Valgfri parameter (fetchForSpil {manuel}) sendt videre uden test af at flaget når vagten. (4) catch-and-warn rundt om skrivning ("svaret er betalt") uden test af at fejlen sluges. (5) Fraværs-assertion manglede for ikke-kvote-spil i "Intet manglede". (6) FieldValue.delete-gren i `...(cond ? {slut: delete} : {})` kan fjernes helt hvis fakeDb ikke assertér sentinel — fakeDb i highlightly.test.js giver "__del". Tip: mutationsharness med linjeformat (navn@@fil@@old@@new) — sandboxen afviser heredocs med apostrof/backtick/JSON-braces; brug placeholders SQ/BT/DL/NL.
+
+- **Ny hjælper i en kerne (fx `sammeMaal`) kan have NUL direkte tests, mens
+  hele ehf-suiten er grøn.** Kampur/sidste-mål (3524bf4): 9 mutanter af
+  `sammeMaal` (hvert felt, null/undefined) overlevede, fordi kernetestene kun
+  varierede ÉT felt (navn). Kør mutanterne mod ALLE test-filer, der rammer
+  kernen (`superligaSync.test.js`, `highlightly.test.js`), ikke kun den nye —
+  to "overlevere" var dræbt dér. Mønster: ændringsdetektion `a===b && c===d`
+  skal have én test pr. led, hvor KUN det led afviger. Gate-note i klienten
+  (`kampurNote`): test også kilden UDEN nøglen i pausen (SL) og status afbrudt.
