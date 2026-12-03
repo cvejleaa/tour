@@ -94,7 +94,9 @@ function SidsteMaal({ g, live, h, a }) {
         <span className="match-card__maal-label">Sidste mål</span>
         <span className="match-card__maal-post">
           <span className="match-card__maal-minut">{g.minut}′</span>
-          {' '}{g.navn}
+          {/* <bdi>: et navn med retningstegn må ikke kunne vende holdet efter
+              det (forsvar i dybden — serveren renser allerede, Security g). */}
+          {' '}<bdi>{g.navn}</bdi>
           {' '}<span className="match-card__maal-hold">({hold})</span>
         </span>
       </span>

@@ -953,3 +953,41 @@ describe('slutfløjt bevarer kampuret og sidste mål (QC, P2 server-side)', () =
     });
   });
 });
+
+describe('rentNavn — fjendtlige navne fra kilden (Security f/g)', () => {
+  const { rentNavn } = require('./ehf');
+  it('ensomt surrogat gøres helt (ellers faldt hele spillets live-batch)', () => {
+    const n = rentNavn('Matea\ud800');
+    expect(n).toBe('Matea�');
+    expect(n.isWellFormed()).toBe(true);
+  });
+  it('klip på kodepunkter deler aldrig et tegn', () => {
+    const n = rentNavn(`${'x'.repeat(39)}😀😀`);
+    expect(Array.from(n)).toHaveLength(40);
+    expect(n.isWellFormed()).toBe(true);
+    expect(n.endsWith('😀')).toBe(true);
+  });
+  it('bidi-, usynlige, kontrol- og linjeskift-tegn fjernes; mellemrum samles', () => {
+    expect(rentNavn('Ma\u202Etea\u200B  Šo\nšo\0')).toBe('Matea Šošo');
+    expect(rentNavn('A\u2028B\u2029C\u2066D\u2069')).toBe('ABCD');
+  });
+  it('uden et bogstav tilbage er det intet navn', () => {
+    for (const s of ['\u200B', '  ', '123', '\u202E\u202C', '', null, { toString: () => 'x' }]) expect(rentNavn(s)).toBe('');
+  });
+  it('end-to-end: et usynligt navn giver intet sidste mål — ikke «20′  (Montenegro)»', async () => {
+    _nulstil();
+    const d = JSON.parse(JSON.stringify(HUN_MNE_LIVE));
+    const ds = d.events[0].actions.action.find((x) => x.order === 75).competitor[0].composition.athlete.find((a) => a.role === 'SCR').description;
+    ds.givenName = '\u200B';
+    ds.familyName = '\u200B';
+    const { events } = await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: d }), [kamp('r1-hun-mne', KO_HUN_MNE)], KO_HUN_MNE + 24 * 60000);
+    expect(events[0].sidsteMaal).toBeNull();
+  });
+  it('end-to-end: et ensomt surrogat i det RÅ svar (JSON-escape) ender velformet', async () => {
+    _nulstil();
+    const raa = JSON.stringify(HUN_MNE_LIVE).replace('"familyName":"Šošo"', '"familyName":"Šošo\\ud800"');
+    expect(raa).toContain('\\ud800');
+    const { events } = await ehf.hentLive(SYNC, tickerFetch({ [ID(2)]: raa }), [kamp('r1-hun-mne', KO_HUN_MNE)], KO_HUN_MNE + 24 * 60000);
+    expect(events[0].sidsteMaal.navn).toBe('Matea Šošo�');
+  });
+});

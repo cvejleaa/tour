@@ -222,6 +222,22 @@ function sidsteMaalRaa(d) {
 }
 
 /**
+ * Et spillernavn fra kilden, gjort ufarligt at udlevere til alle klienter
+ * (Security f/g, 3/12 2026):
+ * - kontrol-, format- (bidi, usynlige) og linjeskift-tegn fjernes — et RLO
+ *   kunne ellers vende «(Holdnavn)» og pege på det forkerte hold;
+ * - ensomme surrogater gøres hele (toWellFormed): Firestores protobuf skrev
+ *   ugyldig UTF-8 for en kort streng, og hele spillets live-batch faldt;
+ * - klippes på KODEPUNKTER, så et klip aldrig deler et tegn;
+ * - uden et eneste bogstav tilbage er det intet navn ('' → intet sidste mål).
+ */
+function rentNavn(s) {
+  const ren = tekst(s).toWellFormed().replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  const klip = Array.from(ren).slice(0, MAKS_NAVN).join('').trim();
+  return /\p{L}/u.test(klip) ? klip : '';
+}
+
+/**
  * Sidste mål i DOKUMENTETS retning, eller null:
  * `{ navn, side: 'home'|'away', minut, home, away }`.
  *
@@ -246,7 +262,7 @@ function sidsteMaalAf(t, r, home, away) {
   const atleter = c?.composition?.athlete;
   const scr = Array.isArray(atleter) ? atleter.find((a) => a?.role === 'SCR') : null;
   const ds = scr?.description || {};
-  const navn = `${tekst(ds.givenName).trim()} ${tekst(ds.familyName).trim()}`.trim().slice(0, MAKS_NAVN);
+  const navn = rentNavn(`${tekst(ds.givenName)} ${tekst(ds.familyName)}`);
   const minut = minutAf(x.when);
   if (!navn || minut == null) return null;
   return { navn, side, minut, home: mh, away: ma };
@@ -553,7 +569,7 @@ const ehf = {
 
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
-  minutAf, sidsteMaalAf, sidsteMaalRaa, MAKS_KAMPUR_MIN, MAKS_NAVN,
+  minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, MAKS_KAMPUR_MIN, MAKS_NAVN,
   hentTicker, docPar, vores, _nulstil, _cacheStoerrelse,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,

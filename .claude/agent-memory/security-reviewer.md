@@ -2159,6 +2159,15 @@
   importerer svg som URL): `scratchpad/sec-flag/poc/poc.mjs`, 22/22 inkl. kontrol.
 
 
+- **EHF kampur/sidste mål (3524bf4) — type- og strukturgift** (sec-kampur/poc.cjs,
+  26 checks, ehf.js + syncLiveCore mod emulator): navne er kun strenge
+  (objekt/{toString:null}/array/tal → ''), klippes til 40 UTF-16-enheder,
+  description-streng, athlete-objekt, competitor-streng/[null], events[0]=null,
+  action-liste med null/tal/order 1e308, when/time {toString:null},
+  organisation '__proto__' → INGEN kast, null-mål. 40k GOAL-hændelser (2 MB) =
+  16 ms. live-feltet ≈ 200 B uanset kilde. Skrivning højst 1 pr. kamp pr.
+  kørsel; samme svar → 0. matches skrives kun af globalAdmin (regel 907-911).
+
 ## Åbne observationer (ikke sårbarheder, men kend tallene)
 
 - **`verificerTotaler.mjs` (D1) printer perRound-NØGLER råt** i `RUNDE ${k} MANGLER` og
@@ -2651,6 +2660,15 @@
 
 ---
 
+- **Ensomt surrogat → commit kaster, men kun for KORTE strenge** (BEKRÆFTET i
+  emulatoren 2026-12-03, sec-kampur/sur2.cjs). protobufjs koder strenge < ~40
+  bytes med egen utf8-writer (ensomt surrogat → ugyldig UTF-8 → `2 UNKNOWN:
+  Application error processing RPC`, HELE batchen falder) og længere med
+  Buffer.write (→ U+FFFD, tavst skrevet). `JSON.parse('"\\ud800"')` giver et
+  ensomt surrogat, og `slice(0,N)` på UTF-16 kan selv skabe et. Fremmed tekst,
+  der skrives til Firestore: `.toWellFormed()` (Node 22) eller klip på kodepunkter.
+  `rensTekst` dækker det IKKE (og heller ikke bidi/\p{Cf}).
+
 ## Livescore.com som kilde (trin 1 + trin 2 — LUKKET, med tre rester)
 
 Kildevalget (DIREKTE mod `prod-cdn-public-api.lsmedia1.com`, ikke via `proxy/`)
@@ -2894,3 +2912,9 @@ partiet (højlydt via driftlog); (c) opdaget-cachen glemmer aldrig et par (faldg
 (e) hængt ticker under opdagelse: 24 kald/kørsel (hentLive gentager hentFaerdiges fejlede
 kandidater) ≈ 60 s + kampkald, ehf er SIDST i 120 s-minutjobbet — rapport-løkken for ALLE
 spil ligger efter. Regnet, ikke kørt.
+
+3524bf4 (kampur + sidste målscorer, live.minut/live.sidsteMaal): ÅBNE, ikke-blokerende
+(kilden er EHF, ikke en deltager): (f) ensomt surrogat i et KORT scorernavn vælter
+spillets live-batch hvert minut, til næste mål (BEKRÆFTET emulator, formodet prod);
+(g) bidi/zero-width/kontroltegn (U+202E, U+200B, \n, \0) går uændret til kortet —
+RLO uden <bdi> vender «(Holdnavn)» bagefter. Klientens sidsteMaal() trimmer kun.

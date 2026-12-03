@@ -980,6 +980,8 @@ describe('FootballTip — kampen er i gang', () => {
       expect(linje).toHaveTextContent('Sidste mål52′ Matea Šošo (AGF)');
       expect(linje.getAttribute('aria-label')).toBe('Sidste mål: Matea Šošo, AGF, i 52. minut.');
       expect(linje).not.toHaveTextContent('F.C. København');
+      // Navnet er isoleret i <bdi>, så retningstegn ikke kan vende holdet (Security g).
+      expect(linje.querySelector('bdi').textContent).toBe('Matea Šošo');
       expect(linje.className).not.toContain('--doed');
       expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
     });
