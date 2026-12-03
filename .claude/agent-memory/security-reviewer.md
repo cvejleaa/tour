@@ -202,6 +202,15 @@
   er samtidig en GYLDIG dokumentsti under `players` (målt: `doc()` kaster kun
   ved ULIGE segmentantal, fx `a/b`). Auth-kaldet er altså ikke en uid-validator.
 
+- **Ægte index.js + egne Admin-skrivninger i SAMME proces (2026-12-03):** require
+  `index.js` FØR alt andet og brug dens default-app (`getFirestore()` uden
+  `initializeApp`) — ellers `app/invalid-app-options`. Jar'en startes direkte:
+  `java -jar …v1.22.0.jar --host=127.0.0.1 --port=8097 --rules=…/firestore.rules`.
+  Stub `globalThis.fetch` EFTER require for at tælle kilde-kald fra en callable.
+  En kvote-/kald-tæller måler intet, hvis ingen kamp er "ventende" ved ÆGTE
+  `Date.now()` — seed kickoff relativt til nu, og nulstil facit mellem kald.
+  Script: scratchpad sec-hl/poc.cjs (48 checks, Highlightly).
+
 ## Bekræftede antagelser om reglerne (emulator-verificeret)
 
 - **Firestore reserverer feltnavne `__.*__` — også som NØGLER i maps** (2026-10-22,
@@ -980,6 +989,14 @@
   i fakta er Set.has-filtreret (gift når ikke prompten). Fix: `new Set(bet.championship)` pr. tip (som
   puljeScore). Formen: HVER ny forbruger af championship skal deduplikere.
 
+- **Node-fetch videresender custom headere (`x-rapidapi-key`) ved cross-origin
+  redirect** (BEKRÆFTET 2026-12-03, node 22, to lokale porte: målet fik nøglen,
+  UA `node`). Kun `Authorization` strippes. Highlightly-provideren
+  (`highlightly.js:67`) sætter ingen `redirect:` → et 3xx fra kildens vært
+  (eller https→http) sender nøglen videre. Kræver kontrol over kildens vært;
+  lav. Rettelse: `redirect: 'error'` i `hentOpt`. Gælder ENHVER fremtidig
+  provider med nøgle i en custom header. Desuden intet svar-størrelsesloft.
+
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
 - **IHF-parseren efter omskrivningen (PR #240, 205fa54, 2026-11-01) — BEKRÆFTET lukket:**
@@ -1175,6 +1192,23 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **kildeKvote/{kilde} er server-only (BEKRÆFTET f3f0863, emulator):** GET, LIST,
+  PATCH `brugt`/`cache`, CREATE og DELETE → 403 for pending, approved,
+  globalAdmin OG owner (ingen regel, ingen wildcard i firestore.rules).
+  Kontrol: approved læser config 200. Gentag ikke — medmindre der kommer en regel.
+- **Highlightly-nøglen lækker ikke (BEKRÆFTET f3f0863):** URL'en bærer kun
+  leagueId/date/timezone; nøglen kun i header; kvote-dok gemmer
+  `{at,status,body}` for 2xx (ingen headere); en 401 med nøglen i body →
+  fejltekst `highlightly HTTP 401 (dato)` og intet cachet; undici-fejl
+  (`fetch failed`) bærer ikke headere. Kamp-dok får kun tal (regex 1-3 cifre),
+  holdnavne fra kilden bruges aldrig (pinnet id-tabel, `hasOwnProperty`).
+- **`syncSuperligaResultsNow` + `manuel:true` (BEKRÆFTET f3f0863):** uauth,
+  pending, approved, ukendt uid → afvist FØR kvote-vagten (0 kald, `brugt`
+  uændret); gameId `__proto__`/`constructor`/`hasOwnProperty` → invalid-argument;
+  owner åbner (1 kald, brugt+1); globalAdmin ved brugt=92 → resource-exhausted
+  uden kald, ingen nøgle i teksten. Provideren kaster uden `kvoteVagt`-mærket
+  (intet kald). Secret bundet kun på minut, sweep og knappen (index.js 455/668/1179).
 
 - **Kvartfinaler som én runde over to datoer (`sidsteDato`, multi-game-player-collection 0a1f4aa,
   2026-11-05): RENT — 52 emulator-checks.** `retFaseKampKickoff` med ny `dato`: anonym/pending/spiller afvist
@@ -2116,6 +2150,7 @@
   indføre flag; alle 9 `flag=`-kaldsteder læser teamsOf → teamInfo/badgeFor. PoC (vite-node
   importerer svg som URL): `scratchpad/sec-flag/poc/poc.mjs`, 22/22 inkl. kontrol.
 
+
 ## Åbne observationer (ikke sårbarheder, men kend tallene)
 
 - **`verificerTotaler.mjs` (D1) printer perRound-NØGLER råt** i `RUNDE ${k} MANGLER` og
@@ -2413,6 +2448,8 @@
 - Doc-id'er skal bindes (`uid_matchId`) — ellers dublet-dokumenter.
 - Callables kan kaldes af enhver, der er logget ind, også `pending`.
 - Hemmeligheder i `defineSecret`, aldrig i kode/logs/`process.env`.
+- **En nøgle i en custom header følger et redirect** (Node-fetch stripper kun
+  `Authorization`). Hver provider med nøgle: `redirect: 'error'` + svar-loft.
 - AI-prompter kan forgiftes af brugerskrevne navne — saniter.
 - **En tidsværdi, der ER en deadline, må ikke kunne bevæge sig frit i begge
   retninger fra en fremmed kilde.** Spørg: hvad sker der, hvis den nye værdi
