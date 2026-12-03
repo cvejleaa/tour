@@ -66,6 +66,14 @@ const OPDAG_IGEN_MS = 60 * 60 * 1000;
 const OPDAG_FEJL_IGEN_MS = 5 * 60 * 1000;
 
 // Svar-cache (pr. instans): id → { at, p: Promise<object> }. Fejl caches ikke.
+/**
+ * Kampuret går højst til 80 minutter (2 × 30 + to gange forlænget 2 × 5).
+ * Et ur ud over det er ikke et håndbold-ur, og så vises intet minut.
+ */
+const MAKS_KAMPUR_MIN = 80;
+/** Et navn fra kilden klippes her — det udleveres til alle klienter. */
+const MAKS_NAVN = 40;
+
 const svarCache = new Map();
 // Opdagelses-kort (pr. instans): id → { par:'H-A', ms } | { igen: ms }.
 const opdaget = new Map();
@@ -173,7 +181,75 @@ function laesTicker(d) {
     phase: tekst(st.phase),
     faser,
     navne,
+    ur: tekst(st.time),
+    sidste: sidsteMaalRaa(d),
   };
+}
+
+/**
+ * Kampur fra kilden — "mm:ss" eller "mm:s" ("60:0", "32:8"): MINUTTER:SEKUNDER,
+ * så "2:5" er 125 s, ikke 2:50 — som det påbegyndte minut (19:54 → 20,
+ * 0:00 → 1), eller null. Uret løber over halvlegene: 2. halvleg starter i 30:00.
+ */
+function minutAf(v) {
+  const m = /^(\d{1,3}):(\d{1,2})$/.exec(tekst(v).trim());
+  if (!m) return null;
+  const sek = Number(m[2]);
+  if (sek > 59) return null;
+  const min = Math.max(1, Math.ceil((Number(m[1]) * 60 + sek) / 60));
+  return min <= MAKS_KAMPUR_MIN ? min : null;
+}
+
+/**
+ * Det seneste RIGTIGE mål i kildens hændelser, rå, eller null.
+ *
+ * KUN `result:'GOAL'` OG `action:'SHOT'` (Quality Control, talt i tre svar):
+ * kilden lægger skygge-hændelser med result GOAL ved siden af skuddet — én
+ * uden action og én som 'TO' (turnover) på det FORRIGE måls stilling, men med
+ * næste scorers navn. Valgte vi størst `order` blandt alle GOAL, kunne et svar
+ * mellem de to vise en spiller fra det forkerte hold under stillingen.
+ */
+function sidsteMaalRaa(d) {
+  const liste = d?.events?.[0]?.actions?.action;
+  if (!Array.isArray(liste)) return null;
+  let bedst = null;
+  for (const x of liste) {
+    if (x?.result !== 'GOAL' || x?.action !== 'SHOT' || !Number.isInteger(x.order)) continue;
+    if (bedst && x.order <= bedst.order) continue;
+    bedst = x;
+  }
+  return bedst;
+}
+
+/**
+ * Sidste mål i DOKUMENTETS retning, eller null:
+ * `{ navn, side: 'home'|'away', minut, home, away }`.
+ *
+ * Kun når målets stilling er PRÆCIS stillingen, der skrives i samme event —
+ * begge sider, ikke summen. En scorer, der modsiger tallet over den, er værre
+ * end ingen (samme regel som liveMaal). Scoreren er atleten med rollen SCR,
+ * ikke blot den første: listen bærer også assisten.
+ */
+function sidsteMaalAf(t, r, home, away) {
+  const x = t.sidste;
+  if (!x || !erMaal(x.scoreH) || !erMaal(x.scoreA)) return null;
+  const vend = r === 'vendt';
+  const mh = vend ? x.scoreA : x.scoreH;
+  const ma = vend ? x.scoreH : x.scoreA;
+  if (mh !== home || ma !== away) return null;
+  const c = Array.isArray(x.competitor) ? x.competitor[0] : null;
+  const kode = vores(c?.organisation);
+  let side;
+  if (kode && kode === t.h) side = vend ? 'away' : 'home';
+  else if (kode && kode === t.a) side = vend ? 'home' : 'away';
+  else return null;
+  const atleter = c?.composition?.athlete;
+  const scr = Array.isArray(atleter) ? atleter.find((a) => a?.role === 'SCR') : null;
+  const ds = scr?.description || {};
+  const navn = `${tekst(ds.givenName).trim()} ${tekst(ds.familyName).trim()}`.trim().slice(0, MAKS_NAVN);
+  const minut = minutAf(x.when);
+  if (!navn || minut == null) return null;
+  return { navn, side, minut, home: mh, away: ma };
 }
 
 /** Passer tickerens kamp på dokumentet? → 'lige' | 'vendt' | null. */
@@ -347,6 +423,12 @@ function kraevKampe(kampe, navn) {
 
 const ehf = {
   /**
+   * Evne-markør: hentLive sender kampur (`minut`) og sidste mål. Klientens
+   * LIVE_KAMPUR_PROVIDERE (spilEvner.js) spejles mod netop denne markør.
+   */
+  kampur: true,
+
+  /**
    * @param {object} sync
    * @param {Function} fetchFn
    * @param {Array<{id:string,data:object}>} kampe
@@ -425,16 +507,26 @@ const ehf = {
       const cur = t.faser.get(0);
       if (!cur) return { doc, igang: true }; // i gang, men ingen brugbar stilling endnu
       const vend = r === 'vendt';
+      const home = vend ? cur.a : cur.h;
+      const away = vend ? cur.h : cur.a;
+      const status = liveStatusAf(t);
       return {
         doc,
         igang: true,
         ev: {
           sourceKey: doc.id,
-          home: vend ? cur.a : cur.h,
-          away: vend ? cur.h : cur.a,
-          status: liveStatusAf(t),
+          home,
+          away,
+          status,
           // Kun til fejlsøgning i loggen — må ALDRIG renderes (kontrakten).
           statusRaw: `${t.phase} ${t.state ?? ''}`.trim().slice(0, 40),
+          // BEGGE NØGLER ALTID MED, også som null (Quality Control): kernen
+          // skriver med merge, og et udeladt felt ville lade den forrige
+          // scorer stå under den nye stilling. I pausen står uret stille, og
+          // kortet siger «ved pausen» — intet minut. 'ukendt' (forlænget,
+          // straffekast) får sit minut: uret løber jo.
+          minut: status === 'pause' ? null : minutAf(t.ur),
+          sidsteMaal: sidsteMaalAf(t, r, home, away),
         },
       };
     });
@@ -461,6 +553,7 @@ const ehf = {
 
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
+  minutAf, sidsteMaalAf, sidsteMaalRaa, MAKS_KAMPUR_MIN, MAKS_NAVN,
   hentTicker, docPar, vores, _nulstil, _cacheStoerrelse,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,

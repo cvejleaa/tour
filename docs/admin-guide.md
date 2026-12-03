@@ -330,7 +330,7 @@ globale administratorer inden for et kvarter (knapperne **📨 Send alarm-mail
 nu** og **🧪 Send en test-alarm** på Driftstatus starter det med vilje).
 
 **Dame-EM 2026** får facit OG levende stilling fra EHF's officielle ticker på
-samme måde: kortet viser DIREKTE og halvlegen, og facit lander minutter efter
+samme måde: kortet viser DIREKTE, halvlegen, kampuret og sidste målscorer, og facit lander minutter efter
 slutfløjt. Ingen kamptider (pulje-deadlinen sættes i hånden) og ingen tabel.
 En knockoutkamp afgjort i forlænget spilletid eller på straffekast får facit af
 sig selv, hvis tickeren viser, hvordan den blev afgjort — ellers sættes den

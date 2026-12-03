@@ -234,7 +234,32 @@ export function liveScore(match, friskAt, nowMs) {
     // end en streg. Vi sletter aldrig stillingen, vi dæmper den.
     forældet: Number.isFinite(puls) ? nowMs - puls > LIVE_STALE_MS : true,
     setAt: Number.isFinite(puls) ? puls : null,
+    // KAMPURET (kun kilder, der sender det — i dag EHF). `kampur` siger, at
+    // kilden HAR et ur, også når det står stille i pausen (minut null): så
+    // siger kortet «ved pausen» i stedet for et klokkeslæt.
+    kampur: Object.prototype.hasOwnProperty.call(l, 'minut'),
+    minut: Number.isInteger(l.minut) && l.minut >= 1 && l.minut <= MAKS_KAMPUR_MIN ? l.minut : null,
+    sidsteMaal: sidsteMaal(l),
   };
+}
+
+/** Kampuret går højst til 80 (2 × 30 + 2 × 2 × 5 forlænget) — som ehf.js. */
+const MAKS_KAMPUR_MIN = 80;
+
+/**
+ * Sidste mål på live-feltet, eller null. Vises KUN, når målets stilling er
+ * præcis tallet på kortet: en scorer, der modsiger stillingen over den, er
+ * ikke sand dæmpet — den skjules (serveren gater også; dette er forsvaret
+ * i dybden, hvis de to felter kommer ud af takt).
+ */
+function sidsteMaal(l) {
+  const g = l.sidsteMaal;
+  if (!g || typeof g !== 'object') return null;
+  if (typeof g.navn !== 'string' || !g.navn.trim()) return null;
+  if (g.side !== 'home' && g.side !== 'away') return null;
+  if (!Number.isInteger(g.minut) || g.minut < 1 || g.minut > MAKS_KAMPUR_MIN) return null;
+  if (g.home !== Number(l.home) || g.away !== Number(l.away)) return null;
+  return { navn: g.navn.trim(), side: g.side, minut: g.minut };
 }
 
 /**

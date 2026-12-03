@@ -232,6 +232,34 @@ describe('liveScore', () => {
     expect(liveScore(live(), NU, NU).sluttet).toBe(false);
   });
 
+  describe('kampur og sidste mål', () => {
+    const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 20, home: 1, away: 0 };
+    it('kilde uden ur (SL/PL): kampur false, minut og sidste mål null', () => {
+      expect(liveScore(live(), NU, NU)).toMatchObject({ kampur: false, minut: null, sidsteMaal: null });
+    });
+    it('kilde med ur: minuttet; null-minut (pausen) er stadig et ur', () => {
+      expect(liveScore(live({ minut: 20 }), NU, NU)).toMatchObject({ kampur: true, minut: 20 });
+      expect(liveScore(live({ minut: null }), NU, NU)).toMatchObject({ kampur: true, minut: null });
+    });
+    it('minuttet skal være et heltal 1..80 — grænserne er bogstavelige', () => {
+      expect(liveScore(live({ minut: 1 }), NU, NU).minut).toBe(1);
+      expect(liveScore(live({ minut: 80 }), NU, NU).minut).toBe(80);
+      for (const m of [0, 81, 20.5, '20', -1]) expect(liveScore(live({ minut: m }), NU, NU).minut).toBeNull();
+    });
+    it('sidste mål læses, når stillingen passer på BEGGE sider', () => {
+      expect(liveScore(live({ sidsteMaal: MAAL }), NU, NU).sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'away', minut: 20 });
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+    });
+    it('ugyldige felter giver intet sidste mål', () => {
+      for (const g of [
+        { ...MAAL, navn: '  ' }, { ...MAAL, navn: 7 }, { ...MAAL, side: 'hjemme' },
+        { ...MAAL, minut: 0 }, { ...MAAL, minut: 81 }, { ...MAAL, minut: '20' }, 'Šošo', null,
+      ]) expect(liveScore(live({ sidsteMaal: g }), NU, NU).sidsteMaal).toBeNull();
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, navn: ' Šošo ' } }), NU, NU).sidsteMaal.navn).toBe('Šošo');
+    });
+  });
+
   // 'slut' må ALDRIG få en halvlegs-tekst. Fik den det, ville kortets sidste
   // udvej — "har den en halvleg, så sig DIREKTE" — kalde en afsluttet kamp
   // levende igen. Det var præcis den fejl, hele rettelsen skulle af med.
