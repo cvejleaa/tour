@@ -123,6 +123,25 @@ export function harLiveStilling(game) {
   return LIVE_PROVIDERE.has(game?.sync?.provider);
 }
 
+// Spil, hvis kilde giver et KAMPUR (minuttet) med live-stillingen:
+//   pulselive  Pulselives eget `clock` (observeret i 1. og 2. halvleg, 3/12 2026)
+//   superliga  regnet af kildens tidsstempler for halvlegenes start
+//              (properties.gameStarted/secondHalfStarted, sl-live-runde5.json)
+// Begge skrives med pulsen (game.liveUr). Spejles mod serverens markør
+// `liveUr: true` på provideren (syncProviders.js). Et live-spil uden ur viser
+// klokkeslættet for seneste opdatering.
+//
+// IKKE det samme som LIVE_KAMPUR_PROVIDERE ovenfor: dér står minuttet (og
+// sidste mål) på KAMPDOKUMENTETS live-felt. To veje til samme visning, med
+// vilje: et minut hvert minut på hvert kampdokument koster én læsning pr.
+// klient pr. kamp — fodbolden har op til 10 kampe samtidig.
+export const LIVEUR_PROVIDERE = new Set(['pulselive', 'superliga']);
+
+/** Viser live-kortet kampens minut fra game.liveUr (i stedet for klokkeslættet)? */
+export function harLiveUr(game) {
+  return harLiveStilling(game) && LIVEUR_PROVIDERE.has(game?.sync?.provider);
+}
+
 /**
  * Viser live-kortet kampuret og sidste målscorer (i stedet for klokkeslættet
  * for seneste opdatering)?

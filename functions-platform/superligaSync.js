@@ -354,7 +354,9 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   }
   // Kampene gives MED (3. argument, som hentFaerdige): en kilde, der henter
   // PR. KAMP (EHF), har ingen sæsonliste og skal vide, hvilke kampe vinduet
-  // holder. Superligaen og PL ignorerer argumentet.
+  // holder. Superligaen og PL ignorerer argumentet. nowMs (4.) er kørslens
+  // servertid: Superligaens kampur regnes af kildens tidsstempler mod den —
+  // samme tid som pulsen, det rejses med.
   const current = new Map((opts.only || []).map((m) => [m.id, m.data]));
   const { events, stadigIGang } = await provider.hentLive(
     sync, fetchFn, [...current].map(([id, data]) => ({ id, data })), nowMs,
@@ -488,7 +490,37 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   // strandet stilling. resolved indeholder netop kun nøgler med dokument.
   const pulsSkrevet = events.some((e) => resolved.get(e.sourceKey) != null);
   if (pulsSkrevet) {
-    await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs }, { merge: true });
+    // KAMPURET rejser med pulsen (QC 3/12 2026): spil-dokumentet skrives
+    // ALLEREDE hvert minut og lyttes på af alle klienter, så kildens minut
+    // koster her hverken en skrivning eller en læsning ekstra — modsat et
+    // minut i `live` på kampdokumentet (én læsning pr. klient pr. kamp pr.
+    // minut). Det er kildens eget ur, ikke en fremskrivning: kortet viser det
+    // kun, mens pulsen er frisk (liveScore → `uret`), og falder ellers
+    // tilbage til klokkeslættet.
+    //
+    // En LISTE, ikke et map: med { merge: true } fletter Firestore et map
+    // nøgle for nøgle, og en afsluttet kamps minut ville blive liggende. En
+    // liste erstattes helt ved hver skrivning. Kun kampe med dokument og
+    // uden facit (facit slår live), og kun et rent minut fra provideren.
+    // ÉN post pr. kamp (Security-fund): en kilde, der lister samme kamp to
+    // gange, må hverken give to minutter eller kunne gøre listen længere end
+    // antallet af kampe i vinduet.
+    //
+    // Kun for en provider med markøren `liveUr: true` (QC): serveren bruger
+    // selv den markør, klientens LIVEUR_PROVIDERE spejles mod. En kilde uden
+    // (EHF: kampuret står på kampdokumentet) får kun pulsen.
+    const puls = { liveHeartbeatAt: nowMs };
+    if (provider.liveUr === true) {
+      const ur = new Map();
+      for (const e of events) {
+        const id = resolved.get(e.sourceKey);
+        const cur = id == null ? null : current.get(id);
+        if (!cur || (cur.result != null && cur.result !== '')) continue;
+        if (Number.isInteger(e.urMinut) && !ur.has(id)) ur.set(id, e.urMinut);
+      }
+      puls.liveUr = [...ur].map(([id, minut]) => ({ id, minut }));
+    }
+    await db.collection('games').doc(gameId).set(puls, { merge: true });
   }
   // pulsSkrevet rapporteres OP: udebliver pulsen, mens kampe er i vinduet,
   // står kortene med "OPDATERING AFBRUDT" — og det er i dag den ENESTE fejl,

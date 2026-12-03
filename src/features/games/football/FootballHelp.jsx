@@ -14,7 +14,7 @@ import { fmtDec, fmtPoints, fmtSignedPoints } from '../../../lib/daNum';
 // Rubrik-navnene HENTES og skrives ikke af. Ellers hedder de noget andet på
 // hjælpesiden end på skærmen, næste gang et ord ændres — præcis den drift,
 // denne fils formål er at undgå.
-import { harXg, harKampdetaljer, harLiveStilling, harLiveKampur } from '../spilEvner';
+import { harXg, harKampdetaljer, harLiveStilling, harLiveKampur, harLiveUr } from '../spilEvner';
 import { RUBRIKKER } from './PointOpdeling';
 import { chanceDelTekst, indsatsTekst } from './TipsHistorik';
 import { harLandeflag } from './teamInfo';
@@ -181,6 +181,7 @@ export default function FootballHelp({ game }) {
   const faseBestemt = (navn) => ((game.faser || []).find((f) => f.navn === navn)?.bestemt || navn).toLowerCase();
   const live = harLiveStilling(game);
   const kampur = harLiveKampur(game);
+  const liveUr = harLiveUr(game);
   const ko = harKnockout(game);
   const startOrd = kal ? 'startdag' : 'startrunde';
   const startOrdet = kal ? 'startdagen' : 'startrunden';
@@ -229,7 +230,8 @@ export default function FootballHelp({ game }) {
             {' '}<em>DIREKTE</em> og halvlegen, og den opdaterer sig selv hvert minut — du behøver ikke
             hente siden igen.
             {/* Kampur-kilder (dame-EM) viser kampuret og sidste målscorer i
-                stedet for klokkeslættet — guiden følger kortet. */}
+                stedet for klokkeslættet — guiden følger kortet. Fodboldens ur
+                (game.liveUr, begge ligaer i dag) har ingen scorer-linje. */}
             {kampur ? (
               <>
                 {' '}Under tallet står kampuret: det minut, kampen var nået til ved seneste opdatering (det
@@ -238,6 +240,14 @@ export default function FootballHelp({ game }) {
                 {' '}{LOEB_MIN} eller flere i træk, står løbet der også. Holder opdateringerne
                 op med at komme, skifter uret til klokkeslættet for den sidste, og kortet siger det i stedet
                 for at lade som ingenting.
+              </>
+            ) : liveUr ? (
+              <>
+                {' '}Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>, og i
+                pausen <em>ved pausen</em>. Minuttet er fra seneste opdatering og kan halte et minut efter.
+                Holder opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og
+                kortet siger det i stedet for at lade som ingenting. Har kilden intet brugbart minut, fx
+                under straffesparkene, står klokkeslættet også.
               </>
             ) : (
               <>

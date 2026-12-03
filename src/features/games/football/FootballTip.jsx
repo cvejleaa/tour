@@ -40,6 +40,7 @@ import {
 // Knockout: stillingen efter ordinær tid er facit; et slutresultat efter
 // forlængelse/straffekast står for sig (facit.js).
 import { kampSlut, slutTekst, knockoutRegel, AFGJORT_NAVN } from '../../../lib/facit';
+import { harLiveUr } from '../spilEvner';
 import { kampGruppe } from '../../../lib/grupper';
 // Combi-reglen bor ÉT sted, spejlet med serveren. Fladen regnede den før selv.
 import { buildRoundContext, combiBonus } from '../../../lib/pointOpdeling';
@@ -62,9 +63,11 @@ function klokken(ms) {
 }
 
 /**
- * Noten under en levende stilling, når kilden har et KAMPUR (i dag EHF):
- * «20′» eller «ved pausen» — ellers null, og kortet viser klokkeslættet som
- * før (SL/PL). Ejerens ønske 3/12 2026: «skrive tiden fra kampen».
+ * Noten under en levende stilling, når kilden har et KAMPUR: «20′», «45+2′»
+ * eller «ved pausen» — ellers null, og kortet viser klokkeslættet som før.
+ * To kilder til minuttet: fodboldens game.liveUr (PL/SL, live.uret) og
+ * kampdokumentets live.minut (EHF). Ejerens ønsker 3/12 2026: «skrive tiden
+ * fra kampen» og «tidsuret for kampen i stedet for aktuel tid».
  *
  * FORÆLDET VISER KLOKKESLÆTTET, ikke minuttet (Quality Control): når pulsen
  * er død, siger et kampminut intet om, hvor gammel opdateringen er, og
@@ -73,9 +76,20 @@ function klokken(ms) {
  * «ved slutfløjt» og facit-kortets «ved pausen 12–10».
  */
 function kampurNote(live) {
-  if (!live.kampur || live.forældet || live.sluttet || live.afbrudt) return null;
+  if (live.forældet || live.sluttet || live.afbrudt) return null;
+  // Fodboldens ur (game.liveUr): færdig tekst fra liveScore — «22′», «45+2′»
+  // eller «ved pausen»; null, når pulsen er for gammel til at bære et minut.
+  if (live.uret) return live.uret;
+  if (!live.kampur) return null;
   if (live.pause) return 'ved pausen';
   return live.minut ? `${live.minut}′` : null;
+}
+
+/** Kampuret til oplæsningen: «, 45 plus 2. minut» — tom i pausen og uden ur. */
+function kampurOplaest(live) {
+  const n = kampurNote(live);
+  if (!n || n === 'ved pausen') return '';
+  return `, ${n.replace('+', ' plus ').replace('′', '')}. minut`;
 }
 
 /**
@@ -890,7 +904,7 @@ export default function FootballTip({ game, me, matches }) {
         // Reglen står ved KNAPPERNE på hver knockout-kamp — før og efter
         // kampen. Den skal læses, før man tipper (Spilførerens krav).
         const koRegel = erKnockout(game, m.round) ? knockoutRegel(game) : null;
-        const live = liveScore(m, game?.liveHeartbeatAt, liveNu);
+        const live = liveScore(m, game?.liveHeartbeatAt, liveNu, harLiveUr(game) ? (game?.liveUr ?? []) : null);
         // Live-listen findes kun, hvor live-stillingen findes: liveScore
         // svarer null på en kamp med facit, så et efterladt liveMaal på en
         // afgjort kamp kan aldrig give to lister.
@@ -1118,7 +1132,7 @@ export default function FootballTip({ game, me, matches }) {
                     + ` ${m.home} ${live.home}, ${m.away} ${live.away}.`
                     + ` ${live.sluttet ? 'Kampen er slut, det officielle resultat er ikke nået frem endnu.'
                       : live.afbrudt ? 'Kampen er afbrudt.'
-                        : `Kampen er i gang${live.halvleg ? `, ${live.halvleg}` : ''}${kampurNote(live) && live.minut ? `, ${live.minut}. minut` : ''}.`}`
+                        : `Kampen er i gang${live.halvleg ? `, ${live.halvleg}` : ''}${kampurOplaest(live)}.`}`
                     // Tidsstemplet hører til opdateringen, ikke til slutfløjtet.
                     // På en sluttet kamp er "Opdateret 19.52" misvisende: tallet
                     // står nu stille, fordi kampen er forbi, ikke fordi vi kigger.
@@ -1127,6 +1141,9 @@ export default function FootballTip({ game, me, matches }) {
                 >
                   <span aria-hidden="true">{live.home} – {live.away}</span>
                   <span className="match-card__score-note" aria-hidden="true">
+                    {/* KAMPURET (ejeren 3/12 2026: «tidsuret for kampen i stedet
+                        for aktuel tid»), når kilden har et — ellers, og når
+                        pulsen er forældet, klokkeslættet som før. */}
                     {live.sluttet ? 'ved slutfløjt'
                       : kampurNote(live)
                         || `${live.forældet ? 'sidst ' : ''}${live.setAt ? klokken(live.setAt) : 'lige nu'}`}

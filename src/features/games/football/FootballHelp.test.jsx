@@ -129,6 +129,23 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(screen.queryByTestId('hjaelp-uden-live')).toBeNull();
   });
 
+  // KAMPURET (3/12 2026): begge ligaers kort viser minuttet (PL: kildens
+  // clock; Superligaen: regnet af kildens halvlegs-stempler). Teksten under
+  // tallet skal sige det, kortet viser — og ikke det gamle løfte.
+  for (const provider of ['pulselive', 'superliga']) {
+    it(`${provider}: under tallet står kampens minut — ikke klokkeslættet`, () => {
+      render(<MemoryRouter><FootballHelp game={{ sync: { provider } }} /></MemoryRouter>);
+      const li = screen.getByText(/Mens kampen spilles/).closest('li');
+      expect(li.textContent).toContain('Under tallet står kampens minut, fx 22′ — i tillægstid 45+2′');
+      expect(li.textContent).toContain('står klokkeslættet for den seneste i stedet');
+      expect(li.textContent).toContain('og i pausen ved pausen');
+      expect(li.textContent).toContain('kan halte et minut efter');
+      expect(li.textContent).toContain('Har kilden intet brugbart minut, fx under straffesparkene, står klokkeslættet også.');
+      expect(li.textContent).not.toMatch(/Under tallet står klokkeslættet/);
+      // Fodboldens ur har ingen scorer-linje — dame-EM's tekst må ikke smitte.
+      expect(li.textContent).not.toMatch(/kampuret|scoreren|i træk/);
+    });
+  }
   // Dame-EM fik live 3/12 2026 (EHF's ticker). Kilden er turneringens, ikke
   // en ligas — «ligaens eget system» var forkert for en turnering (QC på planen).
   it('dame-EM (EHF) lover levende stilling — og kalder kilden turneringens, ikke ligaens', () => {
@@ -157,10 +174,12 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     expect(t).toContain('Holder opdateringerne op med at komme, skifter uret til klokkeslættet for den sidste');
     expect(t).not.toContain('Under tallet står klokkeslættet for seneste opdatering');
   });
-  it('Superligaen beskriver stadig klokkeslættet — intet kampur, ingen målscorer', () => {
+  // VENDT BEVIDST (PR #260, 3/12 2026): Superligaen beskrev klokkeslættet;
+  // nu har den kampens minut (game.liveUr) — løkken ovenfor dækker teksten.
+  // Tilbage står fraværet af dame-EM's scorer-tekst.
+  it('Superligaen nævner ingen målscorer eller løb — det er dame-EM\'s kampur', () => {
     const { container } = render(<MemoryRouter><FootballHelp game={{ sync: { provider: 'superliga' } }} /></MemoryRouter>);
-    expect(container.textContent).toContain('Under tallet står klokkeslættet for seneste opdatering; holder den op med at');
-    expect(container.textContent).not.toMatch(/kampuret|scorede sidst|ved pausen/);
+    expect(container.textContent).not.toMatch(/kampuret|scorede sidst|scoreren/);
   });
   it('Superligaen kalder stadig kilden ligaens eget system', () => {
     const { container } = render(<MemoryRouter><FootballHelp game={{ sync: { provider: 'superliga' } }} /></MemoryRouter>);
@@ -707,15 +726,28 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     return h.replace(CHANCE_MAERKE, '');
   };
 
-  it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen og chance-mærket er ændret', () => {
+  //   5. Kampuret (3/12 2026): begge ligaer (harLiveUr) siger nu, at der under
+  //      tallet står kampens minut. Den gamle sætning er facit for
+  //      tilbageføringen.
+  const KAMPUR_NY = 'Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>, og i '
+    + 'pausen <em>ved pausen</em>. Minuttet er fra seneste opdatering og kan halte et minut efter. '
+    + 'Holder opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og '
+    + 'kortet siger det i stedet for at lade som ingenting. Har kilden intet brugbart minut, fx '
+    + 'under straffesparkene, står klokkeslættet også.';
+  const KAMPUR_GAMMEL = 'Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger '
+    + 'kortet det i stedet for at lade som ingenting.';
+
+  it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret', () => {
     let h = tilbage(html({ ...spil('superliga2627'), standings: { rows: [] } }), RUBRIK_NY, RUBRIK_GAMMEL);
+    h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     expect(sha(h)).toBe('627bbe82c683e729b99fd6b9d2eb73509cb153937e012f2ca02d8de531047c96');
   });
 
-  it('Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen og chance-mærket', () => {
+  it('Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen, chance-mærket og kampuret', () => {
     let h = tilbage(html(spil('pl2627-efteraar')), RUBRIK_NY, RUBRIK_GAMMEL);
+    h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = tilbage(h, '— i Elo-tabellen, i trøjeoversigten under', '— i Elo-tabellen, i den officielle tabel, i trøjeoversigten under');
     h = hvemTilbage(h);
     h = maerkeTilbage(h);

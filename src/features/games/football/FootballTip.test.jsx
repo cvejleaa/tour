@@ -939,9 +939,55 @@ describe('FootballTip — kampen er i gang', () => {
     expect(container.querySelector('.match-card__score-note').textContent).toMatch(/^sidst \d{2}[.:]\d{2}$/);
   });
 
+  // KAMPURET (ejeren 3/12 2026): kildens minut, skrevet med pulsen på
+  // spil-dokumentet (game.liveUr), står under tallet i stedet for klokkeslættet.
+  const note = (c) => c.querySelector('.match-card__score-note').textContent;
+  const PL_UR = { ...frisk, sync: { provider: 'pulselive' } };
+  it('viser kampens minut under tallet, når kilden har et — og siger det i oplæsningen', () => {
+    const { container } = setup({ ...PL_UR, liveUr: [{ id: 'L1', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toBe('72′');
+    expect(note(container)).not.toMatch(/\d{2}[.:]\d{2}/);
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label'))
+      .toContain('Kampen er i gang, 2. halvleg, 72. minut.');
+  });
+
+  it('tillægstid står som «90+3′» — og i første halvleg «45+2′»', () => {
+    const { container, unmount } = setup({ ...PL_UR, liveUr: [{ id: 'L1', minut: 93 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toBe('90+3′');
+    unmount();
+    const r2 = setup({ ...PL_UR, liveUr: [{ id: 'L1', minut: 47 }] }, '/spil/pl',
+      kampe({ ...LIVE, status: 'foerste', statusRaw: 'FirstHalf' }));
+    expect(note(r2.container)).toBe('45+2′');
+  });
+
+  it('en forældet puls viser ALDRIG et minut — kun «sidst» og klokkeslættet', () => {
+    const { container } = setup({ ...PL_UR, liveHeartbeatAt: NU - 30 * 60000, liveUr: [{ id: 'L1', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toMatch(/^sidst \d{2}[.:]\d{2}$/);
+    expect(note(container)).not.toContain('′');
+  });
+
+  it('intet minut for netop denne kamp → klokkeslættet som før', () => {
+    const { container } = setup({ ...PL_UR, liveUr: [{ id: 'ANDEN', minut: 72 }] }, '/spil/pl', kampe(LIVE));
+    expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
+  });
+
+  // QC: ejeren ville have kampens tid, ikke klokken — også i pausen.
+  // Samme ord som dame-EM's kampur («ved pausen»): pillen siger allerede «Pause».
+  it('i pausen står «ved pausen» under tallet, ikke klokkeslættet — og intet minut i oplæsningen', () => {
+    const { container } = setup({ ...PL_UR, liveUr: [{ id: 'L1', minut: 45 }] }, '/spil/pl', kampe({ ...LIVE, status: 'pause', statusRaw: 'HalfTime' }));
+    expect(note(container)).toBe('ved pausen');
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).not.toMatch(/minut/);
+  });
+
+  it('oplæsningen siger tillægstid som «45 plus 2. minut»', () => {
+    setup({ ...PL_UR, liveUr: [{ id: 'L1', minut: 47 }] }, '/spil/pl', kampe({ ...LIVE, status: 'foerste', statusRaw: 'FirstHalf' }));
+    expect(screen.getByLabelText(/Stillingen lige nu/).getAttribute('aria-label')).toContain('1. halvleg, 45 plus 2. minut.');
+  });
+
   // KAMPUR OG SIDSTE MÅL (ejerens ønske 3/12 2026, dame-EM via EHF). Kortet er
-  // data-drevet: kun en kilde, der sender `minut`, får uret — SL/PL-testene
-  // ovenfor (uden nøglen) beviser, at klokkeslættet står uændret dér.
+  // data-drevet: kun en kilde, der sender `minut`, får uret. SL/PL får deres
+  // minut ad en anden vej (game.liveUr, testene ovenfor); uden liveUr og uden
+  // nøglen står klokkeslættet uændret.
   describe('kampur og sidste mål', () => {
     const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 52, home: 1, away: 0 };
     const UR = { ...LIVE, minut: 53, sidsteMaal: null };
@@ -965,7 +1011,10 @@ describe('FootballTip — kampen er i gang', () => {
       expect(note(container)).toMatch(/^sidst \d{2}[.:]\d{2}$/);
       expect(note(container)).not.toContain('′');
     });
-    it('kilde UDEN ur (SL/PL) i pausen: klokkeslættet, aldrig «ved pausen» (kun kampur-kilder får den tekst)', () => {
+    // VENDT BEVIDST (PR #260): SL/PL HAR nu et ur (game.liveUr) og siger
+    // «ved pausen» (testen «i pausen står «ved pausen»» ovenfor). Tilbage står
+    // kilden UDEN ur — her et spil uden provider.
+    it('kilde UDEN ur i pausen: klokkeslættet, aldrig «ved pausen» (kun ur-kilder får den tekst)', () => {
       const { container } = setup(frisk, '/spil/sl', kampe({ ...LIVE, status: 'pause' }));
       expect(note(container)).toMatch(/^\d{2}[.:]\d{2}$/);
       expect(note(container)).not.toContain('pausen');

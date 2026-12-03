@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   toMillis, groupByRound, activeRound, RUNDE_SLIP_MS, isLocked, matchScore,
-  liveScore, LIVE_STALE_MS, efterslaebere, efterslaebPaaRunde,
+  liveScore, LIVE_STALE_MS, efterslaebere, efterslaebPaaRunde, kampUr, KAMPUR_TILLAEG_MAX, KAMPUR_FRISK_MS,
 } from './footballRounds';
 
 const M = (round, kickoffMs, extra = {}) => ({ round, kickoff: kickoffMs, ...extra });
@@ -201,6 +201,31 @@ describe('matchScore', () => {
 
 // liveScore — den levende stilling under en kamp. Facit slår altid live, og
 // en stilling må aldrig se frisk ud, når synken er holdt op med at kigge.
+// KAMPURET — kildens minut som tekst (ejeren 3/12 2026). Grænserne er det,
+// der kan gå galt: 45/46, 90/91, loftet og statusser uden ur.
+describe('kampUr', () => {
+  it('halvlegens minutter, og tillægstid som 45+x / 90+x', () => {
+    expect(kampUr('foerste', 0)).toBe('0′');
+    expect(kampUr('foerste', 22)).toBe('22′');
+    expect(kampUr('foerste', 45)).toBe('45′');
+    expect(kampUr('foerste', 46)).toBe('45+1′');
+    expect(kampUr('anden', 46)).toBe('46′');
+    expect(kampUr('anden', 90)).toBe('90′');
+    expect(kampUr('anden', 93)).toBe('90+3′');
+    expect(kampUr('forlaenget', 105)).toBe('105′');
+    expect(kampUr('forlaenget', 125)).toBe('125′'); // aldrig «120+5′»
+    expect(kampUr('forlaenget', 136)).toBeNull();
+  });
+  it('ud over halvlegen + loftet, en status uden ur, eller intet helt minut → null', () => {
+    expect(KAMPUR_TILLAEG_MAX).toBe(15);
+    expect(kampUr('foerste', 45 + 15)).toBe('45+15′');
+    expect(kampUr('foerste', 45 + 16)).toBeNull();
+    expect(kampUr('anden', 90 + 16)).toBeNull();
+    for (const s of ['pause', 'straffe', 'afbrudt', 'ukendt', 'slut', undefined]) expect(kampUr(s, 30), String(s)).toBeNull();
+    for (const m of [null, undefined, -1, 22.5, '22', NaN]) expect(kampUr('foerste', m), String(m)).toBeNull();
+  });
+});
+
 describe('liveScore', () => {
   const NU = 1_754_150_000_000;
   // kickoff skal med: en stilling hører aldrig til på et kort, der stadig
@@ -214,6 +239,34 @@ describe('liveScore', () => {
     expect(liveScore(live(), NU - 30_000, NU)).toMatchObject({
       home: 1, away: 0, halvleg: '1. halvleg', afbrudt: false, forældet: false,
     });
+  });
+
+  it('uret: kun kampens EGEN post og kun med frisk puls; uden liste er det null', () => {
+    const m = { id: 'K', ...live() };
+    expect(liveScore(m, NU - 30_000, NU, [{ id: 'K', minut: 22 }]).uret).toBe('22′');
+    expect(liveScore(m, NU - 30_000, NU, [{ id: 'X', minut: 22 }]).uret).toBeNull();
+    expect(liveScore(m, NU - 30_000, NU).uret).toBeNull();
+    expect(liveScore(m, NU - LIVE_STALE_MS - 1, NU, [{ id: 'K', minut: 22 }]).uret).toBeNull();
+  });
+
+  // QC: et minut røber ikke selv sin alder. Grænsen for uret er strammere
+  // end «forældet»: 3 min gammel puls → klokkeslæt, ikke et frosset minut.
+  it('uret kræver en pulse under KAMPUR_FRISK_MS — før «forældet» slår til', () => {
+    const m = { id: 'K', ...live() };
+    expect(KAMPUR_FRISK_MS).toBe(150_000);
+    expect(KAMPUR_FRISK_MS).toBeLessThan(LIVE_STALE_MS);
+    expect(liveScore(m, NU - KAMPUR_FRISK_MS, NU, [{ id: 'K', minut: 22 }]).uret).toBe('22′');
+    const tre = liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU, [{ id: 'K', minut: 22 }]);
+    expect(tre.uret).toBeNull();
+    expect(tre.forældet).toBe(false);
+  });
+
+  it('i pausen står «ved pausen» (frisk puls, spil med ur) — også uden minut i listen', () => {
+    const m = { id: 'K', ...live({ status: 'pause' }) };
+    expect(liveScore(m, NU - 30_000, NU, []).uret).toBe('ved pausen');
+    expect(liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU, []).uret).toBeNull();
+    // Et spil UDEN kampur-evnen (liste null): klokkeslættet, også i pausen.
+    expect(liveScore(m, NU - 30_000, NU).uret).toBeNull();
   });
 
   it('viser 0-0 som en rigtig stilling', () => {

@@ -3,6 +3,7 @@ import { createRequire } from 'module';
 import {
   KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE, KVOTE_SPIL,
   KORT_FACIT_VINDUE_PROVIDERE, harKortFacitVindue, LIVE_KAMPUR_PROVIDERE, harLiveKampur,
+  LIVEUR_PROVIDERE, harLiveUr,
   harKickoffSynk, harDagskvote, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
 } from './spilEvner';
 import { GAMES } from '../../../scripts/games.mjs';
@@ -35,6 +36,27 @@ describe('harLiveKampur', () => {
     expect(harLiveKampur({})).toBe(false);
     expect(harLiveKampur(null)).toBe(false);
     expect(GAMES.filter((g) => harLiveKampur(g)).map((g) => g.id)).toEqual(['hem2026-damer']);
+  });
+});
+
+// LIVEUR (fodboldens kampur, game.liveUr): spejles mod serverens markør
+// `liveUr: true`. Må ALDRIG overlappe kampur-sættet: en kilde på begge veje
+// ville få minuttet skrevet to steder — og kortet læser kun det ene.
+describe('harLiveUr', () => {
+  it('sættet er præcis de kilder, serveren markerer med liveUr', () => {
+    const server = Object.entries(PROVIDERS).filter(([, p]) => p.liveUr === true).map(([k]) => k).sort();
+    expect([...LIVEUR_PROVIDERE].sort()).toEqual(server);
+    expect([...LIVEUR_PROVIDERE].sort()).toEqual(['pulselive', 'superliga']);
+  });
+  it('ingen kilde på begge kampur-veje; kun kilder med levende stilling', () => {
+    for (const p of LIVEUR_PROVIDERE) {
+      expect(LIVE_KAMPUR_PROVIDERE.has(p)).toBe(false);
+      expect(LIVE_PROVIDERE.has(p)).toBe(true);
+    }
+    expect(harLiveUr({ sync: { provider: 'pulselive' } })).toBe(true);
+    expect(harLiveUr({ sync: { provider: 'superliga' } })).toBe(true);
+    for (const p of ['ehf', 'highlightly', 'ihf']) expect(harLiveUr({ sync: { provider: p } })).toBe(false);
+    expect(harLiveUr(null)).toBe(false);
   });
 });
 
