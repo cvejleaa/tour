@@ -226,14 +226,17 @@ export function kampUr(status, minut) {
  * når stillingen ÆNDRER sig: et 0-0 i 40 minutter ville ellers se dødt ud.
  *
  * `liveUr` er spillets kampur-liste (game.liveUr: [{id, minut}]), skrevet
- * i samme skrivning som pulsen — se kampUr.
+ * i samme skrivning som pulsen — se kampUr. null (ikke []) for et spil, hvis
+ * kilde ikke har et ur: kun da står klokkeslættet også i pausen.
  *
  * @param {object} match
  * @param {number|null} friskAt
  * @param {number} nowMs
  * @param {Array<{id:string, minut:number}>} [liveUr]
  * @returns {{home:number, away:number, halvleg:string|null, afbrudt:boolean,
- *            forældet:boolean, setAt:number|null, uret:string|null}|null}
+ *            forældet:boolean, setAt:number|null, uret:string|null,
+ *            kampur:boolean, pause:boolean, minut:number|null,
+ *            sidsteMaal:object|null}|null}
  */
 export function liveScore(match, friskAt, nowMs, liveUr = null) {
   if (match?.result != null && match.result !== '') return null;
@@ -252,11 +255,15 @@ export function liveScore(match, friskAt, nowMs, liveUr = null) {
   const forældet = Number.isFinite(puls) ? nowMs - puls > LIVE_STALE_MS : true;
   // Kun en FRISK puls bærer et minut: listen står fra pulsens skrivning, og
   // er pulsen gammel, er minuttet det også (KAMPUR_FRISK_MS). I PAUSEN står
-  // «pause» under tallet — ejeren ville have kampens tid, ikke klokken.
+  // «ved pausen» under tallet — ejeren ville have kampens tid, ikke klokken
+  // (samme ord som dame-EM's kampur; pillen siger allerede «Pause»).
   const urFrisk = Number.isFinite(puls) && nowMs - puls <= KAMPUR_FRISK_MS;
-  const urPost = Array.isArray(liveUr) && match?.id ? liveUr.find((u) => u?.id === match.id) : null;
-  const uret = !urFrisk ? null
-    : l.status === 'pause' ? 'pause'
+  // `liveUr` er null for et spil UDEN kampur-evnen (kaldet gater på
+  // harLiveUr): så står klokkeslættet — også i pausen.
+  const harUr = Array.isArray(liveUr);
+  const urPost = harUr && match?.id ? liveUr.find((u) => u?.id === match.id) : null;
+  const uret = !urFrisk || !harUr ? null
+    : l.status === 'pause' ? 'ved pausen'
       : urPost ? kampUr(l.status, urPost.minut) : null;
   return {
     home: Number(l.home),
@@ -276,9 +283,50 @@ export function liveScore(match, friskAt, nowMs, liveUr = null) {
     // end en streg. Vi sletter aldrig stillingen, vi dæmper den.
     forældet,
     setAt: Number.isFinite(puls) ? puls : null,
+    // FODBOLDENS KAMPUR (game.liveUr, se kampUr) som færdig tekst, eller null.
     uret,
+    // KAMPURET PÅ KAMPDOKUMENTET (kun kilder, der sender det — i dag EHF). `kampur` siger, at
+    // kilden HAR et ur, også når det står stille i pausen (minut null): så
+    // siger kortet «ved pausen» i stedet for et klokkeslæt.
+    kampur: Object.prototype.hasOwnProperty.call(l, 'minut'),
+    // Pausen som STATUS, ikke som visningstekst: kortets note gater på den,
+    // og en omdøbning af HALVLEG.pause må ikke give et tavst klokkeslæt.
+    pause: l.status === 'pause',
+    minut: Number.isInteger(l.minut) && l.minut >= 1 && l.minut <= MAKS_KAMPUR_MIN ? l.minut : null,
+    sidsteMaal: sidsteMaal(l),
   };
 }
+
+/** Kampuret går højst til 80 (2 × 30 + 2 × 2 × 5 forlænget) — som ehf.js. */
+const MAKS_KAMPUR_MIN = 80;
+
+/**
+ * Sidste mål på live-feltet, eller null. Vises KUN, når målets stilling er
+ * præcis tallet på kortet: en scorer, der modsiger stillingen over den, er
+ * ikke sand dæmpet — den skjules (serveren gater også; dette er forsvaret
+ * i dybden, hvis de to felter kommer ud af takt).
+ */
+function sidsteMaal(l) {
+  const g = l.sidsteMaal;
+  if (!g || typeof g !== 'object') return null;
+  if (typeof g.navn !== 'string' || !g.navn.trim()) return null;
+  if (g.side !== 'home' && g.side !== 'away') return null;
+  if (!Number.isInteger(g.minut) || g.minut < 1 || g.minut > MAKS_KAMPUR_MIN) return null;
+  if (g.home !== Number(l.home) || g.away !== Number(l.away)) return null;
+  return {
+    navn: g.navn.trim(),
+    side: g.side,
+    minut: g.minut,
+    loeb: Number.isInteger(g.loeb) && g.loeb >= 1 && g.loeb <= 99 ? g.loeb : null,
+  };
+}
+
+/**
+ * Fra så mange mål i træk viser kortet LØBET («Danmark har scoret 4 i træk»).
+ * Spilførers grænse: under 3 er det støj — og et 3-0-løb er et gængs
+ * håndboldbegreb. Guiden læser samme konstant.
+ */
+export const LOEB_MIN = 3;
 
 /**
  * EFTERSLÆBERE: kampe, der ikke spilles i deres egen rundes uge.

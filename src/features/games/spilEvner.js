@@ -12,12 +12,23 @@
 // Mangler en kilde her, mister spillet BÅDE sit Drift-kort ("afventer/
 // fejlede") OG sin manuelle "🗓️ Synk kamptider nu"-knap — dvs. en tavst
 // fejlende synk bliver usynlig, og en flyttet kamp kan ikke rettes med vilje.
+// Highlightly er med VILJE ikke her (QC på planen 3/12 2026): dame-EM har en
+// runde-pulje, og kickoff-synken udleder pulje-deadlinen af runde 1.
 export const KICKOFF_PROVIDERE = new Set(['pulselive', 'superliga']);
 
-// Kilder med resultat-synk (provider har hentFaerdige/hentStandings — de er
-// obligatoriske i provider-kontrakten, så listen er identisk med de
-// IMPLEMENTEREDE providere). Gater den manuelle "⬇️ Synk resultater nu"-knap.
-export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga']);
+// Kilder med resultat-synk (provider har hentFaerdige — den er obligatorisk i
+// provider-kontrakten, så listen er identisk med de IMPLEMENTEREDE providere).
+// Gater den manuelle "⬇️ Synk resultater nu"-knap. Håndboldkilderne
+// (Highlightly, EHF) har resultat-synk, men hverken tabel eller xG —
+// hentStandings og hentXg er VALGFRIE i kontrakten (kernen springer over).
+export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga', 'highlightly', 'ehf']);
+
+// Kilder, hvis resultat-synk kun kigger på kampe UDEN facit fra de seneste TRE
+// DØGN (highlightly.js MAKS_ALDER_DAGE, ehf.js MAKS_ALDER_DAGE) — modsat
+// sæson-kilderne, der gennemgår hele sæsonen hver time. Gater ⬇️-knappens ord
+// («Kampe fra de seneste tre døgn …»). Adskilt fra dagskvoten (QC på planen
+// 3/12 2026): EHF har vinduet, men ingen kvote.
+export const KORT_FACIT_VINDUE_PROVIDERE = new Set(['highlightly', 'ehf']);
 
 // Kilder med xG (provider har hentXg på serveren — VALGFRI i kontrakten,
 // modsat hentFaerdige). Gater den SPIL-brede forklaring i guiden.
@@ -29,12 +40,28 @@ export const RESULTAT_PROVIDERE = new Set(['pulselive', 'superliga']);
 // tal, spillet aldrig får. Derfor denne evne ved siden af felt-tjekket.
 export const XG_PROVIDERE = new Set(['pulselive', 'superliga']);
 
+// Spil, hvis kilde har en DAGSKVOTE (Highlightly gratis: 100 opslag pr. døgn).
+// TOM siden 3/12 2026: dame-EM skiftede til EHF's ticker, som ingen kvote har.
+// SPEJLER functions-platform/syncProviders.js' SYNCED_GAMES[].kvote — nøglet på
+// SPILLET, fordi serveren nøgler kvote-vagten dér (fetchForSpil). Gater
+// ⬇️-knappens ord: med en kvote koster hvert tryk opslag, og kilden kigges kun
+// tre døgn tilbage — så «har kilden det ikke endnu» er ikke hele forklaringen.
+export const KVOTE_SPIL = new Set([]);
+
 // Kilder med LEVENDE STILLING (provider har hentLive på serveren — minut-
 // synken skriver `live` på kampen, og kampkortet viser DIREKTE og halvlegen).
 // Gater guidens afsnit om, hvad man ser, MENS kampen spilles: en regelbog må
 // ikke love et rødt DIREKTE på et spil, hvis kilde aldrig leverer det (plan
-// §5 punkt 12: håndboldens live-stilling er valgfri og kommer senere).
-export const LIVE_PROVIDERE = new Set(['pulselive', 'superliga']);
+// §5 punkt 12: håndboldens live-stilling er valgfri og kommer senere). EHF's
+// ticker leverer den (ehf.js hentLive) — dame-EM har live fra 3/12 2026.
+export const LIVE_PROVIDERE = new Set(['pulselive', 'superliga', 'ehf']);
+
+// Kilder, hvis live-stilling også bærer KAMPURET og SIDSTE MÅL (`minut`,
+// `sidsteMaal` på live-feltet). Spejles mod serverens markør `kampur: true`
+// på provideren (ehf.js). Fladerne: kortets note under tallet og
+// sidste-mål-linjen (data-drevne, FootballTip.jsx) og guidens live-afsnit
+// (FootballHelp.jsx, gatet her).
+export const LIVE_KAMPUR_PROVIDERE = new Set(['ehf']);
 
 // Spil med KAMPDETALJER fra livescore (halvleg, målscorere, tilskuertal).
 //
@@ -100,13 +127,29 @@ export function harLiveStilling(game) {
 //   pulselive  Pulselives eget `clock` (observeret i 1. og 2. halvleg, 3/12 2026)
 //   superliga  regnet af kildens tidsstempler for halvlegenes start
 //              (properties.gameStarted/secondHalfStarted, sl-live-runde5.json)
-// Begge skrives med pulsen (game.liveUr). Et live-spil uden ur viser
+// Begge skrives med pulsen (game.liveUr). Spejles mod serverens markør
+// `liveUr: true` på provideren (syncProviders.js). Et live-spil uden ur viser
 // klokkeslættet for seneste opdatering.
-export const KAMPUR_PROVIDERE = new Set(['pulselive', 'superliga']);
+//
+// IKKE det samme som LIVE_KAMPUR_PROVIDERE ovenfor: dér står minuttet (og
+// sidste mål) på KAMPDOKUMENTETS live-felt. To veje til samme visning, med
+// vilje: et minut hvert minut på hvert kampdokument koster én læsning pr.
+// klient pr. kamp — fodbolden har op til 10 kampe samtidig.
+export const LIVEUR_PROVIDERE = new Set(['pulselive', 'superliga']);
 
-/** Viser live-kortet kampens minut (i stedet for klokkeslættet)? */
-export function harKampUr(game) {
-  return harLiveStilling(game) && KAMPUR_PROVIDERE.has(game?.sync?.provider);
+/** Viser live-kortet kampens minut fra game.liveUr (i stedet for klokkeslættet)? */
+export function harLiveUr(game) {
+  return harLiveStilling(game) && LIVEUR_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Viser live-kortet kampuret og sidste målscorer (i stedet for klokkeslættet
+ * for seneste opdatering)?
+ * @param {{sync?: {provider?: string}}} game
+ * @returns {boolean}
+ */
+export function harLiveKampur(game) {
+  return LIVE_KAMPUR_PROVIDERE.has(game?.sync?.provider);
 }
 
 /**
@@ -126,6 +169,25 @@ export function harKickoffSynk(game) {
  */
 export function harResultatSynk(game) {
   return RESULTAT_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Kigger spillets resultat-synk kun tre døgn tilbage (kampe uden facit)?
+ * @param {{sync?: {provider?: string}}} game
+ * @returns {boolean}
+ */
+export function harKortFacitVindue(game) {
+  return KORT_FACIT_VINDUE_PROVIDERE.has(game?.sync?.provider);
+}
+
+/**
+ * Har spillets kilde en dagskvote (kildeKvote.js på serveren)? Så koster hvert
+ * ⬇️-tryk opslag, og knappens tekster skal sige det.
+ * @param {{id?: string}} game
+ * @returns {boolean}
+ */
+export function harDagskvote(game) {
+  return KVOTE_SPIL.has(game?.id);
 }
 
 /**

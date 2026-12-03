@@ -14,7 +14,7 @@ import { fmtDec, fmtPoints, fmtSignedPoints } from '../../../lib/daNum';
 // Rubrik-navnene HENTES og skrives ikke af. Ellers hedder de noget andet på
 // hjælpesiden end på skærmen, næste gang et ord ændres — præcis den drift,
 // denne fils formål er at undgå.
-import { harXg, harKampdetaljer, harLiveStilling, harKampUr } from '../spilEvner';
+import { harXg, harKampdetaljer, harLiveStilling, harLiveKampur, harLiveUr } from '../spilEvner';
 import { RUBRIKKER } from './PointOpdeling';
 import { chanceDelTekst, indsatsTekst } from './TipsHistorik';
 import { harLandeflag } from './teamInfo';
@@ -27,6 +27,7 @@ import {
   harFaseKalender, harKnockout, rundeKort, rundeOrd, rundeOrdene, sidsteKalenderRunde, kortDato, fmtFaseStart,
 } from '../../../lib/faser';
 import { knockoutRegel, stillingTekst, AFGJORT_KORT, AFGJORT_NAVN } from '../../../lib/facit';
+import { LOEB_MIN } from './footballRounds';
 
 
 /**
@@ -179,7 +180,8 @@ export default function FootballHelp({ game }) {
   const gp = grupper ? game.grupper : null;
   const faseBestemt = (navn) => ((game.faser || []).find((f) => f.navn === navn)?.bestemt || navn).toLowerCase();
   const live = harLiveStilling(game);
-  const kampur = harKampUr(game);
+  const kampur = harLiveKampur(game);
+  const liveUr = harLiveUr(game);
   const ko = harKnockout(game);
   const startOrd = kal ? 'startdag' : 'startrunde';
   const startOrdet = kal ? 'startdagen' : 'startrunden';
@@ -226,21 +228,39 @@ export default function FootballHelp({ game }) {
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Mens kampen spilles:</strong> Stillingen står mellem holdnavnene med et rødt
             {' '}<em>DIREKTE</em> og halvlegen, og den opdaterer sig selv hvert minut — du behøver ikke
-            hente siden igen. {/* I dag har begge live-kilder et ur (KAMPUR_PROVIDERE);
-              grenen med klokkeslættet står til en ny kilde uden ur. */}{kampur
-              ? <>Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>; holder
-                opdateringerne op med at komme, står klokkeslættet for den seneste i stedet, og kortet siger
-                det i stedet for at lade som ingenting.</>
-              : <>Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger
-                kortet det i stedet for at lade som ingenting.</>}
+            hente siden igen.
+            {/* Kampur-kilder (dame-EM) viser kampuret og sidste målscorer i
+                stedet for klokkeslættet — guiden følger kortet. Fodboldens ur
+                (game.liveUr, begge ligaer i dag) har ingen scorer-linje. */}
+            {kampur ? (
+              <>
+                {' '}Under tallet står kampuret: det minut, kampen var nået til ved seneste opdatering (det
+                kan halte et minut efter). Står uret stille, er tiden stoppet, fx ved en timeout. I pausen
+                står der <em>ved pausen</em>. Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret
+                {' '}{LOEB_MIN} eller flere i træk, står løbet der også. Holder opdateringerne
+                op med at komme, skifter uret til klokkeslættet for den sidste, og kortet siger det i stedet
+                for at lade som ingenting.
+              </>
+            ) : liveUr ? (
+              <>
+                {' '}Under tallet står kampens minut, fx <em>22′</em> — i tillægstid <em>45+2′</em>, og i
+                pausen <em>ved pausen</em>. Holder opdateringerne op med at komme, står klokkeslættet for
+                den seneste i stedet, og kortet siger det i stedet for at lade som ingenting.
+              </>
+            ) : (
+              <>
+                {' '}Under tallet står klokkeslættet for seneste opdatering; holder den op med at
+                komme, siger kortet det i stedet for at lade som ingenting.
+              </>
+            )}
           </li>
           )}
           {live ? (
           <li style={{ marginBottom: '0.4rem' }}>
             <strong>Når kampen er slut:</strong> Ved slutfløjt bliver stillingen stående, og kortet
             skifter til <em>Slut · afventer facit</em> — tallet forsvinder ikke. Så lander slutresultatet,
-            det rigtige 1X2 markeres, og dine point afregnes i samme øjeblik. Alt kommer fra ligaens
-            eget system, så der kan gå et minut eller to, hvor kampen er slut, uden at resultatet er nået frem.
+            det rigtige 1X2 markeres, og dine point afregnes i samme øjeblik. Alt kommer fra
+            {' '}{kal ? 'turneringens officielle system' : 'ligaens eget system'}, så der kan gå et minut eller to, hvor kampen er slut, uden at resultatet er nået frem.
           </li>
           ) : (
           <li style={{ marginBottom: '0.4rem' }} data-testid="hjaelp-uden-live">

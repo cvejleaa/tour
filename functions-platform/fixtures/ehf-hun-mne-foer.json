@@ -1,0 +1,71 @@
+{
+ "matchId": "202612010101002",
+ "lineup": {
+  "matchID": "202612010101002",
+  "periods": [
+   {
+    "name": "Halftime 1",
+    "shortName": "H1",
+    "duration": 30,
+    "sort": 1
+   },
+   {
+    "name": "Halftime 2",
+    "shortName": "H2",
+    "duration": 30,
+    "sort": 2
+   }
+  ],
+  "venue": {
+   "date": {
+    "utc": "2026-12-03T19:00:00Z",
+    "local": "2026-12-03T21:00:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Preliminary Round"
+   },
+   "group": {
+    "name": "A"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "nationAbbreviation": "HUN",
+    "name": "Hungary"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "nationAbbreviation": "MNE",
+    "name": "Montenegro"
+   }
+  }
+ },
+ "livescores": [
+  {
+   "matchID": "202612010101002",
+   "matchStats": {
+    "time": "-",
+    "phase": "-",
+    "state": 0
+   }
+  }
+ ],
+ "events": [
+  {
+   "phaseScores": [
+    {
+     "periodId": 0,
+     "period": "C",
+     "name": "current",
+     "scoreA": 0,
+     "scoreB": 0,
+     "order": 0,
+     "clockState": "STOPPED"
+    }
+   ]
+  }
+ ]
+}

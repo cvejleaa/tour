@@ -124,6 +124,20 @@ PR-teksten, ikke her.
   hvad der kaskaderer: en manglende del blokerer næste fase (V9 tæller pr. fase).
   Og tekster med «dagen» om noget, der nu spænder over to datoer.
 
+- **En evne, der gives til et spil, tænder også evnens BIVIRKNINGER på det
+  spil** (kickoff-synk ⇒ puljeLockAt udledes af puljeLockRound OG feltet låses
+  i fladen). Læs hver gren i kernen, der gates på evnen, mod spillets
+  NUVÆRENDE produktionsdata — en værdi, admin satte i hånden, kan blive
+  overskrevet. Og et forbud mod ÉN retning («genåbner aldrig») er ikke et
+  forbud mod ændring: tjek, om teksten («flyttes ikke, når passeret») lover
+  mere end betingelsen.
+- **En kvote-prognose regnet på «slots» er en påstand.** Regn unionen af
+  polling-intervaller pr. dato over det FAKTISKE program, i et script — et
+  dameprogram havde 4-6 forskudte kickoffs pr. dag, ikke 3 slots. Og en
+  ukendt repræsentation af en sjælden tilstand (forlænget spilletid) i en ny
+  kilde skal ses på ét ægte eksempel, før reglen skrives — ellers hånd for
+  netop de kampe.
+
 ## Gates, evner og proxier
 
 - **En proxy-gate findes ikke ved grep — den indeholder ikke evnens navn.**
@@ -244,6 +258,16 @@ PR-teksten, ikke her.
 - **Klient-beregnet facit og server-skrevet facit er TO kilder til samme
   tal, og de skifter ikke samtidig.** Vælg ÉN kilde for et nyt pulje-/
   sæsonslut-tal; siger det noget andet end nabokortet, er det en modsigelse.
+- **En krydscheck mellem to felter fra SAMME kilde forudsætter, at begge er
+  friske.** Halter det ene (Highlightlys 2. halvleg), bliver vagten en
+  blackout: intet facit, aldrig. Spørg ved enhver «A skal være lig B»: hvilket
+  felt opdateres sidst hos kilden — og bruger en ANDEN gren stadig det haltende
+  felt som tal (efter60 = h1+h2 ved «after extra time»)?
+- **«Næste synk retter det» skal spores til filteret, der vælger hvad synken
+  LÆSER IGEN** — ikke til kernens sammenligning. Minut-synken læser kun kampe
+  UDEN facit (pendingMatches), og en dato-/kvotekilde spørger kun om datoer med
+  en ventende kamp. Et forkert første facit er derfor kun rettbart, så længe en
+  nabo-kamp samme dag venter; dagens sidste kamp aldrig.
 - **Et "har-vi-det-allerede"-filter uden en AFVIST-markering er en
   giftpille** — en post der permanent fejler valideringen hentes igen for
   evigt og æder loftet. Skriv en `…AfvistAt`, så retryet backer af.
@@ -305,6 +329,74 @@ PR-teksten, ikke her.
   start 20/1 gælder kun gruppe I og III. II og IV starter 21/1. Samme kilde har
   navnekollisioner på tværs af sektioner (Presidents Cup «Group I/II»).
   Klassificér på stien, aldrig på navnet.
+
+- **En kvote-cache, der kun gemmer SUCCES-svar, er ingen backoff ved fejl:**
+  et nedbrud/en forkert nøgle kaldes hvert minut og brænder loftet. Og en TTL
+  længere end sweep'ets kadence gør «sikkerhedsnettet» til en cache-læser —
+  en kilde, der er sen, giver facit næste nat. Spørg: hvad koster en FEJL pr.
+  minut, og kalder nettet overhovedet kilden i det sene tilfælde?
+- **Et fravalg midt i arbejdet (en evne skåret fra efter plan-review) efterlader
+  planens gamle ordlyd** i kommentarer/seed-filer skrevet før beslutningen
+  («facit og kamptider kommer fra X»), og en «ikke set på rigtige data»-
+  kommentar lyver, så snart den ægte fixture lægges ind. Grep fravalgets ord.
+- **En alarm-tekst, der peger på en knap, er kun sand, når knappens gate er
+  opfyldt for DET spil** — gaten kan hænge på et seedet felt, serveren ikke
+  behøver. Så er seedet en forudsætning for alarmens remedie: sig det til RM.
+
+- **En PR.-KAMP-kilde i en kerne bygget til LISTE-kilder** arver listens
+  signaler med en anden betydning: «fravær fra stadigIGang» (en fejlet
+  enkelt-hentning må aldrig ligne slutfløjt), spillets ÉN puls (én frisk kamp
+  holder en død nabo «Opdateret»), og «i gang ⇔ state===1» (håndboldens
+  15-min-pause uden event → puls tavs > 5 min → live-tavs-alarm hver kampdag).
+  Spørg: hvilken tilstand har kilden i PAUSEN, og hvad er granulariteten af
+  pulsen? Og deler facit og live samme endpoint, dobbelt-hentes hver kamp.
+- **Live i KNOCKOUT, når tippet afgøres efter 60 min:** den kumulative
+  stilling i forlængelsen modsiger 1X2-knapperne lige under (28-28 = X, men
+  «DIREKTE 31-30»). Kræv 60-min-stillingen med på kortet i forlængelse/straffe
+  — og sportens ord i statusteksten (Straffespark ≠ straffekast).
+- **En tekst-gate, der hænger to egenskaber sammen (kvote ⇒ «kun tre døgn,
+  kun uden facit»), lyver, når den ene fjernes** — og fraværs-testen («spil
+  uden kvote må ikke nævne tre døgn») FORSVARER løgnen. Split i to evner.
+- **En alarmtekst, der lover «facit rammes ikke»,** forudsætter at live og
+  facit har HVER SIN kilde/endpoint. Spor det pr. provider.
+  Løftet bor også i DOKUMENTATIONEN (drift.md «Facit går ikke tabt uanset
+  hvad», fejlsøgnings-tabellen, admin-guidens «facit og point kommer stadig»)
+  — grep «facit» + «rammes/tabt/stadig» i docs/ ved et kildeskifte.
+- **En pr.-instans-cache uden udsmidning er en lækage** (svar à 0,3-0,6 MB
+  parset, nøglet pr. kamp-id, slettes kun ved FEJL; funktionen har default
+  256 MiB). Kræv `delete` af udløbne poster ved hvert opslag. Og en
+  opdagelse/hentning, der IKKE husker en FEJL, prøves igen i samme kørsel af
+  søster-kaldet (facit + live) — fejl-backoff på minutter, ikke kun på «tom».
+- **Worst-case-tid i et job med ÉN fælles timeout regnes pr. ALLE led i
+  kørslen**, ikke pr. led: alarmer/driftkort skrives først EFTER løkken over
+  alle spil, så en platform-timeout slukker alarmen for NABOSPILLENE også.
+- **En tilstandsmaskine, hvis ene tilstand ikke er set (pausen), skal
+  afgrænses af den ENTYDIGE slutmarkør alene** (fase 86), ikke af en
+  eksklusion på en tilstandsværdi (`state===2`), der kan vise sig også at
+  gælde pausen.
+
+- **En hændelsesliste kan bære SKYGGE-hændelser med samme resultat-mærke**
+  (EHF-tickerens `result:'GOAL'` findes også på en forløber-/dublet-hændelse,
+  der ikke flytter stillingen — og forløberen kan have STØRST `order` et
+  øjeblik). «N mål mangler felt X» kan betyde «N er dubletter»: tæl mod
+  stillingen (antal distinkte stillinger = mål i alt). Et sum-tjek fanger
+  ikke en forløber, der står på den GAMLE stilling — filtrér på den hændelse,
+  der faktisk flytter tallet, og vælg navnet på ROLLEN (scorer), ikke `[0]`.
+- **`set({map:{…}}, {merge:true})` DYB-fletter: et udeladt underfelt er ikke
+  slettet.** «Udelad, når det er ukendt» efterlader den gamle værdi (frosset
+  minut i forlængelsen, forrige scorer under ny stilling), og en sammenligning
+  `undefined !== gammel` skriver hvert minut uden at hele. Kræv eksplicit
+  null/delete og normaliseret ændringsdetektion.
+- **En RELATIV/tilstands-værdi i en forældet tilstand siger intet om alderen**
+  («sidst 25′» kan læses som «de sidste 25 minutter»): når pulsen er død, er
+  vægurets tid den eneste ærlige note.
+- **Et AFLEDT felt (løb, tæller) af en hændelsesliste skal bindes til SAMME
+  objekt som det felt, det vises sammen med** (identitet `kæde[-1] === sidste`,
+  samme organisation→side-regel som scoreren) — ellers kan linjen sige «Danmark
+  har scoret 4 i træk · seneste [norsk spiller]». Kræv strengt stigende
+  `order`, kæde fra 0-0, og `null` frem for gæt. En nøgle, der flettes, skrives
+  ALTID (også null), og kernens `sammeMaal` skal dække den med en test, der
+  holder ALLE andre felter ens (ellers redder minut-ændringen testen).
 
 ## Nye tal og ny skala på en eksisterende flade
 

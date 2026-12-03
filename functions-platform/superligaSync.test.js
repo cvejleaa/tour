@@ -1140,6 +1140,19 @@ describe('syncLiveCore', () => {
     expect(db._docs.get(kamp.id).live.at).toBe(1); // urørt
   });
 
+  it('skriver, når KUN hjemmesiden flytter sig (kilde uden kampur) — og skriver ingen minut/sidsteMaal-nøgler', async () => {
+    const før = { id: kamp.id, data: { round: 2, live: { home: 1, away: 0, status: 'foerste', statusRaw: '1st half', at: 1 } } };
+    const db = makeDb([før]);
+    const res = await syncLiveCore(db, FieldValue, {
+      fetchFn: fetchLive([hændelse({ home: 2, away: 0 })]), only: [før], nowMs: NU,
+    });
+    expect(res.skrevet).toBe(1);
+    const live = db._docs.get(kamp.id).live;
+    expect(live).toMatchObject({ home: 2, away: 0, at: NU });
+    expect(Object.keys(live)).not.toContain('minut');
+    expect(Object.keys(live)).not.toContain('sidsteMaal');
+  });
+
   it('skriver ved MÅL', async () => {
     const før = { id: kamp.id, data: { round: 2, live: { home: 1, away: 0, status: 'foerste', statusRaw: '1st half', at: 1 } } };
     const db = makeDb([før]);
@@ -1726,7 +1739,9 @@ describe('liveTavsBesked', () => {
     const b = liveTavsBesked({ liveIGang: 2 });
     expect(b).toContain('2 kampe');
     expect(b).toContain('Opdatering afbrudt');
-    expect(b).toContain('Facit og point rammes IKKE');
+    // Løftet er blødt med vilje: for EHF er facit og live samme kilde.
+    expect(b).toContain('Facit og point går ikke tabt — de lander via sweep\'et, når kilden svarer; gør de ikke, melder strandet-alarmen kampen.');
+    expect(b).not.toContain('rammes IKKE');
     expect(b).toContain('minut-kortet');
     // Den skal skelne server fra browser — det var hele pointen med alarmen.
     expect(b).toContain('genindlæs siden');

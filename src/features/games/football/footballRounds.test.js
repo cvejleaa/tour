@@ -261,10 +261,12 @@ describe('liveScore', () => {
     expect(tre.forældet).toBe(false);
   });
 
-  it('i pausen står «pause» (frisk puls) — også uden minut i listen', () => {
+  it('i pausen står «ved pausen» (frisk puls, spil med ur) — også uden minut i listen', () => {
     const m = { id: 'K', ...live({ status: 'pause' }) };
-    expect(liveScore(m, NU - 30_000, NU).uret).toBe('pause');
-    expect(liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU).uret).toBeNull();
+    expect(liveScore(m, NU - 30_000, NU, []).uret).toBe('ved pausen');
+    expect(liveScore(m, NU - KAMPUR_FRISK_MS - 1, NU, []).uret).toBeNull();
+    // Et spil UDEN kampur-evnen (liste null): klokkeslættet, også i pausen.
+    expect(liveScore(m, NU - 30_000, NU).uret).toBeNull();
   });
 
   it('viser 0-0 som en rigtig stilling', () => {
@@ -281,6 +283,47 @@ describe('liveScore', () => {
 
   it('melder ikke sluttet på en kamp, der er i gang', () => {
     expect(liveScore(live(), NU, NU).sluttet).toBe(false);
+  });
+
+  describe('kampur og sidste mål', () => {
+    const MAAL = { navn: 'Matea Šošo', side: 'away', minut: 20, home: 1, away: 0 };
+    it('kilde uden ur (SL/PL): kampur false, minut og sidste mål null', () => {
+      expect(liveScore(live(), NU, NU)).toMatchObject({ kampur: false, minut: null, sidsteMaal: null });
+    });
+    it('pausen er en status, ikke en tekst', () => {
+      expect(liveScore(live({ status: 'pause' }), NU, NU).pause).toBe(true);
+      expect(liveScore(live(), NU, NU).pause).toBe(false);
+    });
+    it('kilde med ur: minuttet; null-minut (pausen) er stadig et ur', () => {
+      expect(liveScore(live({ minut: 20 }), NU, NU)).toMatchObject({ kampur: true, minut: 20 });
+      expect(liveScore(live({ minut: null }), NU, NU)).toMatchObject({ kampur: true, minut: null });
+    });
+    it('minuttet skal være et heltal 1..80 — grænserne er bogstavelige', () => {
+      expect(liveScore(live({ minut: 1 }), NU, NU).minut).toBe(1);
+      expect(liveScore(live({ minut: 80 }), NU, NU).minut).toBe(80);
+      for (const m of [0, 81, 20.5, '20', -1]) expect(liveScore(live({ minut: m }), NU, NU).minut).toBeNull();
+    });
+    it('sidste mål læses, når stillingen passer på BEGGE sider', () => {
+      expect(liveScore(live({ sidsteMaal: MAAL }), NU, NU).sidsteMaal).toEqual({ navn: 'Matea Šošo', side: 'away', minut: 20, loeb: null });
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: 4 } }), NU, NU).sidsteMaal.loeb).toBe(4);
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, away: 1 } }), NU, NU).sidsteMaal).toBeNull();
+      // Hjemmesiden alene (summen er den samme som tallet kunne snyde): 0-0 mod kortets 1-0.
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, home: 0 } }), NU, NU).sidsteMaal).toBeNull();
+    });
+    it('løbet: heltal 1..99, ellers null — men scoreren står', () => {
+      for (const l of [1, 99]) expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: l } }), NU, NU).sidsteMaal.loeb).toBe(l);
+      for (const l of [0, 100, 2.5, '4', -1, null]) {
+        expect(liveScore(live({ sidsteMaal: { ...MAAL, loeb: l } }), NU, NU).sidsteMaal).toMatchObject({ navn: 'Matea Šošo', loeb: null });
+      }
+    });
+    it('ugyldige felter giver intet sidste mål', () => {
+      for (const g of [
+        { ...MAAL, navn: '  ' }, { ...MAAL, navn: 7 }, { ...MAAL, side: 'hjemme' },
+        { ...MAAL, minut: 0 }, { ...MAAL, minut: 81 }, { ...MAAL, minut: '20' }, 'Šošo', null,
+      ]) expect(liveScore(live({ sidsteMaal: g }), NU, NU).sidsteMaal).toBeNull();
+      expect(liveScore(live({ sidsteMaal: { ...MAAL, navn: ' Šošo ' } }), NU, NU).sidsteMaal.navn).toBe('Šošo');
+    });
   });
 
   // 'slut' må ALDRIG få en halvlegs-tekst. Fik den det, ville kortets sidste

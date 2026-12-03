@@ -341,7 +341,7 @@ describe('Guiden for en turnering med knockout (håndbold-VM)', () => {
   // kræver standings (fanen), og «Mål og målchancer (xG)» kræver xG fra
   // kilden (kortet på holdsiden findes ikke uden).
   it('holdsiden: ingen officiel tabel og ingen xG-kort i et spil uden dem', () => {
-    const t = vis({ ...HB, sync: { provider: 'highlightly' } });
+    const t = vis({ ...HB, sync: { provider: 'ehf' } });
     expect(t).toContain('— i Elo-tabellen, i trøjeoversigten under');
     expect(t).not.toContain('den officielle tabel');
     expect(t).not.toContain('Mål og målchancer (xG)');

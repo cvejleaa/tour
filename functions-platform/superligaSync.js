@@ -26,6 +26,12 @@ const { facitFelter, erManuelFacit } = require('./facit');
 
 const GAME_ID = 'superliga2627';
 
+/** Er to slut-felter ens? null/undefined = intet slut. */
+function sammeSlut(a, b) {
+  if (a == null || b == null) return a == null && b == null;
+  return a.home === b.home && a.away === b.away && a.afgjort === b.afgjort;
+}
+
 // Hvor længe efter kickoff vi holder øje med en kamp. En kamp varer ~2 timer;
 // den sidste halve time er luft til forlænget spilletid, afbrydelser og API'ets
 // egen forsinkelse. Vinduet er et LOFT, ikke en fast pris: så snart kampen har
@@ -149,8 +155,6 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
   const fetchFn = opts.fetchFn || fetch;
   const { provider, sync } = providerAfOpts(opts);
 
-  const events = await provider.hentFaerdige(sync, fetchFn);
-
   // Nuværende kamp-dokumenter (så vi kun skriver ændrede facit).
   //
   // opts.only er kampene fra pendingMatches — dem der er i gang lige nu. Uden
@@ -166,10 +170,21 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
     snap.docs.forEach((d) => current.set(d.id, d.data()));
   }
 
+  // Kampene gives MED til provideren (valgfrit 3. argument i kontrakten): en
+  // kilde med kvote (Highlightly) spørger kun om de datoer, hvor en kamp kan
+  // have fået facit. Superligaen og PL ignorerer argumentet. Listen er læst
+  // FØR API-kaldet, som den altid har været — kapløbet med facit i hånden
+  // afgøres af transaktionen nedenfor, ikke af rækkefølgen her.
+  const events = await provider.hentFaerdige(
+    sync, fetchFn, [...current].map(([id, data]) => ({ id, data })), opts.nowMs ?? Date.now(),
+  );
+
   // Hvordan en API-kamp genfinder sit dokument, er providerens viden — SL
   // genskaber seed-id'et af runde+holdnavne, PL slår kilde-id'et op som
   // suffiks. Ukendte nøgler er udeladt af mappet og springes over som altid.
-  const resolved = provider.resolveDocs(events.map((e) => e.sourceKey), current.keys());
+  // Tredje argument (valgfrit i kontrakten): dokumenternes data, så en kilde
+  // uden stabilt id (Highlightly) kan vælge kampen med nærmeste kickoff.
+  const resolved = provider.resolveDocs(events.map((e) => e.sourceKey), current.keys(), current);
 
   // Skrivningerne samles og lægges i ÉN transaktion nedenfor (ikke en batch)
   // — se dér hvorfor.
@@ -183,7 +198,8 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
   const meldManuel = (id, kamp, e) => {
     manuelle.push(id);
     if (kamp.result !== outcomeFromScore(e.homeGoals, e.awayGoals)
-      || kamp.homeGoals !== e.homeGoals || kamp.awayGoals !== e.awayGoals) {
+      || kamp.homeGoals !== e.homeGoals || kamp.awayGoals !== e.awayGoals
+      || !sammeSlut(kamp.slut, e.slut)) {
       manuelleUenige.push({
         id,
         home: kamp.home ?? null,
@@ -197,7 +213,9 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
     const id = resolved.get(e.sourceKey);
     const cur = id == null ? null : current.get(id);
     if (!cur) continue; // ukendt kamp (bør ikke ske — samme kilde som seedet)
-    const felter = facitFelter({ home: e.homeGoals, away: e.awayGoals });
+    // `slut` (forlængelse/straffekast) kun fra en kilde, der leverer det —
+    // facitFelter forkaster HELE facit, hvis slut modsiger stillingen.
+    const felter = facitFelter({ home: e.homeGoals, away: e.awayGoals, slut: e.slut ?? null });
     if (!felter) continue;
     const { result } = felter;
     // FACIT I HÅNDEN ER FREDET. Uden vagten ville en kilde, der fejlparser,
@@ -218,6 +236,9 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
     if (cur.result === result
         && cur.homeGoals === e.homeGoals
         && cur.awayGoals === e.awayGoals
+        // ...og på slutresultatet: et tidligt «Finished» uden slut skal kunne
+        // afløses af kildens «Finished after extra time» med slut.
+        && sammeSlut(cur.slut, felter.slut)
         && cur.live == null
         && cur.liveMaal == null) continue;
     tilSkriv.push({ id, e, data: {
@@ -234,6 +255,10 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
       // der fik facit og sidste live-skrivning i samme kørsel, beholde
       // begge lister for evigt.
       liveMaal: FieldValue.delete(),
+      // Et slut, kilden ikke længere står ved, skal væk — merge ville ellers
+      // lade det gamle stå ved siden af det nye facit. Kun når der ER et
+      // (Superligaen og PL har det aldrig, så deres payload er uændret).
+      ...(cur.slut != null && felter.slut == null ? { slut: FieldValue.delete() } : {}),
     } });
   }
   // KAPLØBET MED FACIT I HÅNDEN. Kampene ovenfor er læst FØR API-kaldet —
@@ -270,7 +295,23 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
   // rettede: hvilke kampe der netop fik facit. Sweep'et bruger listen til at
   // lade være med at melde dem strandet i samme åndedrag — så slipper det for
   // at skanne alle 132 kampe en ekstra gang bare for at få et friskt billede.
-  return { checked: events.length, updated: rettede.length, rettede, manuelle, manuelleUenige };
+  // checked tæller KILDE-KAMPE, ikke events: Highlightly beskriver hver kamp
+  // to gange (begge retninger, samme `kildeId`). SL/PL har intet kildeId, og
+  // for dem er tallet events.length som før.
+  const checked = new Set(events.map((e) => e.kildeId ?? e.sourceKey)).size;
+  return { checked, updated: rettede.length, rettede, manuelle, manuelleUenige };
+}
+
+/**
+ * Er to «sidste mål» det samme? null/udeladt er ens; ellers sammenlignes de
+ * felter, kortet viser og gater på.
+ */
+function sammeMaal(x, y) {
+  const a = x ?? null;
+  const b = y ?? null;
+  if (a === null || b === null) return a === b;
+  return a.navn === b.navn && a.side === b.side && a.minut === b.minut
+    && a.home === b.home && a.away === b.away && (a.loeb ?? null) === (b.loeb ?? null);
 }
 
 /**
@@ -305,16 +346,28 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
   // så ved vi INTET om, hvem der stadig spiller, og slut-markeringen springes
   // over. En tom Set ville betyde det modsatte — alle kampe væk fra listen —
   // og give hver spillende kamp et falsk "Slut".
-  // nowMs med: Superligaens kampur regnes af kildens tidsstempler mod
-  // SERVERENS tid i denne kørsel — samme tid som pulsen, det rejser med.
-  const { events, stadigIGang } = await provider.hentLive(sync, fetchFn, nowMs);
-
+  // hentLive er VALGFRI (Highlightly har den ikke — kvoten tåler ikke live).
+  // Uden den: intet skrevet, ingen puls — og tjekLivePuls har intet at
+  // melde, for ingen kamp får en levende stilling.
+  if (typeof provider.hentLive !== 'function') {
+    return { live: 0, skrevet: 0, sluttet: 0, sluttede: [], pulsSkrevet: false, understoettet: false };
+  }
+  // Kampene gives MED (3. argument, som hentFaerdige): en kilde, der henter
+  // PR. KAMP (EHF), har ingen sæsonliste og skal vide, hvilke kampe vinduet
+  // holder. Superligaen og PL ignorerer argumentet. nowMs (4.) er kørslens
+  // servertid: Superligaens kampur regnes af kildens tidsstempler mod den —
+  // samme tid som pulsen, det rejses med.
   const current = new Map((opts.only || []).map((m) => [m.id, m.data]));
+  const { events, stadigIGang } = await provider.hentLive(
+    sync, fetchFn, [...current].map(([id, data]) => ({ id, data })), nowMs,
+  );
+
   // Én opløsning for BÅDE stillings-events og stadig-i-gang-nøglerne, så
   // slut-løkken nedenfor kan sammenligne på dokument-id'er.
   const resolved = provider.resolveDocs(
     [...new Set([...events.map((e) => e.sourceKey), ...(stadigIGang || [])])],
     current.keys(),
+    current,
   );
   const stadigDocs = stadigIGang == null
     ? null
@@ -332,20 +385,34 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
     // Skriv KUN når stillingen eller halvlegen faktisk har flyttet sig. Hvert
     // kampdokument lyttes på af hver åben browser, så en skrivning uden
     // ændring koster én læsning pr. klient — og under en kamp sidder folk der.
-    if (f && f.home === e.home && f.away === e.away && f.status === e.status) continue;
-    batch.set(matchesCol.doc(id), {
-      live: {
-        home: e.home,
-        away: e.away,
-        status: e.status,
-        // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet af
-        // provideren: feltet kommer fra en fremmed kilde og udleveres til
-        // alle klienter. Det renderes ikke i dag — og skal ikke kunne blive
-        // en fælde for den, der en dag beslutter at vise det.
-        statusRaw: e.statusRaw,
-        at: nowMs,
-      },
-    }, { merge: true });
+    //
+    // KAMPUR OG SIDSTE MÅL (kun kilder, der sender nøglerne — i dag EHF)
+    // sammenlignes med, ellers ville uret aldrig blive skrevet. Kilder UDEN
+    // nøglerne skriver præcis som før. Nøglen skrives også som null: med
+    // merge fletter Firestore dybt, og et udeladt felt ville lade den forrige
+    // scorer stå under en ny stilling.
+    const harUr = Object.prototype.hasOwnProperty.call(e, 'minut');
+    const harMaal = Object.prototype.hasOwnProperty.call(e, 'sidsteMaal');
+    const stillingSamme = !!f && f.home === e.home && f.away === e.away && f.status === e.status;
+    if (stillingSamme
+      && (!harUr || (f.minut ?? null) === (e.minut ?? null))
+      && (!harMaal || sammeMaal(f.sidsteMaal, e.sidsteMaal))) continue;
+    const live = {
+      home: e.home,
+      away: e.away,
+      status: e.status,
+      // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet af
+      // provideren: feltet kommer fra en fremmed kilde og udleveres til
+      // alle klienter. Det renderes ikke i dag — og skal ikke kunne blive
+      // en fælde for den, der en dag beslutter at vise det.
+      statusRaw: e.statusRaw,
+    };
+    // `at` er hvornår STILLINGEN sidst flyttede sig — ikke uret. Et skift af
+    // minuttet alene lader den stå (merge bevarer den gamle værdi).
+    if (!stillingSamme) live.at = nowMs;
+    if (harUr) live.minut = e.minut ?? null;
+    if (harMaal) live.sidsteMaal = e.sidsteMaal ?? null;
+    batch.set(matchesCol.doc(id), { live }, { merge: true });
     skrevet += 1;
   }
 
@@ -443,7 +510,7 @@ async function syncLiveCore(db, FieldValue, opts = {}) {
       const id = resolved.get(e.sourceKey);
       const cur = id == null ? null : current.get(id);
       if (!cur || (cur.result != null && cur.result !== '')) continue;
-      if (Number.isInteger(e.minut) && !ur.has(id)) ur.set(id, e.minut);
+      if (Number.isInteger(e.urMinut) && !ur.has(id)) ur.set(id, e.urMinut);
     }
     const liveUr = [...ur].map(([id, minut]) => ({ id, minut }));
     await db.collection('games').doc(gameId).set({ liveHeartbeatAt: nowMs, liveUr }, { merge: true });
@@ -467,6 +534,9 @@ async function syncStandingsCore(db, FieldValue, opts = {}) {
   const fetchFn = opts.fetchFn || fetch;
   const { provider, sync } = providerAfOpts(opts);
 
+  // En kilde uden tabel (Highlightly — grupperne regnes af kampene) er ikke
+  // en fejl: intet kald, intet skrevet, og sweep'et udelader linjen.
+  if (typeof provider.hentStandings !== 'function') return { rows: 0, changed: false, understoettet: false };
   const rows = await provider.hentStandings(sync, fetchFn);
   if (rows.length === 0) return { rows: 0, changed: false };
 
@@ -524,7 +594,7 @@ async function runScheduledSync(db, FieldValue, nowMs, opts = {}) {
   let rettede = [];
   let fejl = null;
   try {
-    ({ updated, rettede } = await syncResultsCore(db, FieldValue, { ...opts, only: venter }));
+    ({ updated, rettede } = await syncResultsCore(db, FieldValue, { ...opts, nowMs, only: venter }));
   } catch (err) {
     fejl = `resultater: ${err?.message || err}`;
   }
@@ -633,7 +703,10 @@ function skalMeldeLiveTavs({ liveIGang, pulsSkrevet, pulsAtMs, nowMs }) {
 function liveTavsBesked({ liveIGang }) {
   return `Live-stillingen opdateres ikke for ${liveIGang} kamp${liveIGang === 1 ? '' : 'e'}, `
     + 'der er i gang: kortene står med den sidste stilling og "Opdatering afbrudt". '
-    + 'Facit og point rammes IKKE — de lander via sweep\'et. '
+    // Ikke længere «rammes IKKE»: for EHF (dame-EM) er facit og live SAMME
+    // kilde, så et kildeudfald holder også facit tilbage (QC på planen 3/12 2026).
+    + 'Facit og point går ikke tabt — de lander via sweep\'et, når kilden svarer; '
+    + 'gør de ikke, melder strandet-alarmen kampen. '
     + 'Fejlteksten står på minut-kortet ovenfor, mens udfaldet står på. '
     + '(Er pulsen frisk her, men mærkatet gult i en browser, er det browserens '
     + 'forbindelse — genindlæs siden.)';
@@ -849,8 +922,12 @@ async function runScheduledSyncAll(db, FieldValue, nowMs, opts = {}) {
       console.error(`synk: ukendt provider "${g.provider}" for ${g.gameId} — springes over.`);
       continue;
     }
+    // fetchFor: kalderen (index.js) giver et spil med kvote sin kvote-vagt
+    // (kildeKvote.fetchForSpil). undefined = kernens almindelige fetch.
+    const egenFetch = typeof opts.fetchFor === 'function' ? opts.fetchFor(g) : undefined;
     const r = await runScheduledSync(db, FieldValue, nowMs, {
       ...opts, gameId: g.gameId, provider, sync: g.sync,
+      ...(egenFetch ? { fetchFn: egenFetch } : {}),
     });
     ud.push({ gameId: g.gameId, ...r });
   }
@@ -902,7 +979,7 @@ async function syncXgCore(db, FieldValue, opts = {}) {
   const provider = opts.provider;
   // En kilde uden hentXg er ikke en fejl — den har bare ikke evnen.
   if (!provider || typeof provider.hentXg !== 'function') {
-    return { manglede: 0, hentet: 0, skrevet: 0 };
+    return { manglede: 0, hentet: 0, skrevet: 0, understoettet: false };
   }
   const alle = opts.only || await allMatches(db, opts);
 
@@ -958,7 +1035,7 @@ module.exports = {
   GAME_ID, SEASON_ID, TOURNAMENT_ID, STAGE_ID,
   outcomeFromScore, matchDocId, resultsUrl, syncResultsCore, pendingMatches, WINDOW_MS,
   skalMeldeLiveTavs, kampeMedLevendeStilling, erIGang, liveTavsBesked, tjekLivePuls, LIVE_STALE_MS,
-  liveUrl, liveStatus, syncLiveCore,
+  liveUrl, liveStatus, syncLiveCore, sammeMaal,
   standingsUrl, syncStandingsCore, runScheduledSync, runScheduledSyncAll,
   syncKickoffsCore, strandedMatches, allMatches,
   syncXgCore, XG_LOFT, XG_BUDGET_MS,

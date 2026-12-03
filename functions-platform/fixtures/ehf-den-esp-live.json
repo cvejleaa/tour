@@ -1,0 +1,79 @@
+{
+ "matchId": "202612010101014",
+ "lineup": {
+  "matchID": "202612010101014",
+  "periods": [
+   {
+    "name": "Halftime 1",
+    "shortName": "H1",
+    "duration": 30,
+    "sort": 1
+   },
+   {
+    "name": "Halftime 2",
+    "shortName": "H2",
+    "duration": 30,
+    "sort": 2
+   }
+  ],
+  "venue": {
+   "date": {
+    "utc": "2026-12-03T18:00:00Z",
+    "local": "2026-12-03T21:00:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Preliminary Round"
+   },
+   "group": {
+    "name": "C"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "nationAbbreviation": "DEN",
+    "name": "Denmark"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "nationAbbreviation": "ESP",
+    "name": "Spain"
+   }
+  }
+ },
+ "livescores": [
+  {
+   "matchID": "202612010101014",
+   "matchStats": {
+    "time": "26:16",
+    "phase": "1st Half",
+    "state": 1
+   }
+  }
+ ],
+ "events": [
+  {
+   "phaseScores": [
+    {
+     "periodId": 71,
+     "period": "H1",
+     "name": "1st Half",
+     "scoreA": 0,
+     "scoreB": 0,
+     "order": 1
+    },
+    {
+     "periodId": 0,
+     "period": "C",
+     "name": "current",
+     "scoreA": 16,
+     "scoreB": 11,
+     "order": 0,
+     "clockState": "RUNNING"
+    }
+   ]
+  }
+ ]
+}

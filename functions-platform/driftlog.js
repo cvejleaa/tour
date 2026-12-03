@@ -75,6 +75,10 @@ const ALARM_TYPER = {
   koersel: { titel: 'En kørsel er forsinket', hast: 'idag' },
   koerselFejl: { titel: 'En kørsel fejlede', hast: 'idag' },
   postbud: { titel: 'Alarm-mailen kunne ikke sendes', hast: 'haster' },
+  // Kvote-vagten (kildeKvote.js) har spærret en kilde med dagligt loft
+  // (Highlightly). «I dag»: facit kan sættes i hånden, og spærringen løfter
+  // sig selv ved næste døgn — men kampaftenens facit kommer ikke af sig selv.
+  kvote: { titel: 'Kildens dagskvote er brugt', hast: 'idag' },
   test: { titel: 'Test-alarm', hast: 'test' },
 };
 function alarmTitel(type) { return ALARM_TYPER[type]?.titel || String(type || 'Alarm'); }

@@ -26,7 +26,7 @@ import { formatKickoff, relativeDeadline, formatDateRange } from '../../../lib/d
 import { fmtPoints, fmtDec, fmtSignedPoints, fmtHeltal } from '../../../lib/daNum';
 import { shareText } from '../../../lib/share';
 import {
-  groupByRound, activeRound, isLocked, toMillis, matchScore, liveScore, efterslaebPaaRunde,
+  groupByRound, activeRound, isLocked, toMillis, matchScore, liveScore, efterslaebPaaRunde, LOEB_MIN,
 } from './footballRounds';
 import { fraStartRunde, startRundeFor } from '../../../lib/startGate';
 import {
@@ -40,6 +40,7 @@ import {
 // Knockout: stillingen efter ordinær tid er facit; et slutresultat efter
 // forlængelse/straffekast står for sig (facit.js).
 import { kampSlut, slutTekst, knockoutRegel, AFGJORT_NAVN } from '../../../lib/facit';
+import { harLiveUr } from '../spilEvner';
 import { kampGruppe } from '../../../lib/grupper';
 // Combi-reglen bor ÉT sted, spejlet med serveren. Fladen regnede den før selv.
 import { buildRoundContext, combiBonus } from '../../../lib/pointOpdeling';
@@ -59,6 +60,89 @@ function matchOdds(match, outcome) {
 /** Klokkeslæt uden dato — "opdateret 20.44". */
 function klokken(ms) {
   return new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Noten under en levende stilling, når kilden har et KAMPUR: «20′», «45+2′»
+ * eller «ved pausen» — ellers null, og kortet viser klokkeslættet som før.
+ * To kilder til minuttet: fodboldens game.liveUr (PL/SL, live.uret) og
+ * kampdokumentets live.minut (EHF). Ejerens ønsker 3/12 2026: «skrive tiden
+ * fra kampen» og «tidsuret for kampen i stedet for aktuel tid».
+ *
+ * FORÆLDET VISER KLOKKESLÆTTET, ikke minuttet (Quality Control): når pulsen
+ * er død, siger et kampminut intet om, hvor gammel opdateringen er, og
+ * «sidst 25′» kan læses som «de sidste 25 minutter». Pausen siger «ved
+ * pausen», ikke «pause»: pillen siger allerede «Pause», og formen følger
+ * «ved slutfløjt» og facit-kortets «ved pausen 12–10».
+ */
+function kampurNote(live) {
+  if (live.forældet || live.sluttet || live.afbrudt) return null;
+  // Fodboldens ur (game.liveUr): færdig tekst fra liveScore — «22′», «45+2′»
+  // eller «ved pausen»; null, når pulsen er for gammel til at bære et minut.
+  if (live.uret) return live.uret;
+  if (!live.kampur) return null;
+  if (live.pause) return 'ved pausen';
+  return live.minut ? `${live.minut}′` : null;
+}
+
+/** Kampuret til oplæsningen: «, 45 plus 2. minut» — tom i pausen og uden ur. */
+function kampurOplaest(live) {
+  const n = kampurNote(live);
+  if (!n || n === 'ved pausen') return '';
+  return `, ${n.replace('+', ' plus ').replace('′', '')}. minut`;
+}
+
+/**
+ * Linjen om sidste mål (kampur-kilder): «Sidste mål: 20′ Matea Šošo
+ * (Montenegro)». Holdnavnet som i målrækken — kortet bruger ingen koder.
+ *
+ * LØB (ejerens ønske 3/12 2026, Spilførers forslag): har holdet scoret
+ * LOEB_MIN eller flere i træk, bliver linjen til «Danmark har scoret 4 i
+ * træk · seneste Julie Scaglione 51′» — navnet før minuttet i sætningsform
+ * (QC). To spans, så en telefon brydes ved «·», ikke midt i «4 i træk».
+ */
+function SidsteMaal({ g, live, h, a }) {
+  const hold = g.side === 'home' ? h.navn : a.navn;
+  const loeb = g.loeb != null && g.loeb >= LOEB_MIN ? g.loeb : null;
+  const klasse = `match-card__live-maal match-card__sidste-maal ${live.sluttet || live.forældet ? 'match-card__live-maal--doed' : ''}`;
+  if (loeb) {
+    return (
+      <div
+        className={klasse}
+        aria-label={`${hold} har scoret ${loeb} mål i træk. Seneste: ${g.navn} i ${g.minut}. minut.`}
+        data-testid="sidste-maal"
+      >
+        <span className="match-card__maal-liste" aria-hidden="true">
+          <span className="match-card__loeb">
+            {hold} har scoret <span style={{ whiteSpace: 'nowrap' }}>{loeb} i træk</span>
+          </span>
+          {' · '}
+          <span className="match-card__maal-post">
+            seneste <bdi>{g.navn}</bdi>
+            {' '}<span className="match-card__maal-minut">{g.minut}′</span>
+          </span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div
+      className={klasse}
+      aria-label={`Sidste mål: ${g.navn}, ${hold}, i ${g.minut}. minut.`}
+      data-testid="sidste-maal"
+    >
+      <span className="match-card__maal-liste" aria-hidden="true">
+        <span className="match-card__maal-label">Sidste mål</span>
+        <span className="match-card__maal-post">
+          <span className="match-card__maal-minut">{g.minut}′</span>
+          {/* <bdi>: et navn med retningstegn må ikke kunne vende holdet efter
+              det (forsvar i dybden — serveren renser allerede, Security g). */}
+          {' '}<bdi>{g.navn}</bdi>
+          {' '}<span className="match-card__maal-hold">({hold})</span>
+        </span>
+      </span>
+    </div>
+  );
 }
 
 /**
@@ -820,7 +904,7 @@ export default function FootballTip({ game, me, matches }) {
         // Reglen står ved KNAPPERNE på hver knockout-kamp — før og efter
         // kampen. Den skal læses, før man tipper (Spilførerens krav).
         const koRegel = erKnockout(game, m.round) ? knockoutRegel(game) : null;
-        const live = liveScore(m, game?.liveHeartbeatAt, liveNu, game?.liveUr);
+        const live = liveScore(m, game?.liveHeartbeatAt, liveNu, harLiveUr(game) ? (game?.liveUr ?? []) : null);
         // Live-listen findes kun, hvor live-stillingen findes: liveScore
         // svarer null på en kamp med facit, så et efterladt liveMaal på en
         // afgjort kamp kan aldrig give to lister.
@@ -1048,8 +1132,7 @@ export default function FootballTip({ game, me, matches }) {
                     + ` ${m.home} ${live.home}, ${m.away} ${live.away}.`
                     + ` ${live.sluttet ? 'Kampen er slut, det officielle resultat er ikke nået frem endnu.'
                       : live.afbrudt ? 'Kampen er afbrudt.'
-                        : live.halvleg ? `Kampen er i gang, ${live.halvleg}${live.uret && live.uret !== 'pause'
-                          ? `, ${live.uret.replace('+', ' plus ').replace('′', '')}. minut` : ''}.` : 'Kampen er i gang.'}`
+                        : `Kampen er i gang${live.halvleg ? `, ${live.halvleg}` : ''}${kampurOplaest(live)}.`}`
                     // Tidsstemplet hører til opdateringen, ikke til slutfløjtet.
                     // På en sluttet kamp er "Opdateret 19.52" misvisende: tallet
                     // står nu stille, fordi kampen er forbi, ikke fordi vi kigger.
@@ -1062,7 +1145,7 @@ export default function FootballTip({ game, me, matches }) {
                         for aktuel tid»), når kilden har et — ellers, og når
                         pulsen er forældet, klokkeslættet som før. */}
                     {live.sluttet ? 'ved slutfløjt'
-                      : live.uret
+                      : kampurNote(live)
                         || `${live.forældet ? 'sidst ' : ''}${live.setAt ? klokken(live.setAt) : 'lige nu'}`}
                   </span>
                 </div>
@@ -1184,6 +1267,15 @@ export default function FootballTip({ game, me, matches }) {
                   ))}
                 </span>
               </div>
+            )}
+
+            {/* SIDSTE MÅL (kampur-kilder, i dag dame-EM): én linje, ikke en
+                liste — en håndboldkamp har ~50 mål. Samme plads og klasser som
+                listen ovenfor, og kun når der IKKE står en liste, så et spil
+                med begge felter aldrig viser to målvisninger. Dæmpes ved
+                slutfløjt og afbrudt opdatering; i pausen er den sand. */}
+            {live?.sidsteMaal && !liveMaal && (
+              <SidsteMaal g={live.sidsteMaal} live={live} h={h} a={a} />
             )}
 
             <MatchElo home={m.home} away={m.away} eloByTeam={eloByTeam} game={game} />

@@ -10,9 +10,14 @@
 // KONTRAKTEN, en provider skal opfylde:
 //   hentFaerdige(sync, fetchFn) → [{ sourceKey, homeGoals, awayGoals }]
 //       Kun kampe med ENDELIGT facit og brugbare mål.
-//   hentLive(sync, fetchFn, nowMs) → { events, stadigIGang } — events kan
-//                                 bære `minut` (kampuret, se slKlokMinut/
-//                                 plKlokMinut); nowMs er kørslens servertid
+//   hentLive(sync, fetchFn, kampe?, nowMs?) → { events, stadigIGang }
+//       (kampe = vinduets dokumenter, valgfrit 3. argument — kun en kilde, der
+//       henter pr. kamp (ehf), bruger det; nowMs er kørslens servertid)
+//       KAMPUR, to veje — med vilje adskilt:
+//         `urMinut` (pulselive, superliga; markør `liveUr: true`) rejser med
+//           PULSEN i game.liveUr — ét spil-dokument pr. minut.
+//         `minut` + `sidsteMaal` (ehf; markør `kampur: true`) skrives på
+//           KAMPDOKUMENTETS live-felt, når de ændrer sig.
 //       events: [{ sourceKey, home, away, status, statusRaw }] — kampe i gang
 //       med brugbar stilling; status fra det LUKKEDE sæt i footballRounds.js.
 //       stadigIGang: Set af sourceKeys, kilden stadig kalder i gang — bygget
@@ -72,7 +77,16 @@
 //       runde-sæt: kilde-kampe uden for det skal droppes FØR tolkning —
 //       ellers drukner mangler-alarmen i forårskampe, spillet ikke har, og
 //       én ulæselig tid i en irrelevant kamp vælter hele dagens kørsel.
-//   resolveDocs(sourceKeys, docIds) → Map<sourceKey, docId>
+//   VALGFRIE EKSTRA-ARGUMENTER (Highlightly, 3/12 2026): resultat-kernen
+//   sender kampene med — hentFaerdige(sync, fetchFn, kampe, nowMs), kampe =
+//   [{id, data}] — og facit- og live-kernen dokumenternes data som
+//   resolveDocs' tredje argument (Map id → data). En kilde med kvote spørger
+//   kun om de datoer, kampene peger på, og en kilde uden stabilt kamp-id
+//   vælger kampen med nærmeste kickoff. Superligaen og PL ignorerer
+//   argumenterne. hentFaerdige-events må bære `slut` ({home, away, afgjort} —
+//   facit.js) og `kildeId` (tæller én kildekamp, der udsendes flere gange).
+//   hentLive og hentStandings er VALGFRIE (kernen springer over uden dem).
+//   resolveDocs(sourceKeys, docIds, docs?) → Map<sourceKey, docId>
 //       Hvordan en API-kamp genfinder sit dokument. Ukendte nøgler udelades —
 //       kernen springer dem over, som den altid har gjort. BEMÆRK: docIds kan
 //       være en engangs-iterator (kernen sender current.keys()) — læs den ÉN
@@ -234,6 +248,13 @@ function xgTal(v) {
 }
 
 const superliga = {
+  /**
+   * Evne-markør: hentLive sender kampuret som `urMinut`, og det rejser med
+   * pulsen i game.liveUr. Klientens LIVEUR_PROVIDERE (spilEvner.js) spejles
+   * mod netop denne markør.
+   */
+  liveUr: true,
+
   async hentFaerdige(sync, fetchFn) {
     const res = await fetchFn(resultsUrl(sync.seasonId), hentOpt());
     if (!res.ok) throw new Error(`superliga API HTTP ${res.status}`);
@@ -294,7 +315,7 @@ const superliga = {
     return ud;
   },
 
-  async hentLive(sync, fetchFn, nowMs = Date.now()) {
+  async hentLive(sync, fetchFn, _kampe, nowMs = Date.now()) {
     const res = await fetchFn(liveUrl(sync.seasonId), hentOpt());
     if (!res.ok) throw new Error(`superliga live HTTP ${res.status}`);
     const data = await res.json();
@@ -314,8 +335,10 @@ const superliga = {
           home: e.score.home,
           away: e.score.away,
           status: liveStatus(e.statusFull),
-          // Kampuret af kildens tidsstempler (slKlokMinut) — rejser med pulsen.
-          minut: slKlokMinut(e, nowMs),
+          // Kampuret af kildens tidsstempler (slKlokMinut) — rejser med pulsen
+          // (game.liveUr). `urMinut`, IKKE `minut`: `minut` på et event er
+          // EHF's kampur, som kernen skriver på KAMPDOKUMENTET hvert minut.
+          urMinut: slKlokMinut(e, nowMs),
           // Kun til fejlsøgning i loggen — må ALDRIG renderes. Klippet:
           // feltet kommer fra en fremmed kilde og udleveres til alle klienter.
           statusRaw: String(e.statusFull ?? '').slice(0, 40),
@@ -541,6 +564,13 @@ function plIGang(m) {
 }
 
 const pulselive = {
+  /**
+   * Evne-markør: hentLive sender kampuret som `urMinut`, og det rejser med
+   * pulsen i game.liveUr. Klientens LIVEUR_PROVIDERE (spilEvner.js) spejles
+   * mod netop denne markør.
+   */
+  liveUr: true,
+
   async hentFaerdige(sync, fetchFn) {
     // Samme normaliserede period-vagt som live-vejen (plPeriodNorm): matcher
     // vi 'FullTime' case-følsomt her og case-løst dér, kan en ren
@@ -624,8 +654,9 @@ const pulselive = {
           // Kildens kampur (null, når feltet mangler eller ikke er et rent
           // minut). Rejser med PULSEN på spil-dokumentet, ikke med `live` —
           // se syncLiveCore: et minut hvert minut på kampdokumentet ville
-          // koste en læsning pr. klient pr. kamp.
-          minut: plKlokMinut(m.clock),
+          // koste en læsning pr. klient pr. kamp. Derfor `urMinut`, ikke
+          // `minut` (som kernen skriver på kampdokumentet — EHF's vej).
+          urMinut: plKlokMinut(m.clock),
           // Kun til fejlsøgning i loggen — må ALDRIG renderes (samme klip og
           // samme grund som superligaens statusRaw).
           statusRaw: plPeriodStr(m.period).slice(0, 40),
@@ -687,7 +718,13 @@ const pulselive = {
 
 // --- Registret --------------------------------------------------------------
 
-const PROVIDERS = { superliga, pulselive };
+// Highlightly (håndbold) bor i sin egen fil — kvoten og facit-reglen for
+// knockout fylder for meget til at stå her (highlightly.js).
+const { highlightly } = require('./highlightly');
+// EHF's officielle ticker (håndbold): facit OG live, pr. kamp (ehf.js).
+const { ehf } = require('./ehf');
+
+const PROVIDERS = { superliga, pulselive, highlightly, ehf };
 
 // Spillene, den skemalagte synk kører for. STATISK af tre grunde: nul
 // Firestore-opslag pr. minut, et produktionsdokument uden sync-felt kan ikke
@@ -720,6 +757,18 @@ const SYNCED_GAMES = [
     provider: 'pulselive',
     sync: { competitionId: 8, season: 2026 },
     livescore: { land: 'england', liga: 'premier-league' },
+  },
+  {
+    // Dame-EM i håndbold 2026: facit og live fra EHF's officielle ticker
+    // (ehf.js; ejerens beslutning 3/12 2026). Ingen kvote — tickeren har
+    // intet kendt dagligt loft; belastningen holdes af providerens eget loft
+    // (ét delt kald pr. kamp i minuttet). Ingen livescore: ingen kortlægning
+    // for håndbold. Highlightly (highlightly.js) ligger tilbage som bibliotek.
+    gameId: 'hem2026-damer',
+    provider: 'ehf',
+    // knockoutFraRunde: første runde i en knockout-fase (semifinalerne, 15) —
+    // bundet til fasekalenderen i scripts/games.mjs af ehf.test.js.
+    sync: { knockoutFraRunde: 15 },
   },
 ];
 

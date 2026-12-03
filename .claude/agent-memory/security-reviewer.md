@@ -202,6 +202,15 @@
   er samtidig en GYLDIG dokumentsti under `players` (målt: `doc()` kaster kun
   ved ULIGE segmentantal, fx `a/b`). Auth-kaldet er altså ikke en uid-validator.
 
+- **Ægte index.js + egne Admin-skrivninger i SAMME proces (2026-12-03):** require
+  `index.js` FØR alt andet og brug dens default-app (`getFirestore()` uden
+  `initializeApp`) — ellers `app/invalid-app-options`. Jar'en startes direkte:
+  `java -jar …v1.22.0.jar --host=127.0.0.1 --port=8097 --rules=…/firestore.rules`.
+  Stub `globalThis.fetch` EFTER require for at tælle kilde-kald fra en callable.
+  En kvote-/kald-tæller måler intet, hvis ingen kamp er "ventende" ved ÆGTE
+  `Date.now()` — seed kickoff relativt til nu, og nulstil facit mellem kald.
+  Script: scratchpad sec-hl/poc.cjs (48 checks, Highlightly).
+
 ## Bekræftede antagelser om reglerne (emulator-verificeret)
 
 - **Firestore reserverer feltnavne `__.*__` — også som NØGLER i maps** (2026-10-22,
@@ -980,6 +989,14 @@
   i fakta er Set.has-filtreret (gift når ikke prompten). Fix: `new Set(bet.championship)` pr. tip (som
   puljeScore). Formen: HVER ny forbruger af championship skal deduplikere.
 
+- **Node-fetch videresender custom headere (`x-rapidapi-key`) ved cross-origin
+  redirect** (BEKRÆFTET 2026-12-03, node 22, to lokale porte: målet fik nøglen,
+  UA `node`). Kun `Authorization` strippes. Highlightly-provideren
+  (`highlightly.js:67`) sætter ingen `redirect:` → et 3xx fra kildens vært
+  (eller https→http) sender nøglen videre. Kræver kontrol over kildens vært;
+  lav. Rettelse: `redirect: 'error'` i `hentOpt`. Gælder ENHVER fremtidig
+  provider med nøgle i en custom header. Desuden intet svar-størrelsesloft.
+
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
 - **IHF-parseren efter omskrivningen (PR #240, 205fa54, 2026-11-01) — BEKRÆFTET lukket:**
@@ -1175,6 +1192,31 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **kildeKvote/{kilde} er server-only (BEKRÆFTET f3f0863, emulator):** GET, LIST,
+  PATCH `brugt`/`cache`, CREATE og DELETE → 403 for pending, approved,
+  globalAdmin OG owner (ingen regel, ingen wildcard i firestore.rules).
+  Kontrol: approved læser config 200. Gentag ikke — medmindre der kommer en regel.
+- **Highlightly-nøglen lækker ikke (BEKRÆFTET f3f0863):** URL'en bærer kun
+  leagueId/date/timezone; nøglen kun i header; kvote-dok gemmer
+  `{at,status,body}` for 2xx (ingen headere); en 401 med nøglen i body →
+  fejltekst `highlightly HTTP 401 (dato)` og intet cachet; undici-fejl
+  (`fetch failed`) bærer ikke headere. Kamp-dok får kun tal (regex 1-3 cifre),
+  holdnavne fra kilden bruges aldrig (pinnet id-tabel, `hasOwnProperty`).
+- **Highlightly gruppe-facit = current (BEKRÆFTET 3c38a36, node-fuzz):** `facitAfKamp`
+  uden `knockout` giver kun `parseScore(current)` videre (regex 1-3 cifre → heltal);
+  `1e3`, `-1`, `24.5`, 4 cifre, HTML-hale, objekt med toString, `__proto__`-current
+  → null. Ingen nøgle/kvote/auth/regel rørt. Fixture 2026-12-03 kun offentlige
+  kampdata (`plan.tier`, ingen headere/nøgle). Rest (formodet, ej sikkerhed):
+  `erKnockout` er fail-OPEN — mangler `knockoutFraRunde` eller rammer kickoff ikke
+  inden for MAKS-afstanden, behandles knockout som gruppe → «Finished» = current.
+  PoC: scratchpad sec-hl2/poc.cjs. Gentag ikke.
+- **`syncSuperligaResultsNow` + `manuel:true` (BEKRÆFTET f3f0863):** uauth,
+  pending, approved, ukendt uid → afvist FØR kvote-vagten (0 kald, `brugt`
+  uændret); gameId `__proto__`/`constructor`/`hasOwnProperty` → invalid-argument;
+  owner åbner (1 kald, brugt+1); globalAdmin ved brugt=92 → resource-exhausted
+  uden kald, ingen nøgle i teksten. Provideren kaster uden `kvoteVagt`-mærket
+  (intet kald). Secret bundet kun på minut, sweep og knappen (index.js 455/668/1179).
 
 - **Kvartfinaler som én runde over to datoer (`sidsteDato`, multi-game-player-collection 0a1f4aa,
   2026-11-05): RENT — 52 emulator-checks.** `retFaseKampKickoff` med ny `dato`: anonym/pending/spiller afvist
@@ -2116,6 +2158,16 @@
   indføre flag; alle 9 `flag=`-kaldsteder læser teamsOf → teamInfo/badgeFor. PoC (vite-node
   importerer svg som URL): `scratchpad/sec-flag/poc/poc.mjs`, 22/22 inkl. kontrol.
 
+
+- **EHF kampur/sidste mål (3524bf4) — type- og strukturgift** (sec-kampur/poc.cjs,
+  26 checks, ehf.js + syncLiveCore mod emulator): navne er kun strenge
+  (objekt/{toString:null}/array/tal → ''), klippes til 40 UTF-16-enheder,
+  description-streng, athlete-objekt, competitor-streng/[null], events[0]=null,
+  action-liste med null/tal/order 1e308, when/time {toString:null},
+  organisation '__proto__' → INGEN kast, null-mål. 40k GOAL-hændelser (2 MB) =
+  16 ms. live-feltet ≈ 200 B uanset kilde. Skrivning højst 1 pr. kamp pr.
+  kørsel; samme svar → 0. matches skrives kun af globalAdmin (regel 907-911).
+
 ## Åbne observationer (ikke sårbarheder, men kend tallene)
 
 - **`verificerTotaler.mjs` (D1) printer perRound-NØGLER råt** i `RUNDE ${k} MANGLER` og
@@ -2413,6 +2465,8 @@
 - Doc-id'er skal bindes (`uid_matchId`) — ellers dublet-dokumenter.
 - Callables kan kaldes af enhver, der er logget ind, også `pending`.
 - Hemmeligheder i `defineSecret`, aldrig i kode/logs/`process.env`.
+- **En nøgle i en custom header følger et redirect** (Node-fetch stripper kun
+  `Authorization`). Hver provider med nøgle: `redirect: 'error'` + svar-loft.
 - AI-prompter kan forgiftes af brugerskrevne navne — saniter.
 - **En tidsværdi, der ER en deadline, må ikke kunne bevæge sig frit i begge
   retninger fra en fremmed kilde.** Spørg: hvad sker der, hvis den nye værdi
@@ -2595,7 +2649,25 @@
   kør hele vagt-batteriet, også når diffen kun er én linje. Spørg altid ved en
   filter-rettelse: *hvad var downstream dødt, mens filteret var for stramt?*
 
+- **En opdagelses-cache, der husker et POSITIVT svar for evigt, heler ikke.**
+  ehf.js `opdaget` (c492396): et id læst som par A-B læses aldrig igen i instansens levetid
+  (`if (v?.par) continue`), og kendtId peger fortsat på det. Skifter kildens id hold
+  (pladsholder → rigtige hold), hænger kampen til kold start — fail-closed, men tavst
+  for facit. Spørg ved enhver id-opdagelse: hvad UGYLDIGGØR et positivt svar?
+- **`String(x)` på et fremmed JSON-felt kaster** for `{"toString":1}` ("Cannot convert
+  object to primitive value"). En "ren, kaster ikke"-parser skal tjekke `typeof === 'string'`.
+  Målt i ehf.laesTicker: én giftig kamp væltede hele hentFaerdige-partiet.
+
 ---
+
+- **Ensomt surrogat → commit kaster, men kun for KORTE strenge** (BEKRÆFTET i
+  emulatoren 2026-12-03, sec-kampur/sur2.cjs). protobufjs koder strenge < ~40
+  bytes med egen utf8-writer (ensomt surrogat → ugyldig UTF-8 → `2 UNKNOWN:
+  Application error processing RPC`, HELE batchen falder) og længere med
+  Buffer.write (→ U+FFFD, tavst skrevet). `JSON.parse('"\\ud800"')` giver et
+  ensomt surrogat, og `slice(0,N)` på UTF-16 kan selv skabe et. Fremmed tekst,
+  der skrives til Firestore: `.toWellFormed()` (Node 22) eller klip på kodepunkter.
+  `rensTekst` dækker det IKKE (og heller ikke bidi/\p{Cf}).
 
 ## Livescore.com som kilde (trin 1 + trin 2 — LUKKET, med tre rester)
 
@@ -2824,3 +2896,36 @@ favoritter; ret-kickoff-aftrykket er LUKKET, bekræftet 0a1f4aa). Holdnavne bliv
 Kvart-tipdag (0a1f4aa, 2026-11-05): `dato` i ret-kickoff + sidsteDato RENT (se RENT).
 Landeflag (haandbold-flag, 2026-11-03): RENT (se RENT). Rest: ingen test scanner svg-
 indholdet, så et udvidet flagsæt skal scannes i hånden (faldgrube).
+
+## EHF-ticker som kilde (c492396, 2026-12-03) — dame-EM facit+live
+
+PoC: scratchpad sec-ehf/poc.cjs (20 checks, ren node mod ehf.js — intet Firestore).
+RENT: retning() ved hvert svar (forkert par / kickoff >36 t / vendt → korrekt), knockout
+(uafgjort uden slut → null; 74≠86 uden klassifikation → null; slut med færre mål afvises af
+facitFelter), vores()/liveStatusAf mod __proto__/constructor, headers (kun content-type,
+Node-UA, ingen Referer, ingen /umbraco/), fast URL, redirect:'error', caches bundet til
+VORE id'er (≤80 nøgler).
+ÅBNE (ikke-blokerende): (a) mål ikke bundet til 0..99 — -7/1e15 når facitFelter (lempelig
+uden slut) og skrives; (b) String(f.name/phase/nationAbbreviation) kaster → én kamp vælter
+partiet (højlydt via driftlog); (c) opdaget-cachen glemmer aldrig et par (faldgrube);
+(d) res.text() før 5 MB-tjek = intet hukommelsesloft (samme som de andre providere);
+(e) hængt ticker under opdagelse: 24 kald/kørsel (hentLive gentager hentFaerdiges fejlede
+kandidater) ≈ 60 s + kampkald, ehf er SIDST i 120 s-minutjobbet — rapport-løkken for ALLE
+spil ligger efter. Regnet, ikke kørt.
+
+3524bf4 (kampur + sidste målscorer, live.minut/live.sidsteMaal): ÅBNE, ikke-blokerende
+(kilden er EHF, ikke en deltager): (f) ensomt surrogat i et KORT scorernavn vælter
+spillets live-batch hvert minut, til næste mål (BEKRÆFTET emulator, formodet prod);
+(g) bidi/zero-width/kontroltegn (U+202E, U+200B, \n, \0) går uændret til kortet —
+RLO uden <bdi> vender «(Holdnavn)» bagefter. Klientens sidsteMaal() trimmer kun.
+
+f0a3a16 (løbet, live.sidsteMaal.loeb): RENT. PoC scratchpad sec-loeb/poc.cjs (28 checks, ren
+node). JSON kan kun give Infinity (1e400), aldrig NaN; isInteger-filteret i rigtigeMaal tager
+Infinity/float/streng/null. 1e308 og ±1e308 sorterer korrekt (diff = ±Infinity, fortegn holder);
+>2^53 kollapser til lige order → null; -0/0 → null. Streng/float-score bryder kæden → null.
+loeb ≤ 99 fordi sidste mål kræver erMaal (MAKS_MAAL 99) og hvert led er +1. __proto__/
+constructor som nøgle/org: filtreret/afvist. Worst-case sort ~70k mål i 5 MB: ~40 ms/kamp.
+t uden .maal kaster, men t kommer altid frisk fra laesTicker (cachen holder rå d) — urørbar.
+Klient: footballRounds.sidsteMaal binder loeb til heltal 1..99; SidsteMaal får g via liveScore.
+Testhul: isInteger→typeof 'number' i rigtigeMaal overlever ehf.test.js (135 grønne) — godartet,
+kæde-tjekket fanger konsekvensen.
