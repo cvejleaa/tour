@@ -8,6 +8,8 @@ import { HAANDBOLD_EM2026_DAMER_HOLD as HOLD } from './haandboldEm2026DamerHold'
 import { holdForKode } from './haandboldVm2027Hold';
 import { alleHarLandeflag } from '../features/games/football/landeflagKoder';
 import { KULOER_GULV } from '../lib/accentTema';
+import { holdStartElo, damerParametre, VAERT_EM2026_DAMER } from '../../scripts/lib/haandboldMaaling.mjs';
+import { SPORT_PROFILER } from '../lib/superligaScoring';
 
 const PROGRAM = JSON.parse(readFileSync(resolve(process.cwd(), 'scripts/haandbold-em2026-damer-program.json'), 'utf8'));
 
@@ -89,5 +91,34 @@ describe('dame-EM 2026: landefarverne', () => {
 
   it('color har kulør nok til at tone en side (ring = tema)', () => {
     for (const t of HOLD) expect(kuloer(t.color), t.name).toBeGreaterThanOrEqual(KULOER_GULV);
+  });
+});
+
+// MÅLT, IKKE HÅNDRETTET: hvert tal er holdStartElo på damehistorikken med
+// damerParametre (scripts/maal-haandbold-damer.mjs). Et håndrettet tal er rødt.
+
+describe('dame-EM 2026: start-Elo er målingen', () => {
+  const H = JSON.parse(readFileSync(resolve(process.cwd(), 'scripts/haandbold-historik-damer.json'), 'utf8'));
+  const maalt = holdStartElo(H, HOLD, damerParametre(SPORT_PROFILER.haandbold), { vaerterNu: VAERT_EM2026_DAMER });
+
+  it('hvert holds elo er målingens tal', () => {
+    expect(HOLD.map((t) => [t.hbKode, t.elo])).toEqual(maalt.map((x) => [x.kode, x.elo]));
+  });
+
+  it('værterne er præcis de fem, og de har +25', () => {
+    expect([...VAERT_EM2026_DAMER].sort()).toEqual(['CZE', 'POL', 'ROU', 'SVK', 'TUR']);
+    expect(maalt.filter((x) => x.vaert).map((x) => [x.kode, x.vaert])).toEqual([['ROU', 25], ['TUR', 25], ['CZE', 25], ['POL', 25], ['SVK', 25]]);
+  });
+
+  it('kun Grækenland mangler historik (nyStart 1150) — og ingen står på skalaens nulpunkt 1500', () => {
+    expect(maalt.filter((x) => !x.harHistorik).map((x) => [x.kode, x.elo])).toEqual([['GRE', 1150]]);
+    expect(HOLD.some((t) => t.elo === 1500)).toBe(false);
+  });
+
+  // DELMÅLINGEN er synlig i data: historikken har 7 af damernes 8
+  // turneringer. Når kvinde-VM 2025 kommer med, skal denne test vendes —
+  // bevidst, sammen med tallene.
+  it('historikken er (endnu) en delmåling uden kvinde-VM 2025', () => {
+    expect(H.turneringer).toEqual(['kem2018', 'kvm2019', 'kem2020', 'kvm2021', 'kem2022', 'kvm2023', 'kem2024']);
   });
 });
