@@ -33,8 +33,11 @@
 //                                halvleg stod 12-11; SLO-ISL 33-29 med 14-18,
 //                                men 2. halvleg 18-11 — fixtures/
 //                                highlightly-2026-12-03.json). Et forkert
-//                                current rettes af næste synk (kernen skriver,
-//                                når kilden siger noget andet).
+//                                current rettes KUN, mens en anden kamp samme
+//                                danske dato venter (facitDatoer spørger kun om
+//                                datoer med en ventende kamp, og minut-synken
+//                                ser kun kampe uden facit). Dagens sidste kamp
+//                                ses ikke igen — ret den med ✍️ (docs/drift.md).
 //   «Finished», knockout          facit = efter60, og det SKAL være lig current
 //                                (ellers kan der være spillet ud over 60 min,
 //                                uden at tilstanden siger det → intet facit,

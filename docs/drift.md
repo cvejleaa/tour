@@ -435,6 +435,13 @@ kilden IKKE har markeret som forlænget/straffekast, skrives aldrig — den sæt
 med ✍️, hvis kilden ikke retter sig. Ingen kickoff-synk (pulje-deadlinen sættes
 stadig i hånden), ingen live-stilling, ingen tabel og ingen xG.
 
+**Gruppe- og hovedrundekampe** får kildens slutstilling som facit, så snart
+kilden melder «Finished» — kildens halvlegs-tal halter (3/12 2026) og bruges
+ikke. Knockoutkampe kræver stadig, at halvlegene summer til slutstillingen;
+ellers sættes facit med ✍️. Automatikken ser IKKE en kamp igen, når hele dagen
+har facit: retter kilden et resultat bagefter, når rettelsen ikke ind. Kig
+derfor dagens resultater igennem, og ret med ✍️.
+
 **Kvoten** (`functions-platform/kildeKvote.js`): hvert svar caches, og vi
 tæller vores egne kald pr. døgn. Loftet er 75 for skemaet og 92 med knapperne;
 resten er reserve. Døgnet nulstilles kl. 01 dansk tid. Status står som en linje
