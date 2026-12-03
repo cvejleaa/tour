@@ -162,6 +162,8 @@ describe('hentFaerdige — kun de datoer, hvor et facit kan være kommet', () =>
     process.env.HIGHLIGHTLY_API_KEY = 'hemmelig-123';
     await highlightly.hentFaerdige(SYNC, f, kampe, KO_DEN_ESP + 120 * MIN);
     expect(f.kald[0].opt.headers['x-rapidapi-key']).toBe('hemmelig-123');
+    // Nøglen må aldrig følge et redirect til en fremmed vært.
+    expect(f.kald[0].opt.redirect).toBe('error');
     expect(f.kald[0].url).not.toContain('hemmelig');
     expect(f.kald[0].url).toBe(dagUrl(113967, '2026-12-03'));
   });

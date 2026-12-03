@@ -64,7 +64,10 @@ const MAKS_KICKOFF_AFSTAND_MS = 36 * 60 * 60 * 1000;
 const hentOpt = () => {
   const key = process.env.HIGHLIGHTLY_API_KEY;
   if (!key) throw new Error('highlightly: HIGHLIGHTLY_API_KEY mangler (Secret Manager) — intet kald foretaget.');
-  return { signal: AbortSignal.timeout(10000), headers: { 'x-rapidapi-key': key } };
+  // redirect: 'error' — Node's fetch bærer x-rapidapi-key med over et
+  // cross-origin redirect (kun Authorization fjernes). Nøglen må aldrig
+  // følge et svar til en anden vært (Security Reviewer, fund A).
+  return { signal: AbortSignal.timeout(10000), redirect: 'error', headers: { 'x-rapidapi-key': key } };
 };
 
 /** Fail-closed: kun en fetch med kvote-vagten (kildeKvote.lavKvoteFetch) må bruges. */
