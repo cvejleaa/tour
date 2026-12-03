@@ -151,7 +151,7 @@ describe('FootballHelp (spil-intern hjælp)', () => {
     // Ikke et løfte om altid: linjen mangler ved 0–0, og når hændelserne halter (QC).
     // VENDT BEVIDST (løbet, 3/12 2026): sætningen fortsætter nu med løbet, og
     // tallet er kortets egen grænse (LOEB_MIN), ikke en kopi.
-    expect(t).toContain(`Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret ${LOEB_MIN} eller flere i træk, står det der også.`);
+    expect(t).toContain(`Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret ${LOEB_MIN} eller flere i træk, står løbet der også.`);
     expect(LOEB_MIN).toBe(3);
     expect(t).not.toContain('Nedenunder står, hvem der scorede sidst');
     expect(t).toContain('Holder opdateringerne op med at komme, skifter uret til klokkeslættet for den sidste');

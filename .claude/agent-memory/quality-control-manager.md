@@ -390,6 +390,13 @@ PR-teksten, ikke her.
 - **En RELATIV/tilstands-værdi i en forældet tilstand siger intet om alderen**
   («sidst 25′» kan læses som «de sidste 25 minutter»): når pulsen er død, er
   vægurets tid den eneste ærlige note.
+- **Et AFLEDT felt (løb, tæller) af en hændelsesliste skal bindes til SAMME
+  objekt som det felt, det vises sammen med** (identitet `kæde[-1] === sidste`,
+  samme organisation→side-regel som scoreren) — ellers kan linjen sige «Danmark
+  har scoret 4 i træk · seneste [norsk spiller]». Kræv strengt stigende
+  `order`, kæde fra 0-0, og `null` frem for gæt. En nøgle, der flettes, skrives
+  ALTID (også null), og kernens `sammeMaal` skal dække den med en test, der
+  holder ALLE andre felter ens (ellers redder minut-ændringen testen).
 
 ## Nye tal og ny skala på en eksisterende flade
 

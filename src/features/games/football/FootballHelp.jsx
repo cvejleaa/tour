@@ -235,7 +235,7 @@ export default function FootballHelp({ game }) {
                 {' '}Under tallet står kampuret: det minut, kampen var nået til ved seneste opdatering (det
                 kan halte et minut efter). Står uret stille, er tiden stoppet, fx ved en timeout. I pausen
                 står der <em>ved pausen</em>. Når tickeren har nået det seneste mål, står scoreren nedenunder — og har et hold scoret
-                {' '}{LOEB_MIN} eller flere i træk, står det der også. Holder opdateringerne
+                {' '}{LOEB_MIN} eller flere i træk, står løbet der også. Holder opdateringerne
                 op med at komme, skifter uret til klokkeslættet for den sidste, og kortet siger det i stedet
                 for at lade som ingenting.
               </>

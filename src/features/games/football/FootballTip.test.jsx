@@ -1007,6 +1007,9 @@ describe('FootballTip — kampen er i gang', () => {
       expect(linje).not.toHaveTextContent('AGF');
       expect(linje.getAttribute('aria-label')).toBe('F.C. København har scoret 4 mål i træk. Seneste: Matea Šošo i 52. minut.');
       expect(linje.querySelector('bdi').textContent).toBe('Matea Šošo');
+      // «4 i træk» må ikke brydes midt i på en telefon (jsdom har intet layout,
+      // så stilen asserteres direkte — QC).
+      expect(screen.getByText('4 i træk').style.whiteSpace).toBe('nowrap');
       expect(container.querySelectorAll('.match-card__live-maal')).toHaveLength(1);
     });
     it('løbet på hjemmeholdet nævner hjemmeholdet', () => {
