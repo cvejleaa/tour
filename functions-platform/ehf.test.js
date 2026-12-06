@@ -1322,6 +1322,11 @@ describe('ehf.hentKickoffs', () => {
       expect(erPladsholderTid(Date.parse('2026-12-17T23:00:00Z'))).toBe(true); // dansk midnat (vintertid)
       expect(erPladsholderTid(Date.parse('2026-06-17T22:00:00Z'))).toBe(true); // dansk midnat (sommertid)
       expect(erPladsholderTid(Date.parse('2026-12-18T00:00:59.999Z'))).toBe(true);
+      // Hele det danske midnats-MINUT, ikke kun 00:00:00.000 (TM: `ms - 1` i
+      // stedet for ét minut overlevede, fordi kun præcis midnat var dækket).
+      expect(erPladsholderTid(Date.parse('2026-12-17T23:00:30Z'))).toBe(true); // 00:00:30 dansk
+      expect(erPladsholderTid(Date.parse('2026-12-17T23:00:59.999Z'))).toBe(true);
+      expect(erPladsholderTid(Date.parse('2026-12-17T23:01:00Z'))).toBe(false);
       expect(erPladsholderTid(Date.parse('2026-12-18T00:01:00Z'))).toBe(false);
       expect(erPladsholderTid(Date.parse('2026-12-17T22:59:59.999Z'))).toBe(false);
       expect(erPladsholderTid(Date.parse('2026-12-18T17:00:00Z'))).toBe(false);
@@ -1370,6 +1375,28 @@ describe('ehf.hentKickoffs', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  // Security «kan» (6/12 2026): nowMs står fast hele kørslen, så TTL-udsmidningen
+  // rammer aldrig — alle 44 kandidat-svar blev liggende (målt 223 MB efter GC med
+  // svar under loftet). Kun svar, et dokument BRUGER, må blive.
+  it('svar-cachen beholder KUN de svar, et dokument bruger — kandidater med andre par smides ud med det samme', async () => {
+    const BOGST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const RIGTIG = OPDAG_FRA + 23; // 060
+    const iso = '2026-12-10T17:00:00Z';
+    const f = tickerFetch((id) => {
+      const n = Number(id.slice(-3));
+      if (n === RIGTIG) return medLineup(DEN_ESP, 'DEN', 'NOR', iso);
+      const i = n - OPDAG_FRA;
+      return medLineup(DEN_ESP, `Q${BOGST[i % 26]}A`, `Q${BOGST[i % 26]}B`, iso);
+    });
+    const ud = await ehf.hentKickoffs(SYNC, f, new Set([8]), [kamp('r8-den-nor', Date.parse('2026-12-10T19:30:00Z'))], Date.parse('2026-12-10T05:10:00Z'));
+    expect(ud).toEqual([{ sourceKey: 'r8-den-nor', kickoff: '2026-12-10T17:00:00.000Z' }]);
+    expect(f.mock.calls.length).toBeGreaterThan(20); // der BLEV hentet mange kandidater …
+    expect(_cacheStoerrelse()).toBe(1); // … men kun den brugte står tilbage
+    // Og den brugte blev ikke hentet to gange (opdagelsen ER kickoff-læsningen).
+    const ids = f.mock.calls.map(([, o]) => Number(/matchID=\d{12}(\d{3})/.exec(o.body)[1]));
+    expect(ids.filter((n) => n === RIGTIG)).toHaveLength(1);
+  });
+
   it('minut-jobbets opdagelse beholder sit loft (OPDAG_PR_KOERSEL) — kun kickoff-synken tager alle', async () => {
     const f = tickerFetch(() => undefined);
     await ehf.hentLive(SYNC, f, [kamp('r8-den-nor', Date.parse('2026-12-10T17:00:00Z'))], Date.parse('2026-12-10T17:01:00Z'));
@@ -1412,7 +1439,7 @@ describe('kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch
     expect(db._docs.get('r4-swe-svk').kickoff.getTime()).toBe(Date.parse(TIL));
   });
 
-  it('15:00Z (kampen er i gang): den SKEMALAGTE kørsel afviser (fortid), den MANUELLE flytter — og det er ingen genåbning', async () => {
+  it('15:00Z (kampen er i gang): den SKEMALAGTE kørsel afviser (fortid), den MANUELLE flytter det, tør-kørslen viste — og det er ingen genåbning', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const nu = Date.parse('2026-12-06T15:00:00Z');
     const skema = db0(FRA);
@@ -1425,9 +1452,12 @@ describe('kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch
     _nulstil();
     const manuel = db0(FRA);
     const b = await syncKickoffsCore(manuel, FV, {
-      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: f(), nowMs: nu, dryRun: false, tilladFortid: true,
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: f(), nowMs: nu, dryRun: false,
+      tilladFortid: a.fortid.map((x) => x.id), // det, tør-kørslen viste
     });
     expect(b.genaabninger).toEqual([]);
+    expect(b.fortid).toEqual([]);
+    expect(b.fortidTilladt.map((x) => x.id)).toEqual(['r4-swe-svk']);
     expect(b.aendringer.map((x) => x.id)).toEqual(['r4-swe-svk']);
     expect(manuel._docs.get('r4-swe-svk').kickoff.getTime()).toBe(Date.parse(TIL));
   });

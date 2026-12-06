@@ -400,6 +400,13 @@ async function opdag(fetchFn, docs, nowMs, { maks = OPDAG_PR_KOERSEL } = {}) {
       const t = laesTicker(await hentTicker(fetchFn, id, nowMs));
       if (t.par && Number.isFinite(t.ms)) opdaget.set(id, { par: t.par, ms: t.ms });
       else opdaget.set(id, { igen: nowMs + OPDAG_IGEN_MS });
+      // Et kandidat-svar, ingen af dokumenterne bruger, smides ud med det samme
+      // (Security «kan», 6/12 2026): kickoff-synken holder nowMs fast hele
+      // kørslen, så TTL-udsmidningen i hentTicker rammer aldrig — op til 44
+      // parsede svar blev liggende, og under 512 MiB var det for stramt, hvis
+      // kilden sendte store svar. Kortet (opdaget) husker parret; svaret hentes
+      // igen, hvis et dokument senere får brug for id'et.
+      if (!mangler.some((d) => kendtId(d) === id)) svarCache.delete(id);
     } catch (e) {
       opdaget.set(id, { igen: nowMs + OPDAG_FEJL_IGEN_MS });
       console.warn(`ehf: opdagelse af ${id} fejlede (prøves igen om 5 min): ${e?.message || e}`);

@@ -343,7 +343,10 @@ slutfløjt. **Kamptiderne** rettes også derfra, dagligt kl. 6.10 (fra 6/12
 Den daglige kørsel flytter aldrig en kamp ind i fortiden og aldrig til en dag i
 en anden runde — begge dele bliver en alarm i stedet (se **Kamptider** i
 `docs/drift.md`). En kamp under 48 timer ude, som tickeren ikke svarede for,
-gør Drift-kortet gult.
+gør Drift-kortet gult. Er kampen faktisk gået i gang, kan **🗓️ Synk kamptider
+nu** flytte den: tør-kørslen viser den, og **Skriv** beder om en bekræftelse,
+fordi alles tips på kampen bliver synlige med det samme. Skriv flytter kun de
+kampe, tør-kørslen viste.
 En knockoutkamp afgjort i forlænget spilletid eller på straffekast får facit af
 sig selv, hvis tickeren viser, hvordan den blev afgjort — ellers sættes den
 med ✍️ (strandet-alarmen siger til).

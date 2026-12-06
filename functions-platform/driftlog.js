@@ -51,7 +51,7 @@ const ALARM_TYPER = {
   // «haster»: kampen står med en tid, kilden siger er forkert, og tippet
   // lukker på det forkerte tidspunkt — det var præcis hændelsen 6/12.
   //   kickoffFortid – den skemalagte kørsel ville flytte en fremtidig kamp
-  //                   ind i fortiden (QC B1); den manuelle knap må.
+  //                   ind i fortiden (QC B1); den manuelle knap må, for de kampe tør-kørslen viste.
   //   kickoffRunde  – den nye dato hører til en anden dag-runde end kampens
   //                   (fasekalender: runden står i id'et).
   kickoffFortid: { titel: 'Kamp ville blive flyttet ind i fortiden', hast: 'haster' },

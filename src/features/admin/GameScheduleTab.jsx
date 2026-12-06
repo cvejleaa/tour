@@ -417,7 +417,16 @@ function GameRow({ game }) {
     // «0 kamptider rettet» (QC på planen).
     const liste = (a) => a.map((x) => (typeof x === 'string' ? x : x.id)).join(', ');
     if (ud.genaabninger?.length) dele.push(`${ud.genaabninger.length} afvist: en passeret kamp ville blive genåbnet for tips (${liste(ud.genaabninger)})`);
-    if (ud.fortid?.length) dele.push(`${ud.fortid.length} afvist: ville blive flyttet ind i fortiden (${liste(ud.fortid)})`);
+    // FORTID (Security «bør», 6/12 2026): i tør-kørslen er det IKKE en
+    // afvisning — «Skriv» sender netop disse id'er med, og så flyttes de. Det
+    // skal stå før klikket, hvad det koster: alles tips bliver synlige straks.
+    // Ved skrivningen står kun de nye (ikke set i tør-kørslen) som afvist.
+    if (ud.fortid?.length) {
+      dele.push(toer
+        ? `${ud.fortid.length} ville blive flyttet ind i fortiden — alles tips på ${ud.fortid.length === 1 ? 'den' : 'dem'} bliver synlige straks (${liste(ud.fortid)})`
+        : `${ud.fortid.length} afvist: ville blive flyttet ind i fortiden, men stod ikke i tør-kørslen (${liste(ud.fortid)})`);
+    }
+    if (ud.fortidTilladt?.length) dele.push(`${ud.fortidTilladt.length} flyttet ind i fortiden — alles tips på ${ud.fortidTilladt.length === 1 ? 'den' : 'dem'} er nu synlige (${liste(ud.fortidTilladt)})`);
     if (ud.forkertRunde?.length) {
       dele.push(`${ud.forkertRunde.length} afvist: den nye dato hører til en anden ${harFaseKalender(game) ? 'dag' : 'runde'} — ret i Firebase-konsollen (${liste(ud.forkertRunde)})`);
     }
@@ -425,9 +434,17 @@ function GameRow({ game }) {
     // Et svar uden status (en server fra før 6/12 2026) læses som før.
     const status = ud.puljeLockStatus ?? (ud.puljeLock ? 'flyttet' : (ud.puljeLockAfvist ? 'afvist' : null));
     const lockRunde = ud.puljeLock?.runde ?? ud.puljeLockAfvist?.runde ?? game.puljeLockRound;
-    const deadline = `pulje-deadlinen (${rundeEtiket(game, lockRunde)})`;
+    // «runde 3» med lille r midt i sætningen; et fasekalender-spil får sin
+    // etiket («Indledende runde · dag 4») som i Udled-feltet ovenfor.
+    const rundeNavn = (r) => (harFaseKalender(game) ? rundeEtiket(game, r) : `runde ${r}`);
+    const deadline = `pulje-deadlinen (${rundeNavn(lockRunde)})`;
     if (status === 'flyttet' && ud.puljeLock) {
-      dele.push(`${deadline} ${toer ? 'ville blive sat' : 'sat'} til ${formatKickoff(ud.puljeLock.tilMs)}`);
+      // En deadline, der flyttes ind i fortiden, viser alles pulje-tips straks —
+      // siges lige så tydeligt som en kamp i fortiden (Security «kan»).
+      const eksponerer = ud.puljeLock.eksponerer
+        ? ` — det er passeret: alles pulje-tips ${toer ? 'bliver' : 'er nu'} synlige`
+        : '';
+      dele.push(`${deadline} ${toer ? 'ville blive sat' : 'sat'} til ${formatKickoff(ud.puljeLock.tilMs)}${eksponerer}`);
     } else if (status === 'afvist') {
       dele.push(`${deadline} kunne IKKE sættes: den nuværende er allerede passeret, og en genåbning ville vise alles tip. Ret puljeLockAt i Firebase-konsollen`);
     } else if (status === 'frosset') {
@@ -437,7 +454,7 @@ function GameRow({ game }) {
     } else if (status === 'ingenKampe') {
       // Uden denne gren ville en grøn "0 kamptider rettet" ligne en fuldført
       // deadline-sætning, mens feltet ovenfor stadig siger "Endnu ikke sat" (QC).
-      dele.push(`pulje-deadlinen kunne endnu ikke udledes — ${rundeEtiket(game, lockRunde)} har ingen kampe med kickoff endnu`);
+      dele.push(`pulje-deadlinen kunne endnu ikke udledes — ${rundeNavn(lockRunde)} har ingen kampe med kickoff endnu`);
     }
     if (ud.mangler?.length) dele.push(`${ud.mangler.length} kilde-kampe mangler dokument`);
     if (ud.snart?.length) dele.push(`${ud.snart.length} rykket til under 48 t`);
@@ -448,6 +465,7 @@ function GameRow({ game }) {
   // kamp, kilden ikke svarede for, må ikke stå grønt.
   function synkKraeverBlik(ud) {
     return Boolean(ud.puljeLockAfvist || ud.genaabninger?.length || ud.fortid?.length
+      || ud.fortidTilladt?.length || ud.puljeLock?.eksponerer
       || ud.forkertRunde?.length || ud.ikkeTjekket?.length || ud.mangler?.length);
   }
 
@@ -466,9 +484,24 @@ function GameRow({ game }) {
   }
 
   // Skriv for alvor. Kræver en tør-kørsel først — knappen findes ikke før.
+  // «Skriv» starter en NY kørsel med en frisk hentning, så den kan se andet
+  // end tør-kørslen. Det farlige — en kamp ind i fortiden — bindes derfor til
+  // det, der blev vist: kun tør-kørslens `fortid`-id'er sendes med, og serveren
+  // afviser enhver anden (Security «bør», 6/12 2026). Viser alles tips straks,
+  // så det bekræftes først.
   async function synkSkriv() {
+    const fortidIds = (kickPlan?.fortid || []).map((a) => a.id);
+    const deadlineEksponerer = Boolean(kickPlan?.puljeLock?.eksponerer);
+    if ((fortidIds.length || deadlineEksponerer) && !window.confirm(
+      `Skriv kamptiderne for "${game.name}"?\n\n`
+      + (fortidIds.length
+        ? `${fortidIds.length} kamp${fortidIds.length === 1 ? '' : 'e'} flyttes ind i fortiden (${fortidIds.join(', ')}): alles tips på ${fortidIds.length === 1 ? 'den' : 'dem'} bliver synlige med det samme, og der kan ikke længere tippes.\n\n`
+        : '')
+      + (deadlineEksponerer ? 'Pulje-deadlinen sættes til et passeret tidspunkt: alles pulje-tips bliver synlige med det samme.\n\n' : '')
+      + 'Det kan ikke gøres om — tips, der er set, kan ikke gøres usete.',
+    )) return;
     setKickBusy(true); setKickMsg(null);
-    const res = await callSyncGameKickoffs({ gameId: game.id, dryRun: false });
+    const res = await callSyncGameKickoffs({ gameId: game.id, dryRun: false, tilladFortid: fortidIds });
     if (!res.ok) { setKickMsg({ kind: 'err', text: res.error }); setKickBusy(false); return; }
     // Svaret bærer sit eget dryRun — brug DET, så en tør-kørsel ikke kan melde
     // sig som skrevet (samme fælde som Ompris).

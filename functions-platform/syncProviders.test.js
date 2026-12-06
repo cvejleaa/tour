@@ -1068,7 +1068,9 @@ describe('syncKickoffsCore', () => {
         nowMs: NU, dryRun: false,
       });
       expect(ud.puljeLockStatus).toBe('flyttet');
-      expect(ud.puljeLock).toEqual({ fraMs: null, tilMs: r3passeret, runde: 3 });
+      // eksponerer: false — en null-deadline var eksponeret i forvejen; helingen
+      // viser intet nyt.
+      expect(ud.puljeLock).toEqual({ fraMs: null, tilMs: r3passeret, runde: 3, eksponerer: false });
       expect(ud.puljeLockAfvist).toBeNull();
       expect(db._spil.puljeLockAt.getTime()).toBe(r3passeret);
     });
@@ -1114,6 +1116,43 @@ describe('syncKickoffsCore', () => {
       });
       expect(ud.puljeLock).toBeNull();
       expect(db._spil.puljeLockAt.getTime()).toBe(NU); // urørt
+    });
+
+    // TM: `nyMs > now` → `>=` overlevede. En ny runde-tid PRÆCIS på now er
+    // passeret (rules: request.time < puljeLockAt er falsk) — den genåbner intet,
+    // så en passeret deadline fryses, ikke afvises som genåbning.
+    it('grænse: en ny runde-tid PRÆCIS på now genåbner ikke — passeret deadline fryses', async () => {
+      const NU = Date.parse('2026-09-12T00:00:00Z');
+      const db = fakeDb({
+        'r3-1': { kickoff: new Date(NU), round: 3 },
+      }, { puljeLockRound: 3, puljeLockAt: new Date(NU - 60 * 60 * 1000) });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'pl', provider: provider([]), sync: {}, fetchFn: fetchEksploderer,
+        nowMs: NU, dryRun: false,
+      });
+      expect(ud.puljeLockStatus).toBe('frosset');
+      expect(ud.puljeLockAfvist).toBeNull();
+      expect(db._spil.puljeLockAt.getTime()).toBe(NU - 60 * 60 * 1000);
+    });
+
+    // Security «kan»: en FREMTIDIG deadline, der flyttes ind i fortiden, viser
+    // alles pulje-tips straks — fladen skal kunne sige det (eksponerer).
+    it('eksponerer: en fremtidig deadline flyttet til en passeret runde-tid siges; en fremtidig til fremtidig gør ikke', async () => {
+      const NU = Date.parse('2026-09-12T12:00:00Z');
+      const passeret = NU - 60 * 60 * 1000;
+      const db = fakeDb({ 'r3-1': { kickoff: new Date(passeret), round: 3 } },
+        { puljeLockRound: 3, puljeLockAt: new Date(NU + 24 * 60 * 60 * 1000) });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'pl', provider: provider([]), sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: true,
+      });
+      expect(ud.puljeLockStatus).toBe('flyttet');
+      expect(ud.puljeLock).toMatchObject({ tilMs: passeret, eksponerer: true });
+      const db2 = fakeDb({ 'r3-1': { kickoff: new Date(NU + 60 * 60 * 1000), round: 3 } },
+        { puljeLockRound: 3, puljeLockAt: new Date(NU + 24 * 60 * 60 * 1000) });
+      const ud2 = await syncKickoffsCore(db2, FieldValue, {
+        gameId: 'pl', provider: provider([]), sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: true,
+      });
+      expect(ud2.puljeLock).toMatchObject({ eksponerer: false });
     });
 
     // Security-hærdning: `nuMs != null` fangede IKKE NaN, så en puljeLockAt sat
@@ -1189,26 +1228,54 @@ describe('syncKickoffsCore — vagterne fra 6/12 2026', () => {
       expect(db._docs.get('r4-swe-svk').kickoff.getTime()).toBe(fra);
     });
 
-    it('den MANUELLE knap (tilladFortid: true) må — og så er den i snart (48t-alarmen)', async () => {
+    it('den MANUELLE knap må flytte de id\'er, tør-kørslen viste — fortidTilladt, og i snart (48t-alarmen)', async () => {
       const til = Date.parse('2026-12-06T04:30:00Z');
       const db = fakeDb({ 'r4-swe-svk': { kickoff: new Date(fra), round: 4 } });
       const ud = await syncKickoffsCore(db, FieldValue, {
         gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: new Date(til).toISOString() }]),
-        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid: true,
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid: ['r4-swe-svk'],
       });
       expect(ud.fortid).toEqual([]);
+      expect(ud.fortidTilladt).toEqual([{ id: 'r4-swe-svk', fraMs: fra, tilMs: til }]);
       expect(ud.aendringer).toEqual([{ id: 'r4-swe-svk', fraMs: fra, tilMs: til }]);
       expect(ud.snart).toEqual(['r4-swe-svk']);
       expect(db._docs.get('r4-swe-svk').kickoff.getTime()).toBe(til);
     });
 
-    it('kun eksplicit tilladFortid === true åbner (en sand-agtig værdi gør ikke)', async () => {
-      const db = fakeDb({ 'r4-swe-svk': { kickoff: new Date(fra), round: 4 } });
-      const ud = await syncKickoffsCore(db, FieldValue, {
-        gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-06T04:30:00Z' }]),
-        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid: 'ja',
+    // Security «bør» (6/12 2026): «Skriv» henter frisk. En kamp, kilden FØRST
+    // flytter ind i fortiden efter tør-kørslen, har intet menneske set — den
+    // afvises, mens den viste flyttes. Før åbnede et blankt `true` for begge.
+    it('KUN de viste id\'er: en ny fortids-flytning ved «Skriv» afvises, den viste flyttes', async () => {
+      const til = Date.parse('2026-12-06T04:30:00Z');
+      const db = fakeDb({
+        'r4-swe-svk': { kickoff: new Date(fra), round: 4 },
+        'r4-den-esp': { kickoff: new Date(fra), round: 4 },
       });
-      expect(ud.fortid.map((a) => a.id)).toEqual(['r4-swe-svk']);
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em',
+        provider: kilde([
+          { sourceKey: 'r4-swe-svk', kickoff: new Date(til).toISOString() },
+          { sourceKey: 'r4-den-esp', kickoff: new Date(til).toISOString() },
+        ]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid: ['r4-swe-svk'],
+      });
+      expect(ud.fortid.map((a) => a.id)).toEqual(['r4-den-esp']);
+      expect(ud.fortidTilladt.map((a) => a.id)).toEqual(['r4-swe-svk']);
+      expect(ud.aendringer.map((a) => a.id)).toEqual(['r4-swe-svk']);
+      expect(db._docs.get('r4-den-esp').kickoff.getTime()).toBe(fra);
+    });
+
+    it('kun en LISTE af id\'er åbner: true, en streng, et objekt eller et ikke-streng-id gør ikke', async () => {
+      for (const tilladFortid of [true, 'ja', 'r4-swe-svk', { 'r4-swe-svk': true }, [{ id: 'r4-swe-svk' }], [null]]) {
+        const db = fakeDb({ 'r4-swe-svk': { kickoff: new Date(fra), round: 4 } });
+        const ud = await syncKickoffsCore(db, FieldValue, {
+          gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-06T04:30:00Z' }]),
+          sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid,
+        });
+        expect(ud.fortid.map((a) => a.id)).toEqual(['r4-swe-svk']);
+        expect(ud.fortidTilladt).toEqual([]);
+        expect(db._docs.get('r4-swe-svk').kickoff.getTime()).toBe(fra);
+      }
     });
 
     it(`margenen er bogstavelig: præcis nu + ${10} min afvises, ét ms mere er tilladt (med 48t-alarm)`, async () => {
@@ -1250,6 +1317,50 @@ describe('syncKickoffsCore — vagterne fra 6/12 2026', () => {
       });
       expect(ud.fortid).toEqual([]);
       expect(ud.aendringer.map((a) => a.tilMs)).toEqual([Date.parse('2026-12-06T14:30:00Z')]);
+    });
+
+    // TM: grenen `fraMs == null` var udækket — `(fraMs != null && fraMs > now)`
+    // overlevede, og så kunne natjobbet give en kamp UDEN tid en passeret tid.
+    it('et dokument UDEN kickoff får ikke en passeret tid i den skemalagte kørsel', async () => {
+      const db = fakeDb({ 'r4-swe-svk': { kickoff: null, round: 4 } });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-06T04:30:00Z' }]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false,
+      });
+      expect(ud.fortid).toEqual([{ id: 'r4-swe-svk', fraMs: null, tilMs: Date.parse('2026-12-06T04:30:00Z') }]);
+      expect(ud.aendringer).toEqual([]);
+      expect(db._docs.get('r4-swe-svk').kickoff).toBeNull();
+    });
+  });
+
+  // Security «kan» (6/12 2026): nowMs fastsættes, FØR kilden spørges, og en
+  // EHF-kørsel kan vente op til 300 s. En kamp, der går i gang inden for
+  // margenen, kan være passeret ved skrivningen — en udsættelse ville genåbne den.
+  describe('genåbning med margen: en kamp under 10 min ude må ikke udsættes ad synken', () => {
+    const NU = Date.parse('2026-12-06T13:00:00Z');
+    it('fra nu + 10 min til senere → genåbning (afvist, også fra knappen); nu + 10 min + 1 ms → rettes', async () => {
+      const db = fakeDb({
+        'r4-a-b': { kickoff: new Date(NU + 10 * MIN), round: 4 },
+        'r4-c-d': { kickoff: new Date(NU + 10 * MIN + 1), round: 4 },
+      });
+      const senere = new Date(NU + 3 * TIME).toISOString();
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em',
+        provider: kilde([{ sourceKey: 'r4-a-b', kickoff: senere }, { sourceKey: 'r4-c-d', kickoff: senere }]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false, tilladFortid: ['r4-a-b', 'r4-c-d'],
+      });
+      expect(ud.genaabninger).toEqual(['r4-a-b']);
+      expect(ud.aendringer.map((a) => a.id)).toEqual(['r4-c-d']);
+      expect(db._docs.get('r4-a-b').kickoff.getTime()).toBe(NU + 10 * MIN);
+    });
+    it('en kamp inden for margenen, der rykkes FREM, er ikke en genåbning — den er fortid', async () => {
+      const db = fakeDb({ 'r4-a-b': { kickoff: new Date(NU + 5 * MIN), round: 4 } });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em', provider: kilde([{ sourceKey: 'r4-a-b', kickoff: new Date(NU + 2 * MIN).toISOString() }]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false,
+      });
+      expect(ud.genaabninger).toEqual([]);
+      expect(ud.fortid.map((a) => a.id)).toEqual(['r4-a-b']);
     });
   });
 
@@ -1295,6 +1406,33 @@ describe('syncKickoffsCore — vagterne fra 6/12 2026', () => {
       });
       expect(ud.forkertRunde).toEqual([]);
       expect(ud.aendringer.map((a) => a.id)).toEqual(['r4-swe-svk']);
+    });
+
+    // TM: datoskifte-vagten skal sammenligne DANSKE datoer. Fra 6/12 23:30Z
+    // (= 7/12 00:30 dansk) til 7/12 10:00Z er SAMME danske dato — men to UTC-
+    // datoer. En UTC-sammenligning ville tjekke runden og afvise en tidsrettelse,
+    // retKickoffCore tillader (mutanten overlevede med hele suiten grøn).
+    it('samme DANSKE dato, men to UTC-datoer: tjekkes ikke — tidsrettelsen går igennem', async () => {
+      const db = fakeDb({ 'r4-swe-svk': { kickoff: new Date(Date.parse('2026-12-06T23:30:00Z')), round: 4 } }, { ...EM });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-07T10:00:00Z' }]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false,
+      });
+      expect(ud.forkertRunde).toEqual([]);
+      expect(ud.aendringer.map((a) => a.id)).toEqual(['r4-swe-svk']);
+    });
+
+    // TM: en kamp UDEN nuværende kickoff har ingen dato at være «samme» som —
+    // den tjekkes altid mod runden (`fraMs == null ||` overlevede).
+    it('en kamp uden nuværende kickoff tjekkes mod runden', async () => {
+      const db = fakeDb({ 'r4-swe-svk': { kickoff: null, round: 4 } }, { ...EM });
+      const ud = await syncKickoffsCore(db, FieldValue, {
+        gameId: 'em', provider: kilde([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-07T17:00:00Z' }]),
+        sync: {}, fetchFn: fetchEksploderer, nowMs: NU, dryRun: false,
+      });
+      expect(ud.forkertRunde).toMatchObject([{ id: 'r4-swe-svk', fraMs: null, runde: 4, nyRunde: 5 }]);
+      expect(ud.aendringer).toEqual([]);
+      expect(db._docs.get('r4-swe-svk').kickoff).toBeNull();
     });
 
     it('en ny dato i kampens EGEN runde er tilladt (runden har to datoer)', async () => {
@@ -1362,10 +1500,11 @@ describe('index.js: hvem må flytte ind i fortiden (QC B1)', () => {
     const j = kilde.indexOf('\nexports.', i + start.length);
     return kilde.slice(i, j === -1 ? undefined : j);
   };
-  it('den MANUELLE callable sender tilladFortid: true; det SKEMALAGTE job sender den ikke — og melder gennem kickoffSynkDrift', () => {
+  it('den MANUELLE callable videresender kalderens id-liste (kernen er vagten); det SKEMALAGTE job sender ingen — og melder gennem kickoffSynkDrift', () => {
     const nu = blok('exports.syncGameKickoffsNow = onCall(');
     const skema = blok('exports.syncGameKickoffs = onSchedule(');
-    expect(nu).toMatch(/syncKickoffsCore\(db, FieldValue, \{[^}]*tilladFortid: true,/);
+    expect(nu).toMatch(/syncKickoffsCore\(db, FieldValue, \{[^}]*tilladFortid: request\.data\?\.tilladFortid,/);
+    expect(nu).not.toMatch(/tilladFortid: true/);
     expect(skema).toContain('syncKickoffsCore(db, FieldValue, {');
     expect(skema.replace(/\/\/.*$/gm, '')).not.toContain('tilladFortid');
     expect(skema).toContain('await kickoffSynkDrift(db, FieldValue, { gameId: g.gameId, ud, st });');
@@ -1397,8 +1536,20 @@ describe('kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel', () =>
   it('intet at melde: kortet er grønt, ingen alarmer, mangler-alarmer lukkes', async () => {
     const { meldt, loest, kort } = await koer(tomtUd());
     expect(kort.niveau).toBe('ok');
+    expect(kort.besked).toBe('0 kamptider rettet.');
     expect(meldt).toEqual([]);
     expect(loest).toEqual([{ type: 'mangler', gameId: 'em', aktuelleKampIds: [] }]);
+  });
+
+  // QC «kan»: for EHF er `spillet` altid 0, så «0 spillede urørt» sagde intet.
+  // Antallet, kilden faktisk svarede for, skiller en levende kilde fra en tavs.
+  it('kortet siger, hvor mange kampe kilden tjekkede — og «spillede urørt» kun når der er nogen', async () => {
+    const a = await koer(tomtUd({ aendringer: [{ id: 'x' }], tjekket: 7 }));
+    expect(a.kort.besked).toBe('1 kamptider rettet af 7 tjekket hos kilden.');
+    expect(a.kort.besked).not.toContain('spillede');
+    expect(a.kort.tal).toMatchObject({ rettet: 1, tjekket: 7 });
+    const b = await koer(tomtUd({ tjekket: 380, spillet: 40 }));
+    expect(b.kort.besked).toBe('0 kamptider rettet af 380 tjekket hos kilden, 40 spillede urørt.');
   });
 
   it('ikke tjekkede kampe gør kortet GULT (advarsel) med kampene nævnt — ingen alarm', async () => {
@@ -1423,6 +1574,9 @@ describe('kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel', () =>
     expect(meldt[0].besked).toMatch(/05[.:]30/);
     expect(meldt[0].besked).toMatch(/20[.:]30/);
     expect(meldt[0].besked).not.toContain('T04:30');
+    // QC «kan»: kvitteringen dæmper kun i 6 t, og synken kører hver morgen —
+    // ejeren skal vide, at alarmen kommer igen.
+    expect(meldt[0].besked).toContain('Alarmen meldes igen hver morgen');
   });
 
   it('forkertRunde: alarm med kvittering, kampId og begge etiketter — peger på Firebase-konsollen, ikke seed-vejen', async () => {
@@ -1453,6 +1607,7 @@ describe('kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel', () =>
     const em = (await koer(tomtUd({ faseKalender: true, genaabninger: ['r8-den-nor'] }))).meldt[0];
     expect(em).toMatchObject({ type: 'genaabning', kampId: 'r8-den-nor', kraeverKvittering: true });
     expect(em.besked).toContain('Firebase-konsollen');
+    expect(em.besked).toContain('Alarmen meldes igen hver morgen');
     const pl = (await koer(tomtUd({ faseKalender: false, genaabninger: ['r1-101'] }))).meldt[0];
     expect(pl.besked).toContain('seed-vejen (drift.md)');
     expect(pl.besked).not.toContain('Firebase-konsollen');

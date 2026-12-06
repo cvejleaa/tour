@@ -352,8 +352,15 @@ describe('adminActions', () => {
       mockHttpsCallable.mockReturnValue(mockFn);
       const res = await callSyncGameKickoffs({ gameId: 'hem2026-damer' });
       expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'syncGameKickoffsNow', { timeout: 300000 });
-      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: true });
+      // Ingen fortids-flytning er tilladt, medmindre kalderen sender id'erne.
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: true, tilladFortid: [] });
       expect(res).toEqual({ ok: true, data: { dryRun: true } });
+    });
+    it('videresender tilladFortid (tør-kørslens id\'er) uændret', async () => {
+      const mockFn = vi.fn().mockResolvedValue({ data: { dryRun: false } });
+      mockHttpsCallable.mockReturnValue(mockFn);
+      await callSyncGameKickoffs({ gameId: 'hem2026-damer', dryRun: false, tilladFortid: ['r4-swe-svk'] });
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: false, tilladFortid: ['r4-swe-svk'] });
     });
     it('serverens callable har timeoutSeconds 300 — og det skemalagte job 300 s og 512 MiB', async () => {
       const { readFileSync } = await import('node:fs');

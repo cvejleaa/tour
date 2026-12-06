@@ -976,8 +976,52 @@ describe('rundebaseret pulje-deadline', () => {
       ok: true, data: { dryRun: false, aendringer: [{ id: 'a' }], puljeLock: { runde: 3, tilMs: KO } },
     });
     fireEvent.click(screen.getByRole('button', { name: /^Skriv$/ }));
-    await waitFor(() => expect(mockSyncKickoffs).toHaveBeenLastCalledWith({ gameId: 'pl2627-efteraar', dryRun: false }));
+    // Tør-kørslen viste ingen fortids-flytning → ingen id'er med, ingen confirm.
+    await waitFor(() => expect(mockSyncKickoffs).toHaveBeenLastCalledWith({ gameId: 'pl2627-efteraar', dryRun: false, tilladFortid: [] }));
     expect(await screen.findByText(/pulje-deadlinen \(runde 3\) sat til/i)).toBeInTheDocument();
+  });
+
+  // Security «kan» (6/12 2026): en deadline, der flyttes ind i fortiden, viser
+  // alles pulje-tips straks — skal siges lige så tydeligt som en kamp i
+  // fortiden, rødt, og bekræftes før «Skriv».
+  it('en deadline, der flyttes ind i fortiden (eksponerer), siges, er rød og bekræftes før Skriv', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: { dryRun: true, aendringer: [], puljeLockStatus: 'flyttet', puljeLock: { runde: 3, tilMs: KO, eksponerer: true } },
+    });
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<GameScheduleTab />);
+      fireEvent.click(synkKnap());
+      const linje = await screen.findByText(/^Tør-kørsel:/);
+      expect(linje.textContent).toMatch(/pulje-deadlinen \(runde 3\) ville blive sat til .+ — det er passeret: alles pulje-tips bliver synlige\./);
+      expect(linje.className).toContain('badge--red');
+      fireEvent.click(screen.getByRole('button', { name: /^Skriv$/ }));
+      expect(bekraeft.mock.calls[0][0]).toContain('Pulje-deadlinen sættes til et passeret tidspunkt: alles pulje-tips bliver synlige med det samme.');
+      expect(bekraeft.mock.calls[0][0]).not.toContain('flyttes ind i fortiden (');
+      expect(mockSyncKickoffs).toHaveBeenCalledTimes(1);
+    } finally {
+      bekraeft.mockRestore();
+    }
+  });
+
+  it('en fremtidig deadline (eksponerer: false) er grøn, uden passeret-tekst og uden confirm', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: { dryRun: true, aendringer: [], puljeLockStatus: 'flyttet', puljeLock: { runde: 3, tilMs: KO, eksponerer: false } },
+    });
+    const bekraeft = vi.spyOn(window, 'confirm');
+    try {
+      render(<GameScheduleTab />);
+      fireEvent.click(synkKnap());
+      const linje = await screen.findByText(/^Tør-kørsel:/);
+      expect(linje.textContent).not.toContain('passeret');
+      expect(linje.className).toContain('badge--green');
+      fireEvent.click(screen.getByRole('button', { name: /^Skriv$/ }));
+      expect(bekraeft).not.toHaveBeenCalled();
+    } finally {
+      bekraeft.mockRestore();
+    }
   });
 
   // updated/aendringer tælles ens i tør og våd tilstand — svarer serveren
@@ -1007,8 +1051,9 @@ describe('rundebaseret pulje-deadline', () => {
   // skrives teksten ud fra status, og «ingen kampe» må IKKE stå ved de andre.
   it('uændret og frosset deadline siges som dét — ikke som «ingen kampe»', async () => {
     for (const [status, forventet] of [
-      ['uaendret', 'pulje-deadlinen (Runde 3) står allerede på rundens tidligste kickoff'],
-      ['frosset', 'pulje-deadlinen (Runde 3) er passeret og står fast — en passeret deadline flyttes ikke'],
+      // «runde 3» med lille r midt i sætningen (QC «kan» 6/12 2026).
+      ['uaendret', 'pulje-deadlinen (runde 3) står allerede på rundens tidligste kickoff'],
+      ['frosset', 'pulje-deadlinen (runde 3) er passeret og står fast — en passeret deadline flyttes ikke'],
     ]) {
       mockSyncKickoffs.mockResolvedValue({ ok: true, data: { dryRun: true, aendringer: [], puljeLockStatus: status } });
       const { unmount } = render(<GameScheduleTab />);
@@ -1920,7 +1965,9 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-
     expect(linje.textContent).toMatch(/^Tør-kørsel: 1 kamptider ville blive rettet; pulje-deadlinen/);
   });
 
-  it('fortid fra serveren vises også (knappen sender tilladFortid, men teksten må ikke tie)', async () => {
+  // Security «bør» (6/12 2026): tør-kørslens `fortid` er IKKE en afvisning
+  // for knappen — «Skriv» flytter dem. Prisen skal stå FØR klikket.
+  it('tør-kørslens fortid siger, at kampen VIL blive flyttet, og hvad det koster — ikke «afvist»', async () => {
     mockSyncKickoffs.mockResolvedValue({
       ok: true,
       data: { dryRun: true, aendringer: [], fortid: [{ id: 'r4-swe-svk', fraMs: 1, tilMs: 0 }], puljeLockStatus: 'frosset' },
@@ -1928,8 +1975,51 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-
     render(<GameScheduleTab />);
     fireEvent.click(screen.getByRole('button', { name: /Synk kamptider nu/ }));
     const linje = await screen.findByText(/^Tør-kørsel:/);
-    expect(linje.textContent).toContain('1 afvist: ville blive flyttet ind i fortiden (r4-swe-svk)');
+    expect(linje.textContent).toContain('1 ville blive flyttet ind i fortiden — alles tips på den bliver synlige straks (r4-swe-svk)');
+    expect(linje.textContent).not.toContain('afvist');
     expect(linje.className).toContain('badge--red');
+  });
+
+  // «Skriv» henter frisk. Kun de id'er, tør-kørslen viste, sendes med — og et
+  // klik, der gør tips synlige, bekræftes først med kampene NAVNGIVET.
+  it('Skriv sender tør-kørslens fortid-id\'er og bekræfter først; annulleret skriver intet', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: { dryRun: true, aendringer: [], fortid: [{ id: 'r4-swe-svk', fraMs: 1, tilMs: 0 }], puljeLockStatus: 'frosset' },
+    });
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<GameScheduleTab />);
+      fireEvent.click(screen.getByRole('button', { name: /Synk kamptider nu/ }));
+      const skriv = await screen.findByRole('button', { name: /^Skriv$/ });
+      fireEvent.click(skriv);
+      expect(bekraeft).toHaveBeenCalledTimes(1);
+      const tekst = bekraeft.mock.calls[0][0];
+      expect(tekst).toContain('1 kamp flyttes ind i fortiden (r4-swe-svk)');
+      expect(tekst).toContain('alles tips på den bliver synlige med det samme');
+      expect(tekst).not.toContain('Pulje-deadlinen');
+      expect(mockSyncKickoffs).toHaveBeenCalledTimes(1); // kun tør-kørslen
+      bekraeft.mockReturnValue(true);
+      mockSyncKickoffs.mockResolvedValue({
+        ok: true,
+        data: {
+          dryRun: false, aendringer: [{ id: 'r4-swe-svk' }],
+          fortid: [{ id: 'r5-den-esp', fraMs: 1, tilMs: 0 }],
+          fortidTilladt: [{ id: 'r4-swe-svk', fraMs: 1, tilMs: 0 }],
+          puljeLockStatus: 'frosset',
+        },
+      });
+      fireEvent.click(skriv);
+      await waitFor(() => expect(mockSyncKickoffs).toHaveBeenLastCalledWith({
+        gameId: 'hem2026-damer', dryRun: false, tilladFortid: ['r4-swe-svk'],
+      }));
+      const svar = await screen.findByText(/^1 kamptider rettet/);
+      expect(svar.textContent).toContain('1 afvist: ville blive flyttet ind i fortiden, men stod ikke i tør-kørslen (r5-den-esp)');
+      expect(svar.textContent).toContain('1 flyttet ind i fortiden — alles tips på den er nu synlige (r4-swe-svk)');
+      expect(svar.className).toContain('badge--red');
+    } finally {
+      bekraeft.mockRestore();
+    }
   });
 
   // VENDT BEVIDST 3/12 2026: EHF har tre-døgns-vinduet, men INGEN dagskvote

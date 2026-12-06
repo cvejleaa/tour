@@ -953,7 +953,7 @@ exports.syncSuperligaSweep = onSchedule(
 // de andre — og fejlen står i loggen.
 // En kamp, hvis FORKERTE tid allerede er passeret, kan synken ikke flytte
 // (genåbnings-vagten), og en fremtidig kamp flyttes aldrig ind i fortiden af
-// DENNE kørsel (fortids-vagten — den manuelle knap må). Alarmernes tekster og
+// DENNE kørsel (fortids-vagten — den manuelle knap må, for de kampe tør-kørslen viste). Alarmernes tekster og
 // Drift-kortets advarsel bor i superligaSync.kickoffSynkDrift (testbar).
 // timeoutSeconds/memory (QC bør 8, 6/12 2026): EHF har intet sæson-kald, og en
 // kold instans opdager op til 44 kamp-id'er (10 s timeout pr. kald, 4 ad
@@ -1009,12 +1009,15 @@ exports.syncGameKickoffsNow = onCall({ region: REGION, timeoutSeconds: 300, memo
   if (!g || !Object.hasOwn(PROVIDERS, g.provider)) {
     throw new HttpsError('invalid-argument', `Ingen synk-provider for "${gameId}".`);
   }
-  // tilladFortid: et menneske har set tør-kørslen og trykker selv «Skriv» —
-  // så må en kamp flyttes til en passeret tid (den er gået i gang, og tippet
-  // skal lukke NU). Den skemalagte kørsel må ikke (QC B1).
+  // tilladFortid: de kamp-id'er, tør-kørslen listede i `fortid`, og som et
+  // menneske har set og sendt med fra «Skriv» — KUN de må flyttes til en
+  // passeret tid (den er gået i gang, og tippet skal lukke NU). En ny fortids-
+  // flytning, kilden først melder ved skrivningen, afvises (Security «bør»,
+  // 6/12 2026). Kernen er vagten: alt andet end en liste af strenge åbner
+  // intet. Den skemalagte kørsel sender ingen (QC B1).
   const ud = await syncKickoffsCore(db, FieldValue, {
     gameId: g.gameId, provider: PROVIDERS[g.provider], sync: g.sync,
-    dryRun: dryRunFraKald(request.data), tilladFortid: true,
+    dryRun: dryRunFraKald(request.data), tilladFortid: request.data?.tilladFortid,
   });
   if (!ud.understoettet) {
     throw new HttpsError('failed-precondition', `${gameId}s kilde kan ikke levere kamptider — brug seedKickoffs-vejen.`);
