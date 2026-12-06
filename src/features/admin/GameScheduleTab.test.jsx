@@ -994,11 +994,39 @@ describe('rundebaseret pulje-deadline', () => {
   // En grøn no-op må ikke ligne en fuldført deadline-sætning: har runden endnu
   // ingen kampe (puljeLockFraRunde → null), returnerer serveren hverken
   // puljeLock eller puljeLockAfvist, og teksten skal SIGE hvorfor (QC-fund).
+  // 6/12 2026: serveren siger det nu eksplicit (puljeLockStatus, QC bør 1).
   it('forklarer, når deadlinen endnu ikke kan udledes (runden har ingen kampe)', async () => {
-    mockSyncKickoffs.mockResolvedValue({ ok: true, data: { dryRun: true, aendringer: [] } });
+    mockSyncKickoffs.mockResolvedValue({ ok: true, data: { dryRun: true, aendringer: [], puljeLockStatus: 'ingenKampe' } });
     render(<GameScheduleTab />);
     fireEvent.click(synkKnap());
     await waitFor(() => expect(screen.getByText(/kunne endnu ikke udledes — runde 3 har ingen kampe/i)).toBeInTheDocument());
+  });
+
+  // QC bør 1 (6/12 2026): et null fra serveren betød både «ingen kampe»,
+  // «uændret» og «frosset» — fladen sagde «ingen kampe» om dem alle. Nu
+  // skrives teksten ud fra status, og «ingen kampe» må IKKE stå ved de andre.
+  it('uændret og frosset deadline siges som dét — ikke som «ingen kampe»', async () => {
+    for (const [status, forventet] of [
+      ['uaendret', 'pulje-deadlinen (Runde 3) står allerede på rundens tidligste kickoff'],
+      ['frosset', 'pulje-deadlinen (Runde 3) er passeret og står fast — en passeret deadline flyttes ikke'],
+    ]) {
+      mockSyncKickoffs.mockResolvedValue({ ok: true, data: { dryRun: true, aendringer: [], puljeLockStatus: status } });
+      const { unmount } = render(<GameScheduleTab />);
+      fireEvent.click(synkKnap());
+      const linje = await screen.findByText(/^Tør-kørsel:/);
+      expect(linje.textContent).toBe(`Tør-kørsel: 0 kamptider ville blive rettet; ${forventet}.`);
+      expect(linje.textContent).not.toMatch(/ingen kampe|kunne IKKE/);
+      expect(linje.className).toContain('badge--green');
+      unmount();
+    }
+  });
+
+  it('et svar UDEN status med hverken puljeLock eller afvisning siger intet om deadlinen (ingen gætteri)', async () => {
+    mockSyncKickoffs.mockResolvedValue({ ok: true, data: { dryRun: true, aendringer: [] } });
+    render(<GameScheduleTab />);
+    fireEvent.click(synkKnap());
+    const linje = await screen.findByText(/^Tør-kørsel:/);
+    expect(linje.textContent).toBe('Tør-kørsel: 0 kamptider ville blive rettet.');
   });
 
   it('advarer, når genåbnings-forbuddet afviste deadlinen', async () => {
@@ -1538,7 +1566,7 @@ describe('pulje i en turnering', () => {
     expect(screen.queryByTestId('pulje-runde-uden-synk')).toBeNull();
     // Turneringens ord i forklaringen — ikke ligaens «rundens».
     expect(screen.getByText(/Sættes IKKE i hånden/).textContent).toBe(
-      'Sættes IKKE i hånden: udledes automatisk til dagens tidligste kickoff ved kickoff-synken og følger med, hvis kampen flyttes.',
+      'Sættes IKKE i hånden: udledes automatisk til dagens tidligste kickoff ved kickoff-synken og følger med, hvis kampen flyttes — indtil den er passeret.',
     );
   });
 });
@@ -1810,13 +1838,13 @@ describe('Spil-tidsplan — ⚠️ grupperne', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// DAME-EM 2026 SOM DET SEEDES — nu med Highlightly-synk. Fladen bevises på
-// PRÆCIS dette spil (games.mjs gennem seedPayload), ikke på en fixture, der
-// ligner (CLAUDE.md: en knap er først færdig, når den vises for det konkrete
-// spil). Evnen er RESULTAT-synk alene: ingen kickoff-synk (QC B1 — den ville
-// udlede pulje-deadlinen af runde 1), ingen kampdetaljer.
+// DAME-EM 2026 SOM DET SEEDES — med synk fra EHF. Fladen bevises på PRÆCIS
+// dette spil (games.mjs gennem seedPayload), ikke på en fixture, der ligner
+// (CLAUDE.md: en knap er først færdig, når den vises for det konkrete spil).
+// Evnerne er resultat-synk OG (fra 6/12 2026) kickoff-synk — ingen
+// kampdetaljer.
 // ---------------------------------------------------------------------------
-describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra EHF', async () => {
+describe('Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF', async () => {
   const { GAMES } = await import('../../../scripts/games.mjs');
   const { seedPayload } = await import('../../../scripts/seed-payload.mjs');
   const { id, ...data } = GAMES.find((g) => g.id === 'hem2026-damer');
@@ -1829,16 +1857,79 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat-synk fra EHF
     mockGames.mockReturnValue({ games: [HEM], loading: false });
   });
 
-  it('har ⬇️ Synk resultater nu, ✍️ og 📥 — men hverken 🗓️ kamptider eller ⚽ kampdetaljer', () => {
+  // VENDT BEVIDST 6/12 2026: Sverige–Slovakiet stod åben for tips under
+  // kampen; kamptiden følger nu EHF. Før asserterede testen FRAVÆR af
+  // 🗓️-knappen og NÆRVÆR af det redigerbare deadline-felt — begge vendt.
+  it('har ⬇️ Synk resultater nu, 🗓️ Synk kamptider nu, ✍️ og 📥 — men ikke ⚽ kampdetaljer', () => {
     expect(HEM.sync).toEqual({ provider: 'ehf', knockoutFraRunde: 15 });
     render(<GameScheduleTab />);
     expect(screen.getByRole('button', { name: '⬇️ Synk resultater nu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '🗓️ Synk kamptider nu — vis hvad der ændrer sig' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sæt eller ret facit i hånden/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '📥 Læg næste fases kampe ind' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Synk kamptider nu/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Synk kampdetaljer nu/ })).toBeNull();
-    // Deadlinen sættes stadig i hånden — resultat-synken udleder intet.
-    expect(screen.getByTestId('pulje-runde-uden-synk').textContent).toMatch(/ingen kickoff-synk/);
+  });
+
+  it('pulje-deadlinen er skrivebeskyttet og udledt af dag 1 — med «indtil den er passeret» ordret', () => {
+    render(<GameScheduleTab />);
+    expect(screen.queryByTestId('pulje-runde-uden-synk')).toBeNull();
+    expect(screen.queryByText('🎖️ Bonus-/pulje-deadline')).toBeNull();
+    expect(screen.getByText(/udledt af dag 1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Sættes IKKE i hånden/).textContent).toBe(
+      'Sættes IKKE i hånden: udledes automatisk til dagens tidligste kickoff ved kickoff-synken og følger med, hvis kampen flyttes — indtil den er passeret.',
+    );
+  });
+
+  it('tør-kørslen viser afvisningerne og den ikke-tjekkede kamp — rødt, ikke et grønt «0 rettet» — og «dag 1», ikke «runde 1»', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: {
+        dryRun: true, aendringer: [], mangler: [], snart: [],
+        genaabninger: ['r4-swe-svk'],
+        fortid: [],
+        forkertRunde: [{ id: 'r8-den-nor', fraMs: 1, tilMs: 2, runde: 8, nyRunde: 9 }],
+        ikkeTjekket: ['r8-swe-hun'],
+        puljeLock: null, puljeLockAfvist: null, puljeLockStatus: 'frosset',
+      },
+    });
+    render(<GameScheduleTab />);
+    fireEvent.click(screen.getByRole('button', { name: /Synk kamptider nu/ }));
+    const linje = await screen.findByText(/^Tør-kørsel:/);
+    expect(linje.textContent).toBe('Tør-kørsel: 0 kamptider ville blive rettet; '
+      + '1 afvist: en passeret kamp ville blive genåbnet for tips (r4-swe-svk); '
+      + '1 afvist: den nye dato hører til en anden dag — ret i Firebase-konsollen (r8-den-nor); '
+      + '1 kampe under 48 t ude fik IKKE tjekket deres tid hos kilden (r8-swe-hun); '
+      + 'pulje-deadlinen (Indledende runde · dag 1) er passeret og står fast — en passeret deadline flyttes ikke.');
+    expect(linje.textContent).not.toMatch(/runde 1\b|ingen kampe/);
+    expect(linje.className).toContain('badge--red');
+    expect(mockSyncKickoffs).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: true });
+  });
+
+  it('en ren tør-kørsel uden afvisninger er grøn', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: {
+        dryRun: true, aendringer: [{ id: 'r5-a-b' }], mangler: [], snart: [], genaabninger: [], fortid: [], forkertRunde: [], ikkeTjekket: [],
+        puljeLock: null, puljeLockAfvist: null, puljeLockStatus: 'frosset',
+      },
+    });
+    render(<GameScheduleTab />);
+    fireEvent.click(screen.getByRole('button', { name: /Synk kamptider nu/ }));
+    const linje = await screen.findByText(/^Tør-kørsel:/);
+    expect(linje.className).toContain('badge--green');
+    expect(linje.textContent).toMatch(/^Tør-kørsel: 1 kamptider ville blive rettet; pulje-deadlinen/);
+  });
+
+  it('fortid fra serveren vises også (knappen sender tilladFortid, men teksten må ikke tie)', async () => {
+    mockSyncKickoffs.mockResolvedValue({
+      ok: true,
+      data: { dryRun: true, aendringer: [], fortid: [{ id: 'r4-swe-svk', fraMs: 1, tilMs: 0 }], puljeLockStatus: 'frosset' },
+    });
+    render(<GameScheduleTab />);
+    fireEvent.click(screen.getByRole('button', { name: /Synk kamptider nu/ }));
+    const linje = await screen.findByText(/^Tør-kørsel:/);
+    expect(linje.textContent).toContain('1 afvist: ville blive flyttet ind i fortiden (r4-swe-svk)');
+    expect(linje.className).toContain('badge--red');
   });
 
   // VENDT BEVIDST 3/12 2026: EHF har tre-døgns-vinduet, men INGEN dagskvote

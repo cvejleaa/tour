@@ -5,7 +5,12 @@
 // Tickeren (ticker.ehf.eu) har intet kampprogram — den svarer kun på ét
 // kamp-id ad gangen. Id'erne for den indledende runde er PINNET her:
 // 24 aflæst af ejerens browser-HAR fra eurohandball.com 3/12 2026 og alle 36
-// efterprøvet samme aften mod tickerens eget lineup (koder + kickoff). Testen
+// efterprøvet samme aften mod tickerens eget lineup (koder + kickoff) — men
+// påstanden holdt ikke for kickoff: 033 (Sverige–Slovakiet) stod til 19:30Z
+// her og i programmet (Wikipedia), mens tickeren sagde 14:30Z, og kampen blev
+// spillet dér (6/12 2026). Rettet til tickerens tid — i programmet som en
+// navngiven rettelse (scripts/lib/haandboldProgram.mjs: rettelser). Siden da
+// retter den daglige kickoff-synk dokumenternes tider fra tickeren. Testen
 // (ehf.test.js) binder tabellen til PRÆCIS de 36 kampe i
 // scripts/haandbold-em2026-damer-program.json — par, retning og kickoff.
 //
@@ -59,7 +64,7 @@ const EHF_KAMPE_HEM2026 = Object.freeze({
   // Gruppe F
   '202612010101031': ['SVK-SRB', '2026-12-04T19:30:00Z'],
   '202612010101032': ['SWE-GER', '2026-12-04T17:00:00Z'],
-  '202612010101033': ['SWE-SVK', '2026-12-06T19:30:00Z'],
+  '202612010101033': ['SWE-SVK', '2026-12-06T14:30:00Z'], // rettet 6/12 2026 (tickeren; se ovenfor)
   '202612010101034': ['GER-SRB', '2026-12-06T17:00:00Z'],
   '202612010101035': ['SRB-SWE', '2026-12-08T19:30:00Z'],
   '202612010101036': ['SVK-GER', '2026-12-08T17:00:00Z'],

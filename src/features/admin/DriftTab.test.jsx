@@ -16,9 +16,13 @@ vi.mock('./useDriftStatus', async (orig) => ({
   ...(await orig()),
   useDriftStatus: () => mockDrift(),
 }));
+// mockEkstraSpil: en test kan lægge et spil OVEN I standardlisten (dame-EM
+// nedenfor) uden at ændre de øvrige testes tal.
+const mockEkstraSpil = [];
 vi.mock('../games/useGames', () => ({
   useGames: () => ({
     games: [
+      ...mockEkstraSpil,
       // type/status SKAL med i fixturen: reminder-kortets gate
       // (forventerPaamindelser) kræver football + open/live. Uden felterne
       // gav gaten 0 reminder-kort, og suiten stod grøn på en feature, der
@@ -55,6 +59,27 @@ describe('forventedeKoersler — matrixen maskineri × spil', () => {
 
   it('SAMME provider, andet spil-id: intet Live-mål-kort (gaten er evnen, ikke provideren)', () => {
     expect(typer({ ...SL, id: 'sl2728' })).toEqual(['sweep', 'kickoff', 'reminder']);
+  });
+
+  // 6/12 2026: dame-EM fik kickoff-synk fra EHF — og dermed sit Drift-kort.
+  // Bevist på PRÆCIS spillet, som seedGames skriver det (seedPayload), og
+  // rendret: kortet skal VISES, ikke kun stå i listen.
+  it('dame-EM (som seedGames skriver det) får et kickoff-kort — og det vises', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const { seedPayload } = await import('../../../scripts/seed-payload.mjs');
+    const { id, ...data } = GAMES.find((g) => g.id === 'hem2026-damer');
+    const dok = seedPayload(data, { exists: false, now: null });
+    const HEM = { id, ...dok };
+    expect(typer(HEM)).toContain('kickoff');
+    mockEkstraSpil.push(HEM);
+    try {
+      mockDrift.mockReturnValue(basis);
+      render(<DriftTab />);
+      expect(screen.getByText(/Daglig kickoff-synk · Dame-EM/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Daglig kickoff-synk/).length).toBe(3);
+    } finally {
+      mockEkstraSpil.length = 0;
+    }
   });
 
   it('et spil uden synk får ingen kørsels-kort', () => {

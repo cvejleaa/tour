@@ -98,8 +98,10 @@ describe('harKickoffSynk', () => {
   it('sættet er præcis de kilder, serveren har hentKickoffs for', () => {
     const server = Object.entries(PROVIDERS).filter(([, p]) => typeof p.hentKickoffs === 'function').map(([k]) => k).sort();
     expect([...KICKOFF_PROVIDERE].sort()).toEqual(server);
-    // Highlightly har ingen hentKickoffs (pulje-deadlinen, QC B1).
-    expect([...KICKOFF_PROVIDERE].sort()).toEqual(['pulselive', 'superliga']);
+    // VENDT BEVIDST 6/12 2026: EHF har fået hentKickoffs (dame-EM, Sverige–
+    // Slovakiet). Highlightly har stadig ingen (pulje-deadlinen, QC B1).
+    expect([...KICKOFF_PROVIDERE].sort()).toEqual(['ehf', 'pulselive', 'superliga']);
+    expect(KICKOFF_PROVIDERE.has('highlightly')).toBe(false);
   });
 });
 
@@ -217,20 +219,23 @@ describe('spejling mod scripts/games.mjs', () => {
     expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
   });
 
-  it('præcis Superligaen og PL har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)', () => {
+  // VENDT BEVIDST 6/12 2026: dame-EM har fået kickoff-synk fra EHF.
+  it('Superligaen, PL og dame-EM har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)', () => {
     const med = GAMES.filter((g) => harKickoffSynk(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['pl2627-efteraar', 'superliga2627']);
+    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
   });
 
-  // ...men INGEN af de øvrige kilde-evner: EHF-provideren har hverken xG
-  // eller kickoff-synk, og håndbold har ingen livescore-kortlægning.
+  // ...men INGEN af de øvrige kilde-evner: EHF-provideren har ingen xG, og
+  // håndbold har ingen livescore-kortlægning.
   // VENDT BEVIDST 3/12 2026: live er med (EHF's ticker).
-  it('dame-EM har resultat-synk, live og det korte facit-vindue — ikke kickoff, xG eller kampdetaljer', () => {
+  // VENDT BEVIDST 6/12 2026: kickoff-synk er med (EHF's ticker).
+  it('dame-EM har resultat-synk, live, kickoff-synk og det korte facit-vindue — ikke xG eller kampdetaljer', () => {
     const em = GAMES.find((g) => g.id === 'hem2026-damer');
     expect(harResultatSynk(em)).toBe(true);
     expect(harLiveStilling(em)).toBe(true);
     expect(harKortFacitVindue(em)).toBe(true);
-    for (const evne of [harKickoffSynk, harXg, harKampdetaljer]) {
+    expect(harKickoffSynk(em)).toBe(true);
+    for (const evne of [harXg, harKampdetaljer]) {
       expect(evne(em), evne.name).toBe(false);
     }
   });

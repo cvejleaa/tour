@@ -7,17 +7,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRequire } from 'module';
 import { readFileSync } from 'fs';
+import { GAMES } from '../scripts/games.mjs';
 
 const require = createRequire(import.meta.url);
 const {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, kendtId, erKnockout, vores, _nulstil, _cacheStoerrelse,
-  minutAf, sidsteMaalAf, MAKS_KAMPUR_MIN, MAKS_NAVN, loebAf, rigtigeMaal,
+  minutAf, sidsteMaalAf, MAKS_KAMPUR_MIN, MAKS_NAVN, loebAf, rigtigeMaal, erPladsholderTid,
   TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 } = require('./ehf');
 const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
-const { syncResultsCore, syncLiveCore, sammeMaal } = require('./superligaSync');
+const { syncResultsCore, syncLiveCore, syncKickoffsCore, sammeMaal } = require('./superligaSync');
 
 const fx = (navn) => JSON.parse(readFileSync(new URL(`./fixtures/${navn}.json`, import.meta.url)));
 const TUR_GRE = fx('ehf-tur-gre-slut');
@@ -417,26 +418,30 @@ describe('opdagelse af hovedrunde- og knockout-id\'er', () => {
 
 // --- Kernen med den ÆGTE provider ------------------------------------------
 
-function fakeDb(matchDocs) {
+function fakeDb(matchDocs, spil = {}) {
   const docs = new Map(Object.entries(matchDocs));
   const col = {
     async get() { return { docs: [...docs.entries()].map(([id, data]) => ({ id, data: () => data })) }; },
     doc: (id) => ({ __id: id }),
   };
+  const alleOps = []; // [metode, id, felter] for hver batch-operation
+  const spilSkrevet = [];
   return {
     _docs: docs,
+    _ops: alleOps,
+    _spilSkrevet: spilSkrevet,
     collection: () => ({
       doc: () => ({
         collection: () => col,
-        async get() { return { exists: true, data: () => ({}) }; },
-        async set() {},
+        async get() { return { exists: true, data: () => spil }; },
+        async set(d) { spilSkrevet.push(d); },
       }),
     }),
     batch() {
       const ops = [];
       return {
-        set(ref, data) { ops.push([ref.__id, data]); },
-        update(ref, data) { ops.push([ref.__id, data]); },
+        set(ref, data) { ops.push([ref.__id, data]); alleOps.push(['set', ref.__id, Object.keys(data).sort()]); },
+        update(ref, data) { ops.push([ref.__id, data]); alleOps.push(['update', ref.__id, Object.keys(data).sort()]); },
         async commit() { for (const [id, d] of ops) docs.set(id, { ...docs.get(id), ...d }); },
       };
     },
@@ -1217,4 +1222,259 @@ describe('TM: kernen — ændringsdetektion', () => {
       expect(await koer(db, HUN_MNE_LIVE)).toMatchObject({ skrevet: 1 });
       expect(db._docs.get(DOC).live.sidsteMaal).toEqual(MAAL);
     });
+});
+
+// --- Kamptider (hentKickoffs, 6/12 2026) ------------------------------------
+// Hændelsen: Sverige–Slovakiet (033) stod til 19:30Z, tickeren sagde 14:30Z,
+// og kampen blev spillet dér — åben for tips under og efter kampen.
+
+/** Kopiér et ægte svar og sæt par og kickoff. */
+function medLineup(base, h, a, iso) {
+  const d = JSON.parse(JSON.stringify(base));
+  d.lineup.homeTeam.team.nationAbbreviation = h;
+  d.lineup.guestTeam.team.nationAbbreviation = a;
+  d.lineup.venue.date.utc = iso;
+  return d;
+}
+
+describe('ehf.hentKickoffs', () => {
+  const KO_033 = Date.parse(EHF_KAMPE_HEM2026[ID(33)][1]);
+  const NU = Date.parse('2026-12-06T05:10:00Z'); // 06:10 dansk tid
+
+  it('kickoff-ISO er tickerens tid PRÆCIS (toEqual) — dokumentet står til 19:30Z, tickeren siger 14:30Z', async () => {
+    const f = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', '2026-12-06T14:30:00Z') });
+    const ud = await ehf.hentKickoffs(SYNC, f, new Set([4]), [kamp('r4-swe-svk', Date.parse('2026-12-06T19:30:00Z'))], NU);
+    expect(ud).toEqual([{ sourceKey: 'r4-swe-svk', kickoff: '2026-12-06T14:30:00.000Z' }]);
+  });
+
+  it('en kamp MED facit spørges der ikke om (intet kald)', async () => {
+    const f = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', '2026-12-06T14:30:00Z') });
+    const ud = await ehf.hentKickoffs(SYNC, f, new Set([4]), [kamp('r4-swe-svk', KO_033, { result: '1' })], NU);
+    expect(ud).toEqual([]);
+    expect(f).toHaveBeenCalledTimes(0);
+  });
+
+  it('kampe ældre end MAKS_ALDER_DAGE, uden læseligt kickoff eller uden r{n}-{h}-{a}-id spørges der ikke om', async () => {
+    const f = tickerFetch({});
+    const gammel = kamp('r1-tur-gre', NU - MAKS_ALDER_DAGE * 86400000 - 1);
+    const udenTid = { id: 'r1-den-esp', data: { round: 1, kickoff: null } };
+    const fremmed = { id: 'finale', data: { round: 16, kickoff: new Date(NU + 86400000) } };
+    expect(await ehf.hentKickoffs(SYNC, f, new Set([1]), [gammel, udenTid, fremmed], NU)).toEqual([]);
+    expect(f).toHaveBeenCalledTimes(0);
+    // Grænsen er med: præcis MAKS_ALDER_DAGE gammel spørges der om.
+    const graense = kamp('r1-tur-gre', NU - MAKS_ALDER_DAGE * 86400000);
+    const g = tickerFetch({});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await ehf.hentKickoffs(SYNC, g, new Set([1]), [graense], NU);
+    // TUR-GRE's kort står 3/12 15:30Z — 3 døgn før NU er 3/12 05:10Z, inden for 36 t.
+    expect(g).toHaveBeenCalledTimes(1);
+  });
+
+  it('kræver kampene — et glemt argument må ikke ligne «ingen kampe»', async () => {
+    await expect(ehf.hentKickoffs(SYNC, tickerFetch({}), new Set([1]))).rejects.toThrow(/kræver kampene/);
+  });
+
+  it('et pinnet id, der svarer med et ANDET par, giver ingen tid (retning, ikke kendtId alene)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'DEN', 'ESP', '2026-12-06T14:30:00Z') });
+    expect(await ehf.hentKickoffs(SYNC, f, new Set([4]), [kamp('r4-swe-svk', KO_033)], NU)).toEqual([]);
+  });
+
+  it('36 t-grænsen mellem tickerens og dokumentets tid: præcis 36 t er med, 36 t + 1 ms er ikke', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const iso = (ms) => new Date(ms).toISOString();
+    const med = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', iso(KO_033 + MAKS_KICKOFF_AFSTAND_MS)) });
+    expect(await ehf.hentKickoffs(SYNC, med, new Set([4]), [kamp('r4-swe-svk', KO_033)], NU))
+      .toEqual([{ sourceKey: 'r4-swe-svk', kickoff: iso(KO_033 + MAKS_KICKOFF_AFSTAND_MS) }]);
+    _nulstil();
+    const uden = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', iso(KO_033 + MAKS_KICKOFF_AFSTAND_MS + 1)) });
+    expect(await ehf.hentKickoffs(SYNC, uden, new Set([4]), [kamp('r4-swe-svk', KO_033)], NU)).toEqual([]);
+  });
+
+  it('det vendte dokument får tickerens tid (tid har ingen retning)', async () => {
+    const f = tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', '2026-12-06T14:30:00Z') });
+    const ud = await ehf.hentKickoffs(SYNC, f, new Set([4]), [kamp('r4-svk-swe', KO_033)], NU);
+    expect(ud).toEqual([{ sourceKey: 'r4-svk-swe', kickoff: '2026-12-06T14:30:00.000Z' }]);
+  });
+
+  describe('PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC)', () => {
+    // DEN-ESP (014) står 3/12 18:00Z. En tickertid ved midnat (UTC eller dansk)
+    // er en pladsholder: ingen tid, logget.
+    for (const [navn, iso] of [['00:00 UTC', '2026-12-03T00:00:00Z'], ['00:00 dansk tid (23:00Z)', '2026-12-02T23:00:00Z'], ['00:00:59 UTC', '2026-12-03T00:00:59Z']]) {
+      it(`${navn} giver INGEN tid og logges`, async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const f = tickerFetch({ [ID(14)]: medLineup(DEN_ESP, 'DEN', 'ESP', iso) });
+        const ud = await ehf.hentKickoffs(SYNC, f, new Set([1]), [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP - 86400000);
+        expect(ud).toEqual([]);
+        expect(warn.mock.calls.some(([m]) => /pladsholder/.test(m) && m.includes('r1-den-esp'))).toBe(true);
+      });
+    }
+    it('ét minut efter midnat (UTC 00:01, dansk 00:01) er en rigtig tid', async () => {
+      for (const iso of ['2026-12-03T00:01:00Z', '2026-12-02T23:01:00Z']) {
+        _nulstil();
+        const f = tickerFetch({ [ID(14)]: medLineup(DEN_ESP, 'DEN', 'ESP', iso) });
+        const ud = await ehf.hentKickoffs(SYNC, f, new Set([1]), [kamp('r1-den-esp', KO_DEN_ESP)], KO_DEN_ESP - 86400000);
+        expect(ud).toEqual([{ sourceKey: 'r1-den-esp', kickoff: new Date(iso).toISOString() }]);
+      }
+    });
+    it('erPladsholderTid: grænserne', () => {
+      expect(erPladsholderTid(Date.parse('2026-12-18T00:00:00Z'))).toBe(true);
+      expect(erPladsholderTid(Date.parse('2026-12-17T23:00:00Z'))).toBe(true); // dansk midnat (vintertid)
+      expect(erPladsholderTid(Date.parse('2026-06-17T22:00:00Z'))).toBe(true); // dansk midnat (sommertid)
+      expect(erPladsholderTid(Date.parse('2026-12-18T00:00:59.999Z'))).toBe(true);
+      expect(erPladsholderTid(Date.parse('2026-12-18T00:01:00Z'))).toBe(false);
+      expect(erPladsholderTid(Date.parse('2026-12-17T22:59:59.999Z'))).toBe(false);
+      expect(erPladsholderTid(Date.parse('2026-12-18T17:00:00Z'))).toBe(false);
+      expect(erPladsholderTid(NaN)).toBe(false);
+    });
+  });
+
+  describe('fejlisolering som hentFaerdige', () => {
+    const svar = { [ID(13)]: medLineup(DEN_ESP, 'TUR', 'GRE', '2026-12-03T16:30:00Z'), [ID(14)]: medLineup(DEN_ESP, 'DEN', 'ESP', '2026-12-03T19:00:00Z') };
+    const kampe = () => [kamp('r1-tur-gre', KO_TUR_GRE), kamp('r1-den-esp', KO_DEN_ESP)];
+    const fejlFor = (doer) => vi.fn(async (url, opt) => {
+      const id = /matchID=(\d+)/.exec(opt.body)[1];
+      if (doer.has(id)) return { ok: false, status: 503, text: async () => '' };
+      return { ok: true, status: 200, text: async () => JSON.stringify(svar[id]) };
+    });
+    it('ÉN kamps fejl koster ikke den andens tid', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const ud = await ehf.hentKickoffs(SYNC, fejlFor(new Set([ID(13)])), new Set([1]), kampe(), KO_TUR_GRE - 86400000);
+      expect(ud).toEqual([{ sourceKey: 'r1-den-esp', kickoff: '2026-12-03T19:00:00.000Z' }]);
+    });
+    it('fejler ALLE, kastes der (Drift-kortet bliver rødt — ikke «0 rettet»)', async () => {
+      await expect(ehf.hentKickoffs(SYNC, fejlFor(new Set([ID(13), ID(14)])), new Set([1]), kampe(), KO_TUR_GRE - 86400000))
+        .rejects.toThrow(/503/);
+    });
+  });
+
+  it('en KOLD instans finder ALLE hovedrundens id\'er i én kørsel (ikke kun OPDAG_PR_KOERSEL) — og stopper, når alle har et id', async () => {
+    // 20 hovedrundekampe med id'erne 037-056. Med minut-jobbets loft (12)
+    // ville kun 12 få en tid — resten først næste morgen, og så er det for sent.
+    const BOGST = 'ABCDEFGHIJKLMNOPQRST';
+    const par = (i) => [`H${BOGST[i]}X`, `U${BOGST[i]}X`];
+    const iso = '2026-12-10T17:00:00Z';
+    const kampe = Array.from({ length: 20 }, (_, i) => kamp(`r8-${par(i)[0].toLowerCase()}-${par(i)[1].toLowerCase()}`, Date.parse('2026-12-10T19:30:00Z')));
+    const f = tickerFetch((id) => {
+      const n = Number(id.slice(-3)) - OPDAG_FRA;
+      return n >= 0 && n < 20 ? medLineup(DEN_ESP, par(n)[0], par(n)[1], iso) : undefined;
+    });
+    const ud = await ehf.hentKickoffs(SYNC, f, new Set([8]), kampe, Date.parse('2026-12-10T05:10:00Z'));
+    expect(ud).toHaveLength(20);
+    expect(ud.every((x) => x.kickoff === '2026-12-10T17:00:00.000Z')).toBe(true);
+    // Svaret fra opdagelsen ER kickoff-læsningen (delt cache): ét kald pr. id,
+    // og opdagelsen stopper, når alle 20 har et id (højst SAMTIDIGE-1 i luften).
+    const ids = f.mock.calls.map(([, o]) => Number(/matchID=\d{12}(\d{3})/.exec(o.body)[1]));
+    expect(ids.length).toBeLessThanOrEqual(20 + 3);
+    expect(ids).not.toContain(80);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('minut-jobbets opdagelse beholder sit loft (OPDAG_PR_KOERSEL) — kun kickoff-synken tager alle', async () => {
+    const f = tickerFetch(() => undefined);
+    await ehf.hentLive(SYNC, f, [kamp('r8-den-nor', Date.parse('2026-12-10T17:00:00Z'))], Date.parse('2026-12-10T17:01:00Z'));
+    expect(f).toHaveBeenCalledTimes(OPDAG_PR_KOERSEL);
+    _nulstil();
+    const g = tickerFetch(() => undefined);
+    await ehf.hentKickoffs(SYNC, g, new Set([8]), [kamp('r8-den-nor', Date.parse('2026-12-10T17:00:00Z'))], Date.parse('2026-12-10T05:10:00Z'));
+    expect(g).toHaveBeenCalledTimes(44); // 037-080
+  });
+});
+
+describe('36 t-samspillet: kortet ⇄ dokumentet efter en flytning', () => {
+  it('kendtId finder stadig 033, når dokumentet er flyttet 5 t fra kortet — og mister den først over 36 t', () => {
+    const kort = Date.parse(EHF_KAMPE_HEM2026[ID(33)][1]);
+    expect(kendtId(kamp('r4-swe-svk', kort + 5 * 3600000))).toBe(ID(33));
+    expect(kendtId(kamp('r4-swe-svk', kort - 5 * 3600000))).toBe(ID(33));
+    expect(kendtId(kamp('r4-swe-svk', kort + MAKS_KICKOFF_AFSTAND_MS))).toBe(ID(33));
+    expect(kendtId(kamp('r4-swe-svk', kort + MAKS_KICKOFF_AFSTAND_MS + 1))).toBeNull();
+  });
+});
+
+describe('kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch)', () => {
+  const FRA = Date.parse('2026-12-06T19:30:00Z');
+  const TIL = '2026-12-06T14:30:00Z';
+  const f = () => tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', TIL) });
+  const db0 = (kickoff, spil) => fakeDb({ 'r4-swe-svk': { home: 'Sverige', away: 'Slovakiet', round: 4, kickoff: new Date(kickoff) } }, spil);
+
+  it('06:10 dansk tid: én ændring (19:30Z → 14:30Z), i snart, skrevet som update af PRÆCIS to felter', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = db0(FRA);
+    const ud = await syncKickoffsCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: f(), nowMs: Date.parse('2026-12-06T05:10:00Z'), dryRun: false,
+    });
+    expect(ud.aendringer).toEqual([{ id: 'r4-swe-svk', fraMs: FRA, tilMs: Date.parse(TIL) }]);
+    expect(ud.snart).toEqual(['r4-swe-svk']);
+    expect(ud.fortid).toEqual([]);
+    expect(ud.ikkeTjekket).toEqual([]);
+    expect(db._ops).toEqual([['update', 'r4-swe-svk', ['kickoff', 'kickoffSyncedAt']]]);
+    expect(db._docs.get('r4-swe-svk').kickoff.getTime()).toBe(Date.parse(TIL));
+  });
+
+  it('15:00Z (kampen er i gang): den SKEMALAGTE kørsel afviser (fortid), den MANUELLE flytter — og det er ingen genåbning', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const nu = Date.parse('2026-12-06T15:00:00Z');
+    const skema = db0(FRA);
+    const a = await syncKickoffsCore(skema, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: f(), nowMs: nu, dryRun: false,
+    });
+    expect(a.fortid.map((x) => x.id)).toEqual(['r4-swe-svk']);
+    expect(a.aendringer).toEqual([]);
+    expect(skema._docs.get('r4-swe-svk').kickoff.getTime()).toBe(FRA);
+    _nulstil();
+    const manuel = db0(FRA);
+    const b = await syncKickoffsCore(manuel, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync, fetchFn: f(), nowMs: nu, dryRun: false, tilladFortid: true,
+    });
+    expect(b.genaabninger).toEqual([]);
+    expect(b.aendringer.map((x) => x.id)).toEqual(['r4-swe-svk']);
+    expect(manuel._docs.get('r4-swe-svk').kickoff.getTime()).toBe(Date.parse(TIL));
+  });
+
+  it('omvendt: dokumentet er passeret, tickeren siger senere → genåbning afvist, intet skrevet', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = db0(Date.parse(TIL));
+    const ud = await syncKickoffsCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch({ [ID(33)]: medLineup(DEN_ESP, 'SWE', 'SVK', '2026-12-06T19:30:00Z') }),
+      nowMs: Date.parse('2026-12-06T15:00:00Z'), dryRun: false,
+    });
+    expect(ud.genaabninger).toEqual(['r4-swe-svk']);
+    expect(ud.aendringer).toEqual([]);
+    expect(db._ops).toEqual([]);
+  });
+
+  it('dame-EM\'s ÆGTE spil (games.mjs): den håndsatte, passerede pulje-deadline FRYSES (D1b) — og ingen runde-afvisning', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    const haandsat = Date.parse('2026-12-03T15:00:00Z'); // som ejeren satte den 3/12
+    const spil = { ...em, puljeLockAt: new Date(haandsat) };
+    const db = fakeDb({
+      'r1-tur-gre': { round: 1, kickoff: new Date(KO_TUR_GRE), result: '1' },
+      'r4-swe-svk': { round: 4, kickoff: new Date(FRA) },
+    }, spil);
+    const ud = await syncKickoffsCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: f(), nowMs: Date.parse('2026-12-06T05:10:00Z'), dryRun: false,
+    });
+    expect(ud.faseKalender).toBe(true);
+    expect(ud.forkertRunde).toEqual([]);
+    expect(ud.puljeLockStatus).toBe('frosset');
+    expect(ud.puljeLock).toBeNull();
+    expect(ud.puljeLockAfvist).toBeNull();
+    expect(db._spilSkrevet).toEqual([]);
+  });
+
+  it('en hovedrundekamp uden opdaget id under 48 t ude står i ikkeTjekket (tavs kilde → gult kort)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = fakeDb({ 'r8-den-nor': { round: 8, kickoff: new Date(Date.parse('2026-12-10T17:00:00Z')) } });
+    const ud = await syncKickoffsCore(db, FV, {
+      gameId: EM.gameId, provider: PROVIDERS[EM.provider], sync: EM.sync,
+      fetchFn: tickerFetch(() => undefined), nowMs: Date.parse('2026-12-09T05:10:00Z'), dryRun: false,
+    });
+    expect(ud.aendringer).toEqual([]);
+    expect(ud.ikkeTjekket).toEqual(['r8-den-nor']);
+    expect(ud.tjekket).toBe(0);
+  });
 });

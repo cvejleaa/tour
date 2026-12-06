@@ -189,8 +189,9 @@ function GameRow({ game }) {
   const [syncMsg, setSyncMsg] = useState(null); // { kind, text }
   const [prisBusy, setPrisBusy] = useState(false);
   const [prisMsg, setPrisMsg] = useState(null); // { kind, text }
-  // Kickoff-synk (kun spil med rundebaseret pulje-deadline). Samme tør→skriv-
-  // disciplin som Ompris: planen skal SES, før skrive-knappen dukker op.
+  // Kickoff-synk (ethvert spil med harKickoffSynk — også dem uden rundebaseret
+  // pulje-deadline). Samme tør→skriv-disciplin som Ompris: planen skal SES,
+  // før skrive-knappen dukker op.
   const [kickBusy, setKickBusy] = useState(false);
   const [kickMsg, setKickMsg] = useState(null); // { kind, text }
   const [kickPlan, setKickPlan] = useState(null); // hele ud-objektet fra tør-kørslen
@@ -402,26 +403,52 @@ function GameRow({ game }) {
     setPrisBusy(false);
   }
 
-  // Beskriv et synk-resultat i én dansk sætning: kamptider + pulje-deadline.
+  // Beskriv et synk-resultat i én dansk sætning: kamptider, afvisninger og
+  // pulje-deadline. Pulje-delen skrives ud fra serverens EKSPLICITTE status
+  // (puljeLockStatus, QC bør 1 6/12 2026) — et null betød før både «ingen
+  // kampe», «uændret» og «frosset», og fladen gættede på det første.
   function synkTekst(ud, toer) {
     const dele = [];
     const n = ud.aendringer?.length ?? 0;
     dele.push(toer
       ? `${n} kamptider ville blive rettet`
       : `${n} kamptider rettet`);
-    if (ud.puljeLock) {
-      dele.push(`pulje-deadlinen (runde ${ud.puljeLock.runde}) ${toer ? 'ville blive sat' : 'sat'} til ${formatKickoff(ud.puljeLock.tilMs)}`);
-    } else if (ud.puljeLockAfvist) {
-      dele.push(`pulje-deadlinen kunne IKKE sættes: den nuværende er allerede passeret, og en genåbning ville vise alles tip. Ret puljeLockAt i Firebase-konsollen`);
-    } else if (harPuljeRunde) {
-      // Hverken sat eller afvist: runden har endnu ingen kampe med kickoff.
+    // Afvisningerne SKAL stå her — ellers står en afvist flytning som et grønt
+    // «0 kamptider rettet» (QC på planen).
+    const liste = (a) => a.map((x) => (typeof x === 'string' ? x : x.id)).join(', ');
+    if (ud.genaabninger?.length) dele.push(`${ud.genaabninger.length} afvist: en passeret kamp ville blive genåbnet for tips (${liste(ud.genaabninger)})`);
+    if (ud.fortid?.length) dele.push(`${ud.fortid.length} afvist: ville blive flyttet ind i fortiden (${liste(ud.fortid)})`);
+    if (ud.forkertRunde?.length) {
+      dele.push(`${ud.forkertRunde.length} afvist: den nye dato hører til en anden ${harFaseKalender(game) ? 'dag' : 'runde'} — ret i Firebase-konsollen (${liste(ud.forkertRunde)})`);
+    }
+    if (ud.ikkeTjekket?.length) dele.push(`${ud.ikkeTjekket.length} kampe under 48 t ude fik IKKE tjekket deres tid hos kilden (${liste(ud.ikkeTjekket)})`);
+    // Et svar uden status (en server fra før 6/12 2026) læses som før.
+    const status = ud.puljeLockStatus ?? (ud.puljeLock ? 'flyttet' : (ud.puljeLockAfvist ? 'afvist' : null));
+    const lockRunde = ud.puljeLock?.runde ?? ud.puljeLockAfvist?.runde ?? game.puljeLockRound;
+    const deadline = `pulje-deadlinen (${rundeEtiket(game, lockRunde)})`;
+    if (status === 'flyttet' && ud.puljeLock) {
+      dele.push(`${deadline} ${toer ? 'ville blive sat' : 'sat'} til ${formatKickoff(ud.puljeLock.tilMs)}`);
+    } else if (status === 'afvist') {
+      dele.push(`${deadline} kunne IKKE sættes: den nuværende er allerede passeret, og en genåbning ville vise alles tip. Ret puljeLockAt i Firebase-konsollen`);
+    } else if (status === 'frosset') {
+      dele.push(`${deadline} er passeret og står fast — en passeret deadline flyttes ikke`);
+    } else if (status === 'uaendret') {
+      dele.push(`${deadline} står allerede på ${rundeOrdene(game).rundens} tidligste kickoff`);
+    } else if (status === 'ingenKampe') {
       // Uden denne gren ville en grøn "0 kamptider rettet" ligne en fuldført
       // deadline-sætning, mens feltet ovenfor stadig siger "Endnu ikke sat" (QC).
-      dele.push(`pulje-deadlinen kunne endnu ikke udledes — runde ${game.puljeLockRound} har ingen kampe med kickoff endnu`);
+      dele.push(`pulje-deadlinen kunne endnu ikke udledes — ${rundeEtiket(game, lockRunde)} har ingen kampe med kickoff endnu`);
     }
     if (ud.mangler?.length) dele.push(`${ud.mangler.length} kilde-kampe mangler dokument`);
     if (ud.snart?.length) dele.push(`${ud.snart.length} rykket til under 48 t`);
     return dele.join('; ') + '.';
+  }
+
+  // Rødt mærke, når noget kræver et menneske — en afvist flytning eller en
+  // kamp, kilden ikke svarede for, må ikke stå grønt.
+  function synkKraeverBlik(ud) {
+    return Boolean(ud.puljeLockAfvist || ud.genaabninger?.length || ud.fortid?.length
+      || ud.forkertRunde?.length || ud.ikkeTjekket?.length || ud.mangler?.length);
   }
 
   // Tør-kørsel: vis hvad synken VILLE gøre — især hvilken pulje-deadline den
@@ -432,7 +459,7 @@ function GameRow({ game }) {
     if (!res.ok) { setKickMsg({ kind: 'err', text: res.error }); setKickBusy(false); return; }
     setKickPlan(res.data);
     setKickMsg({
-      kind: res.data.puljeLockAfvist ? 'err' : 'ok',
+      kind: synkKraeverBlik(res.data) ? 'err' : 'ok',
       text: `Tør-kørsel: ${synkTekst(res.data, true)}`,
     });
     setKickBusy(false);
@@ -446,7 +473,7 @@ function GameRow({ game }) {
     // Svaret bærer sit eget dryRun — brug DET, så en tør-kørsel ikke kan melde
     // sig som skrevet (samme fælde som Ompris).
     if (res.data?.dryRun === false) {
-      setKickMsg({ kind: res.data.puljeLockAfvist ? 'err' : 'ok', text: synkTekst(res.data, false) });
+      setKickMsg({ kind: synkKraeverBlik(res.data) ? 'err' : 'ok', text: synkTekst(res.data, false) });
       setKickSkrevet(true);
     } else {
       setKickMsg({ kind: 'err', text: 'Serveren tørkørte og skrev INTET. Prøv igen.' });
@@ -689,7 +716,7 @@ function GameRow({ game }) {
                 : 'Endnu ikke sat — kør 🗓️ Synk kamptider nu nedenfor'}
             </div>
             <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--c-muted)', marginTop: '0.25rem' }}>
-              {`Sættes IKKE i hånden: udledes automatisk til ${rundeOrdene(game).rundens} tidligste kickoff ved kickoff-synken og følger med, hvis kampen flyttes.`}
+              {`Sættes IKKE i hånden: udledes automatisk til ${rundeOrdene(game).rundens} tidligste kickoff ved kickoff-synken og følger med, hvis kampen flyttes — indtil den er passeret.`}
             </span>
           </div>
         )}

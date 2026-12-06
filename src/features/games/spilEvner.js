@@ -12,9 +12,12 @@
 // Mangler en kilde her, mister spillet BÅDE sit Drift-kort ("afventer/
 // fejlede") OG sin manuelle "🗓️ Synk kamptider nu"-knap — dvs. en tavst
 // fejlende synk bliver usynlig, og en flyttet kamp kan ikke rettes med vilje.
-// Highlightly er med VILJE ikke her (QC på planen 3/12 2026): dame-EM har en
-// runde-pulje, og kickoff-synken udleder pulje-deadlinen af runde 1.
-export const KICKOFF_PROVIDERE = new Set(['pulselive', 'superliga']);
+// EHF er med fra 6/12 2026 (dame-EM: Sverige–Slovakiet stod åben for tips
+// under kampen, fordi programmets tid var forkert — ejerens beslutning:
+// kamptiden følger EHF). Dame-EM's runde-pulje er tryg: kernen fryser en sat
+// og passeret pulje-deadline (D1b). Highlightly er stadig med VILJE ikke her
+// (QC på planen 3/12 2026): den har ingen hentKickoffs.
+export const KICKOFF_PROVIDERE = new Set(['pulselive', 'superliga', 'ehf']);
 
 // Kilder med resultat-synk (provider har hentFaerdige — den er obligatorisk i
 // provider-kontrakten, så listen er identisk med de IMPLEMENTEREDE providere).

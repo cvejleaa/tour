@@ -1,5 +1,5 @@
 {
- "_note": "Håndbold-EM 2026 (damer), den indledende runde: 36 kampe. Bygget af scripts/haandbold-program.mjs fra Wikipedia («2026 European Women's Handball Championship», revision ukendt, hentet 2026-12-03); indholdet er CC BY-SA 4.0. kickoff er UTC (siden angiver lokal tid UTC+1). id = r{runde}-{hjemmekode}-{udekode}, runde = spilledag med mindst én medtaget kamp (semifinalerne og finaledagen er dog hver én runde, også over flere datoer: sidsteDato). kickoffSenest står kun, hvor siden har et tidsvindue — deadline er da det tidligste. kickoffSenest og gruppe når IKKE kampene i databasen (seed-football skriver kun round, home, away, kickoff, Elo og odds); vinduet huskes kun her, men gruppen når spillet via grupper. faser og grupper er game.faser og game.grupper (holdene i programrækkefølge) og kopieres ordret til scripts/games.mjs. RET ALDRIG I HÅNDEN: kør scriptet igen.",
+ "_note": "Håndbold-EM 2026 (damer), den indledende runde: 36 kampe. Bygget af scripts/haandbold-program.mjs fra Wikipedia («2026 European Women's Handball Championship», revision ukendt, hentet 2026-12-03); indholdet er CC BY-SA 4.0. kickoff er UTC (siden angiver lokal tid UTC+1). id = r{runde}-{hjemmekode}-{udekode}, runde = spilledag med mindst én medtaget kamp (semifinalerne og finaledagen er dog hver én runde, også over flere datoer: sidsteDato). kickoffSenest står kun, hvor siden har et tidsvindue — deadline er da det tidligste. kickoffSenest og gruppe når IKKE kampene i databasen (seed-football skriver kun round, home, away, kickoff, Elo og odds); vinduet huskes kun her, men gruppen når spillet via grupper. faser og grupper er game.faser og game.grupper (holdene i programrækkefølge) og kopieres ordret til scripts/games.mjs. RET ALDRIG I HÅNDEN: kør scriptet igen. RETTELSER: 1 kickoff afviger bevidst fra siden (formatets rettelser i scripts/lib/haandboldProgram.mjs) — før, efter og kilde står i rettelser.",
  "kilde": {
   "side": "2026 European Women's Handball Championship",
   "url": "https://en.wikipedia.org/wiki/2026_European_Women's_Handball_Championship",
@@ -134,6 +134,14 @@
   ]
  },
  "usikreTider": [],
+ "rettelser": [
+  {
+   "id": "r4-swe-svk",
+   "fra": "2026-12-06T19:30:00Z",
+   "til": "2026-12-06T14:30:00Z",
+   "kilde": "EHF-tickeren (kamp-id 202612010101033, lineup.venue.date.utc) 6/12 2026 — kampen blev spillet dér"
+  }
+ ],
  "fixtures": [
   {
    "id": "r1-tur-gre",
@@ -264,6 +272,14 @@
    "gruppe": "E"
   },
   {
+   "id": "r4-swe-svk",
+   "round": 4,
+   "home": "Sverige",
+   "away": "Slovakiet",
+   "kickoff": "2026-12-06T14:30:00Z",
+   "gruppe": "F"
+  },
+  {
    "id": "r4-rou-mkd",
    "round": 4,
    "home": "Rumænien",
@@ -302,14 +318,6 @@
    "away": "Østrig",
    "kickoff": "2026-12-06T19:30:00Z",
    "gruppe": "D"
-  },
-  {
-   "id": "r4-swe-svk",
-   "round": 4,
-   "home": "Sverige",
-   "away": "Slovakiet",
-   "kickoff": "2026-12-06T19:30:00Z",
-   "gruppe": "F"
   },
   {
    "id": "r5-tur-esp",

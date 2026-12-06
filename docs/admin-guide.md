@@ -61,22 +61,28 @@ Liga-admin følger med at have oprettet ligaen.
   Et spil kan i stedet få deadlinen **udledt af en runde** (`puljeLockRound` i
   `scripts/games.mjs` — sådan er Premier League sat op): har spillet en
   **kickoff-synk**, sættes bonus-deadlinen automatisk til det **tidligste
-  kickoff i den runde**, og den følger med, hvis kampen flyttes. Den udledes
+  kickoff i den runde**, og den følger med, hvis kampen flyttes — **indtil den
+  er passeret**. Den udledes
   ved kickoff-synken, så efter en seed af et sådant spil skal du køre
   **🗓️ Synk kamptider nu** (eller vente på det daglige job), før deadlinen
   står — indtil da viser pulje-fanen "Endnu ikke åbnet". Knappen findes kun på
-  et spil med kickoff-synk; uden den gælder afsnittet nedenfor. En passeret deadline skubbes aldrig ud i fremtiden igen, selv om en
-  kamp flyttes frem — så puljen ikke kan genåbnes, efter alle har set
-  hinandens tip.
+  et spil med kickoff-synk; uden den gælder afsnittet nedenfor. En **passeret**
+  deadline flyttes aldrig igen — hverken ud i fremtiden (så puljen kan ikke
+  genåbnes, efter alle har set hinandens tip) eller tilbage (synken omskriver
+  ikke historikken). Står deadlinen tom (uden en gyldig tid), sætter synken den
+  stadig til rundens tidligste kickoff, når det også er passeret. Tør-kørslen
+  under **🗓️ Synk kamptider nu** siger, hvad der skete med den: sat, uændret,
+  passeret og står fast, afvist, eller at runden endnu ingen kampe har.
 
   Har spillet `puljeLockRound`, men **ingen kickoff-synk** (Håndbold-VM 2027,
-  hvis kilde ikke er i drift endnu, og dame-EM 2026, hvis kilde kun leverer
-  resultater), udleder intet
+  hvis kilde ikke er i drift endnu), udleder intet
   deadlinen, og der er ingen **🗓️ Synk kamptider nu**. Så er feltet
   redigerbart, og der står hvorfor: sæt det til rundens første kickoff — aldrig
   en placeholder — og tryk **Gem**. Får spillet senere en kickoff-synk, flytter
   den deadlinen til rundens tidligste kickoff, så længe den ikke er passeret;
   er den passeret, før synken kommer, flyttes den ikke, så vent ikke på synken.
+  Sådan gik det dame-EM 2026: deadlinen blev sat i hånden 3/12, kickoff-synken
+  kom 6/12, og den håndsatte (passerede) deadline står fast.
 
   **Sæt deadlinen, FØR du viser spillet og sender invitationer.** Uden den er
   pulje-tippet lukket, og invitationen nævner ingen deadline. Mangler den på et
@@ -320,7 +326,7 @@ vilje: afvisningen skal kunne følges op af en oprydning.
 Resultater hentes automatisk for **både Superligaen** (`api.superliga.dk`) og
 **Premier League** (ligaens eget API): et minut-job følger kampene i
 kampvinduet, og et times-sweep samler op bagefter. Kamptiderne rettes dagligt
-kl. 6.10 fra samme kilder. Når et facit sættes, sker der tre ting af sig selv:
+kl. 6.10 fra samme kilder (og for dame-EM fra EHF's ticker — se nedenfor). Når et facit sættes, sker der tre ting af sig selv:
 alle tips på kampen scores, holdenes Elo og fremtidige odds opdateres, og —
 hvis det var rundens sidste kamp — poster Runde-Botten et resumé på
 liga-væggene. Kører en synk skævt, står det på **Admin → 🩺 Driftstatus** —
@@ -331,7 +337,13 @@ nu** og **🧪 Send en test-alarm** på Driftstatus starter det med vilje).
 
 **Dame-EM 2026** får facit OG levende stilling fra EHF's officielle ticker på
 samme måde: kortet viser DIREKTE, halvlegen, kampuret og sidste målscorer, og facit lander minutter efter
-slutfløjt. Ingen kamptider (pulje-deadlinen sættes i hånden) og ingen tabel.
+slutfløjt. **Kamptiderne** rettes også derfra, dagligt kl. 6.10 (fra 6/12
+2026 — Sverige–Slovakiet stod i programmet til 20.30, men blev spillet kl.
+15.30, som tickeren sagde, og stod åben for tips under kampen). Ingen tabel.
+Den daglige kørsel flytter aldrig en kamp ind i fortiden og aldrig til en dag i
+en anden runde — begge dele bliver en alarm i stedet (se **Kamptider** i
+`docs/drift.md`). En kamp under 48 timer ude, som tickeren ikke svarede for,
+gør Drift-kortet gult.
 En knockoutkamp afgjort i forlænget spilletid eller på straffekast får facit af
 sig selv, hvis tickeren viser, hvordan den blev afgjort — ellers sættes den
 med ✍️ (strandet-alarmen siger til).
@@ -465,7 +477,9 @@ er **Åben** eller **I gang**. Superligaen og Premier League har den ikke.
 
 **Det kan ikke fortrydes i appen.** En oprettet kamp kan hverken slettes eller
 flyttes til en anden runde (runden står i kampens id). Kun kickoff kan rettes:
-**🕒 Ret kickoff på en kamp** i samme panel, så længe kampen ikke har facit og
+**🕒 Ret kickoff på en kamp** i samme panel (for et spil **med kickoff-synk**,
+som dame-EM, overskriver den daglige synk en tid, du retter her, hvis kilden
+næste morgen siger noget andet — panelet siger det), så længe kampen ikke har facit og
 ikke er gået i gang, og inden for kampens egen runde — i en runde over to
 datoer (kvartfinalerne) kan du også vælge den anden dato, fx flytte en kamp,
 der er tastet som tirsdag, til onsdag. Et senere kickoff kræver en tid, der

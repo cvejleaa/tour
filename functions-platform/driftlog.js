@@ -47,6 +47,15 @@ const ALARM_TYPER = {
   kickoff48t: { titel: 'Kamp flyttet til under 48 timer', hast: 'haster' },
   mangler: { titel: 'Kamp mangler som dokument i spillet', hast: 'haster' },
   puljeLockGenaabning: { titel: 'Pulje-deadlinen sidder fast', hast: 'haster' },
+  // Kickoff-synkens to afvisninger fra 6/12 2026 (dame-EM fra EHF). Begge
+  // «haster»: kampen står med en tid, kilden siger er forkert, og tippet
+  // lukker på det forkerte tidspunkt — det var præcis hændelsen 6/12.
+  //   kickoffFortid – den skemalagte kørsel ville flytte en fremtidig kamp
+  //                   ind i fortiden (QC B1); den manuelle knap må.
+  //   kickoffRunde  – den nye dato hører til en anden dag-runde end kampens
+  //                   (fasekalender: runden står i id'et).
+  kickoffFortid: { titel: 'Kamp ville blive flyttet ind i fortiden', hast: 'haster' },
+  kickoffRunde: { titel: 'Kamp ville skifte runde', hast: 'haster' },
   // En runde-pulje, der ikke kan afgøres (en konfigurationsfejl, fasens kampe
   // lagt forkert ind, eller fasen udeblev efter sin startdag). «I dag»: puljen
   // afregnes alligevel først, når den er rettet, og ingen har en fordel imens.

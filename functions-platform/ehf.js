@@ -33,10 +33,17 @@
 // hentLive DELER svaret (SVAR_TTL_MS), så hver kamp koster ét kald i
 // minuttet — som én browser, der følger tickeren. Kaldene går parallelt med
 // et loft (SAMTIDIGE), hvert med 10 s timeout.
+// KICKOFF-SYNKEN (hentKickoffs, 6/12 2026) kører én gang i døgnet (06:10) og
+// spørger om hver ufærdig kamp fra MAKS_ALDER_DAGE tilbage — i den indledende
+// runde ≤14 kald, efter hovedrundens seed op til 24 + opdagelse fra en kold
+// instans (≤44 kandidater, stopper når alle kampe har et id). Svaret er
+// samtidig selve kickoff-læsningen (delt cache). Under 1 % af en kampdags
+// minut-belastning.
 // ---------------------------------------------------------------------------
 
 const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
 const { MAKS_MAAL } = require('./facit');
+const { kbhDato } = require('./faser');
 
 const TICKER_URL = 'https://ticker.ehf.eu/v3/TickerData';
 /** EHF-koder, der ikke er vores hbKoder. Alle andre er ens (efterprøvet 3/12 2026). */
@@ -363,8 +370,14 @@ async function medLoft(liste, n, fn) {
  * Prøv kandidat-id'er for dokumenter uden kendt id. Fejl i et enkelt
  * opdagelses-kald er harmløse (id'et prøves igen næste kørsel) — opdagelse
  * skriver intet, den lærer kun.
+ *
+ * `maks` er loftet for kørslen: minut-jobbet tager OPDAG_PR_KOERSEL (resten
+ * næste minut). Kickoff-synken kører én gang i døgnet på en KOLD instans uden
+ * opdagelses-kort og skal nå alle kandidater på én gang — med loftet 12 ville
+ * kun 12 af hovedrundens 24 id'er blive fundet. Opdagelsen stopper, så snart
+ * alle dokumenterne har et id (de resterende kandidater spørges ikke).
  */
-async function opdag(fetchFn, docs, nowMs) {
+async function opdag(fetchFn, docs, nowMs, { maks = OPDAG_PR_KOERSEL } = {}) {
   const mangler = docs.filter((d) => docPar(d.id) && kendtId(d) == null);
   if (mangler.length === 0) return;
   // Én opdagelse pr. kørsel: hentFaerdige og hentLive kaldes i samme minut.
@@ -372,7 +385,7 @@ async function opdag(fetchFn, docs, nowMs) {
   sidstOpdaget = nowMs;
   const pinnet = new Set(Object.keys(EHF_KAMPE_HEM2026));
   const kandidater = [];
-  for (let n = OPDAG_FRA; n <= OPDAG_TIL && kandidater.length < OPDAG_PR_KOERSEL; n += 1) {
+  for (let n = OPDAG_FRA; n <= OPDAG_TIL && kandidater.length < maks; n += 1) {
     const id = `${OPDAG_PREFIX}${String(n).padStart(3, '0')}`;
     if (pinnet.has(id)) continue;
     const v = opdaget.get(id);
@@ -381,6 +394,8 @@ async function opdag(fetchFn, docs, nowMs) {
     kandidater.push(id);
   }
   await medLoft(kandidater, SAMTIDIGE, async (id) => {
+    // Alle har et id nu? Så er resten af kandidaterne spild.
+    if (mangler.every((d) => kendtId(d) != null)) return;
     try {
       const t = laesTicker(await hentTicker(fetchFn, id, nowMs));
       if (t.par && Number.isFinite(t.ms)) opdaget.set(id, { par: t.par, ms: t.ms });
@@ -479,6 +494,23 @@ function glemHvisOpdaget(id) {
 /** Dokumenterne, provideren skal kigge på, med deres id. */
 function medId(docs) {
   return docs.map((d) => ({ doc: d, id: kendtId(d) })).filter((x) => x.id != null);
+}
+
+/**
+ * Er tickerens tid en PLADSHOLDER — præcis kl. 00:00 (UTC eller dansk tid)?
+ * Ingen håndboldkamp starter ved midnat, men et knockout-id kan stå i
+ * tickeren med de rigtige hold, før EHF har sat tiden (planens 6b). Synken
+ * ville så lukke tippet på en semifinale dagen før — det værst tænkelige
+ * tidspunkt at stjæle spænding (Spilfører). Obligatorisk vagt, ikke valgfri.
+ * «Præcis» er minuttet: 00:00:00-00:00:59.
+ */
+function erPladsholderTid(ms) {
+  if (!Number.isFinite(ms)) return false;
+  const DOEGN = 24 * 60 * 60 * 1000;
+  const utcMidnat = ((ms % DOEGN) + DOEGN) % DOEGN < 60 * 1000;
+  // Første minut af en dansk dato: datoen et minut før er en anden.
+  const kbhMidnat = kbhDato(ms) !== kbhDato(ms - 60 * 1000);
+  return utcMidnat || kbhMidnat;
 }
 
 function kraevKampe(kampe, navn) {
@@ -603,7 +635,65 @@ const ehf = {
     };
   },
 
-  // INGEN hentKickoffs (pulje-deadlinen må ikke udledes — se highlightly.js),
+  /**
+   * Kamptider fra tickeren (6/12 2026: Sverige–Slovakiet stod til 19:30Z,
+   * tickeren og kampen sagde 14:30Z, og kampen stod åben for tips under og
+   * efter kampen). Ejerens beslutning: kamptiden følger EHF.
+   *
+   * Udvalg: kampe UDEN facit med et læseligt kickoff, der højst er
+   * MAKS_ALDER_DAGE gammelt (kun et `r{n}-{h}-{a}`-id kan få et kamp-id). Passerede kampe uden facit
+   * er med, så en udsat kamp kan udløse genåbnings-alarmen i kernen. Kun en
+   * kamp, hvis id er kendt (pinnet eller opdaget) OG hvis svar passer på
+   * dokumentet (par + ≤36 t, `retning`), får en tid — synken kan derfor højst
+   * flytte en kamp 36 t pr. skridt. En tickertid præcis ved midnat er en
+   * pladsholder og giver INGEN tid (erPladsholderTid).
+   *
+   * Fejlisoleret som hentFaerdige: én kamps fejl koster ikke de andres tider;
+   * fejler ALLE, kastes der (Drift-kortet bliver rødt). En kamp uden svar står
+   * i kernens `ikkeTjekket` og gør kortet gult, hvis den er under 48 t ude.
+   *
+   * @param {object} sync
+   * @param {Function} fetchFn
+   * @param {Set<number>} runder  (ignoreres — dokumenterne afgrænser)
+   * @param {Array<{id:string,data:object}>} kampe
+   * @param {number} [nowMs]
+   * @returns {Promise<Array<{sourceKey:string, kickoff:string}>>}
+   */
+  async hentKickoffs(sync, fetchFn, runder, kampe, nowMs = Date.now()) {
+    kraevKampe(kampe, 'hentKickoffs');
+    const docs = kampe.filter((k) => {
+      const d = k?.data || {};
+      if (d.result != null && d.result !== '') return false;
+      // Et id uden `r{n}-{h}-{a}` får aldrig et kamp-id (kendtId), så det
+      // falder fra i medId — intet eget filter (det var et ækvivalent mutant).
+      const ms = kickoffMs(d.kickoff);
+      if (!Number.isFinite(ms)) return false;
+      return ms >= nowMs - MAKS_ALDER_DAGE * 24 * 60 * 60 * 1000;
+    });
+    if (docs.length === 0) return [];
+    await opdag(fetchFn, docs, nowMs, { maks: OPDAG_TIL - OPDAG_FRA + 1 });
+    const medIds = medId(docs);
+    const fejl = [];
+    const svar = await medLoft(medIds, SAMTIDIGE, async ({ doc, id }) => {
+      let d;
+      try { d = await hentTicker(fetchFn, id, nowMs); } catch (e) { fejl.push(e); return null; }
+      const t = laesTicker(d);
+      if (!retning(t, doc)) {
+        console.warn(`ehf: ${id} passer ikke på ${doc.id} (${t.par ?? 'intet lineup'}) — ingen kamptid.`);
+        glemHvisOpdaget(id);
+        return null;
+      }
+      if (erPladsholderTid(t.ms)) {
+        console.warn(`ehf: ${id} (${doc.id}) står til ${new Date(t.ms).toISOString()} i tickeren — en pladsholder ved midnat, ingen kamptid.`);
+        return null;
+      }
+      return { sourceKey: doc.id, kickoff: new Date(t.ms).toISOString() };
+    });
+    if (fejl.length > 0 && fejl.length === medIds.length) throw fejl[0];
+    for (const e of fejl) console.warn(`ehf: ${e?.message || e} — de øvrige kampes tider tjekkes.`);
+    return svar.filter(Boolean);
+  },
+
   // INGEN hentStandings (grupperne regnes af kampene), INGEN hentXg.
 
   /** sourceKey ER dokument-id'et (provideren henter pr. dokument). */
@@ -618,7 +708,7 @@ const ehf = {
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
   minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, loebAf, rigtigeMaal, MAKS_KAMPUR_MIN, MAKS_NAVN,
-  hentTicker, docPar, vores, _nulstil, _cacheStoerrelse,
+  hentTicker, docPar, vores, erPladsholderTid, _nulstil, _cacheStoerrelse,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 };

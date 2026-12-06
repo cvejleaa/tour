@@ -133,7 +133,9 @@ export async function callRepriceGameOdds({ gameId, dryRun = true } = {}) {
  */
 export async function callSyncGameKickoffs({ gameId, dryRun = true } = {}) {
   try {
-    const fn = httpsCallable(functions, 'syncGameKickoffsNow', { timeout: 120000 });
+    // 300 s som serverens timeoutSeconds (index.js): en kold EHF-opdagelse
+    // kan alene tage ~110 s (QC bør 7, 6/12 2026).
+    const fn = httpsCallable(functions, 'syncGameKickoffsNow', { timeout: 300000 });
     const res = await fn({ gameId, dryRun });
     return { ok: true, data: res.data };
   } catch (err) {

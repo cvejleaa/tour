@@ -68,12 +68,14 @@
 //       Et loft på antal ØNSKEDE kampe er ikke et loft på antal KALD: lister
 //       kilden samme kamp flere gange, skal nøglen være opbrugt efter første
 //       gennemløb (Set.delete, ikke Set.has).
-//   hentKickoffs(sync, fetchFn, runder) → [{ sourceKey, kickoff: ISO-UTC|null }]
+//   hentKickoffs(sync, fetchFn, runder, kampe?, nowMs?) → [{ sourceKey, kickoff: ISO-UTC|null }]
 //       VALGFRI: kilder, hvis kamptider flytter sig løbende (tv-aftaler).
-//       Både PL og Superligaen har den nu. Mangler en kilde metoden, springer
-//       kickoff-synken spillet over, og tiderne rettes kun ad seedKickoffs-
-//       vejen (drift.md). En allerede PASSERET forkert tid rettes altid ad
-//       seed-vejen (genåbnings-vagten). `runder` er SPILLETS
+//       PL, Superligaen og EHF (dame-EM, 6/12 2026) har den. Mangler en kilde
+//       metoden, springer kickoff-synken spillet over, og tiderne rettes kun
+//       ad seedKickoffs-vejen (drift.md). En allerede PASSERET forkert tid
+//       rettes altid i hånden (genåbnings-vagten). Kernen sender også
+//       kampene ([{id, data}]) og nowMs med — EHF spørger pr. dokument;
+//       PL og Superligaen ignorerer dem. `runder` er SPILLETS
 //       runde-sæt: kilde-kampe uden for det skal droppes FØR tolkning —
 //       ellers drukner mangler-alarmen i forårskampe, spillet ikke har, og
 //       én ulæselig tid i en irrelevant kamp vælter hele dagens kørsel.
@@ -760,7 +762,8 @@ const SYNCED_GAMES = [
   },
   {
     // Dame-EM i håndbold 2026: facit og live fra EHF's officielle ticker
-    // (ehf.js; ejerens beslutning 3/12 2026). Ingen kvote — tickeren har
+    // (ehf.js; ejerens beslutning 3/12 2026) — og kamptider (hentKickoffs,
+    // ejerens beslutning 6/12 2026, efter Sverige–Slovakiet). Ingen kvote — tickeren har
     // intet kendt dagligt loft; belastningen holdes af providerens eget loft
     // (ét delt kald pr. kamp i minuttet). Ingen livescore: ingen kortlægning
     // for håndbold. Highlightly (highlightly.js) ligger tilbage som bibliotek.
