@@ -517,8 +517,9 @@ Bygges programfilen igen fra Wikipedia midt i turneringen, og seedes den med
   databasen, retter synken den aldrig — så den skal rettes med
   `seedKickoffs` fra programfilen (indledende runde) eller i konsollen, og
   det er en skrivning i produktionsdata (spørg ejeren først). Det gælder
-  `r4-swe-svk`: programfilen er rettet, men dokumentet i produktion stod
-  6/12 2026 stadig til 19:30Z (tjek det i konsollen, før det antages).
+  `r4-swe-svk`: programfilen er rettet, men dokumentet i produktion står
+  til 19:30Z — med vilje (ejeren 6/12 2026: «det har ingen betydning»; facit
+  og point er uændrede, og det sene tip står).
 - **Ikke tjekket:** en kamp under 48 timer ude, som tickeren IKKE gav en tid for
   (intet id fundet, holdene passer ikke, pladsholder, eller kaldet fejlede),
   gør Drift-kortet **gult** med kampene nævnt. Tjek tiden hos EHF, og ret med
