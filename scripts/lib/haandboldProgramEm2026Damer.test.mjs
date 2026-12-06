@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { byggProgram, programFil, EM2026_DAMER_FORMAT, klassificer } from './haandboldProgram.mjs';
+import { byggProgram, programFil, EM2026_DAMER_FORMAT, VM2027_FORMAT, klassificer, anvendRettelser } from './haandboldProgram.mjs';
 import { sidensForskydning, parseHold } from './wikiHandball.mjs';
 import { HAANDBOLD_EM2026_DAMER_HOLD } from '../../src/data/haandboldEm2026DamerHold.js';
 
@@ -54,6 +54,49 @@ describe('dame-EM 2026: den committede programfil er det, modulet bygger', () =>
   it('kampen om 5. pladsen er fravalgt — ikke i kalenderens antal', () => {
     expect(klassificer(['Knockout stage', 'Fifth place game'])).toEqual({ fra: 'placering' });
     expect(P.faser.at(-1).antalKampe).toBe(2);
+  });
+});
+
+// D3 (6/12 2026): Sverige–Slovakiet stod til 20:30 (UTC+1) på siden og i
+// programmet, men blev spillet kl. 15.30 dansk tid — som EHF's ticker sagde.
+// Rettelsen er NAVNGIVEN i formatet (med kilde), ikke en stille rettelse i
+// filen: snapshottet siger stadig 20:30, og testen ovenfor binder filen til det.
+describe('dame-EM 2026: den navngivne kickoff-rettelse (r4-swe-svk)', () => {
+  it('siden siger 19:30Z — programmet og filen siger 14:30Z, og rettelsen står med før, efter og kilde', () => {
+    const udenRettelse = byggProgram(SIDE, { hold: HAANDBOLD_EM2026_DAMER_HOLD, format: { ...EM2026_DAMER_FORMAT, rettelser: {} } });
+    expect(udenRettelse.fixtures.find((k) => k.id === 'r4-swe-svk').kickoff).toBe('2026-12-06T19:30:00Z');
+    expect(P.fixtures.find((k) => k.id === 'r4-swe-svk')).toEqual({
+      id: 'r4-swe-svk', round: 4, home: 'Sverige', away: 'Slovakiet', kickoff: '2026-12-06T14:30:00Z', gruppe: 'F',
+    });
+    expect(FIL.fixtures.find((k) => k.id === 'r4-swe-svk').kickoff).toBe('2026-12-06T14:30:00Z');
+    expect(FIL.rettelser).toEqual([{
+      id: 'r4-swe-svk', fra: '2026-12-06T19:30:00Z', til: '2026-12-06T14:30:00Z',
+      kilde: 'EHF-tickeren (kamp-id 202612010101033, lineup.venue.date.utc) 6/12 2026 — kampen blev spillet dér',
+    }]);
+    expect(FIL._note).toContain('RETTELSER: 1 kickoff afviger bevidst fra siden');
+    // Kun den ene kamp er rørt — de øvrige 35 er sidens.
+    const andre = (p) => p.fixtures.filter((k) => k.id !== 'r4-swe-svk');
+    expect(andre(P)).toEqual(andre(udenRettelse).sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.id.localeCompare(b.id)));
+    // Grupperne (programrækkefølgen) er de samme med og uden rettelsen.
+    expect(P.grupper).toEqual(udenRettelse.grupper);
+  });
+
+  it('et program uden rettelser (VM 2027-formatet) får hverken rettelser-felt eller note-tillæg', () => {
+    expect(VM2027_FORMAT.rettelser).toBeUndefined();
+    const fil = programFil({ ...P, rettelser: [] }, { titel: 'x', format: EM2026_DAMER_FORMAT });
+    expect(fil).not.toHaveProperty('rettelser');
+    expect(fil._note).not.toMatch(/RETTELSER/);
+  });
+
+  it('anvendRettelser: overflødig rettelse → advarsel og intet ændret; ukendt kamp, ugyldig tid eller manglende kilde kaster', () => {
+    const fx = () => [{ id: 'r1-a-b', kickoff: '2026-12-03T15:30:00Z' }];
+    const adv = [];
+    const f1 = fx();
+    expect(anvendRettelser(f1, { rettelser: { 'r1-a-b': { kickoff: '2026-12-03T15:30:00Z', kilde: 'k' } } }, adv)).toEqual([]);
+    expect(adv).toEqual(['(rettelse) r1-a-b: siden siger nu selv 2026-12-03T15:30:00Z — rettelsen er overflødig; fjern den fra formatet.']);
+    expect(() => anvendRettelser(fx(), { titel: 'T', rettelser: { 'r9-x-y': { kickoff: '2026-12-03T15:30:00Z', kilde: 'k' } } }, [])).toThrow(/rammer ingen kamp/);
+    expect(() => anvendRettelser(fx(), { rettelser: { 'r1-a-b': { kickoff: '2026-12-03 15:30', kilde: 'k' } } }, [])).toThrow(/gyldigt UTC-kickoff/);
+    expect(() => anvendRettelser(fx(), { rettelser: { 'r1-a-b': { kickoff: '2026-12-03T16:30:00Z', kilde: ' ' } } }, [])).toThrow(/ingen kilde/);
   });
 });
 

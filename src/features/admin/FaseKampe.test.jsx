@@ -28,7 +28,7 @@ vi.mock('./adminActions', () => ({
 }));
 
 import FaseKampe, {
-  KNAP_TEKST, ADVARSEL_FORTRYD, FORKLARING, retteKandidater, forudfyldDato, rundensDatoListe,
+  KNAP_TEKST, ADVARSEL_FORTRYD, FORKLARING, SYNK_OVERSKRIVER, retteKandidater, forudfyldDato, rundensDatoListe,
 } from './FaseKampe';
 import { TEST_FASER, TEST_FASER_EN_KVARTRUNDE } from '../../test/faseKalender';
 import { GAMES } from '../../../scripts/games.mjs';
@@ -76,6 +76,9 @@ describe('📥 Læg næste fases kampe ind', () => {
     expect(ADVARSEL_FORTRYD).toBe('Oprettede kampe kan ikke fortrydes i appen: de kan hverken slettes eller flyttes til en anden dag. Kun kickoff kan rettes (nedenfor), så længe kampen ikke er gået i gang.');
     expect(screen.getByText(FORKLARING)).toBeInTheDocument();
     expect(FORKLARING).toMatch(/dansk tid/);
+    // Kildeneutral (QC bør 5): dame-EM er EHF's, ikke IHF's.
+    expect(FORKLARING).toContain('(som turneringens kampprogram og TV viser dem)');
+    expect(FORKLARING).not.toMatch(/IHF|EHF/);
     expect(screen.queryByText(/\bHent\b/)).toBeNull();
     // Status kommer fra serveren — en tør-kørsel uden kampe.
     expect(mockOpret).toHaveBeenCalledWith({ gameId: 'hvm2027', kampe: [], dryRun: true });
@@ -231,7 +234,39 @@ describe('🕒 Ret kickoff på en kamp', () => {
       gameId: 'hvm2027', matchId: 'r8-den-nor', tid: '18:00', aftryk: 'k-1', dryRun: false,
     }));
     expect(confirm.mock.calls[0][0]).toContain('ons 20/1 kl. 20.30 → ons 20/1 kl. 18.00 (dansk tid). Tip-låsen flytter med.');
+    // VM 2027 har ingen kickoff-synk: intet om at synken overskriver.
+    expect(confirm.mock.calls[0][0]).not.toContain('kickoff-synk');
+    expect(screen.queryByTestId('ret-kickoff-synk')).toBeNull();
     expect(await screen.findByText('Kickoff rettet: Danmark – Norge spilles ons 20/1 kl. 18.00.')).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  // QC bør 5 (6/12 2026): dame-EM's kamptider følger EHF. En hånd-rettet tid
+  // overskrives næste morgen, hvis kilden siger noget andet — dialogen SIGER det
+  // (panel og confirm), for PRÆCIS dette spil, som games.mjs har det.
+  it('dame-EM (kickoff-synk): panelet og confirm siger, at synken overskriver en hånd-rettet tid', async () => {
+    const HEM = { ...GAMES.find((g) => g.id === 'hem2026-damer'), id: 'hem2026-damer', teams: HAANDBOLD_VM2027_HOLD };
+    const ko = nu + 30 * 3600e3;
+    mockGetDocs.mockResolvedValue({ docs: [{ id: 'r8-den-nor', data: () => ({ round: 8, home: 'Danmark', away: 'Norge', kickoff: ko }) }] });
+    await aabn(HEM);
+    fireEvent.click(screen.getByRole('button', { name: '🕒 Ret kickoff på en kamp' }));
+    const note = await screen.findByTestId('ret-kickoff-synk');
+    expect(note.textContent).toBe(`⚠ ${SYNK_OVERSKRIVER}`);
+    expect(SYNK_OVERSKRIVER).toBe('Spillets kamptider følger kilden: den daglige kickoff-synk kl. 06.10 overskriver en tid, du retter her, hvis kilden næste morgen siger noget andet. Ret derfor kun til en tid, kilden også viser.');
+    fireEvent.change(screen.getByLabelText('Kamp at rette kickoff på i Dame-EM i håndbold 2026'), { target: { value: 'r8-den-nor' } });
+    fireEvent.change(screen.getByLabelText('Nyt kickoff (dansk tid)'), { target: { value: '18:00' } });
+    mockRet.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        dryRun: true, skrevet: false, aftryk: 'k-2', advarsler: [],
+        kamp: { id: 'r8-den-nor', home: 'Danmark', away: 'Norge' }, foer: { tid: 'a' }, efter: { tid: 'b' },
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Vis rettelsen' }));
+    await screen.findByRole('button', { name: 'Ret kickoff' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Ret kickoff' }));
+    expect(confirm.mock.calls[0][0]).toContain(`\n\n${SYNK_OVERSKRIVER}`);
     confirm.mockRestore();
   });
 });

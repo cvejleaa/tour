@@ -37,6 +37,7 @@ import { useGameRounds } from './useGameRounds';
 import { callOpretFaseKampe, callRetFaseKampKickoff } from './adminActions';
 import { fmtDec } from '../../lib/daNum';
 import { formatKickoff } from '../../lib/daDate';
+import { harKickoffSynk } from '../games/spilEvner';
 import {
   rundeEtiket, rundeDatoer, rundeForDato, kbhDato, kortDato,
 } from '../../lib/faser';
@@ -44,7 +45,13 @@ import {
 export const KNAP_TEKST = '📥 Læg næste fases kampe ind';
 // Står ordret i panelet OG i confirm — testen binder den.
 export const ADVARSEL_FORTRYD = 'Oprettede kampe kan ikke fortrydes i appen: de kan hverken slettes eller flyttes til en anden dag. Kun kickoff kan rettes (nedenfor), så længe kampen ikke er gået i gang.';
-export const FORKLARING = 'Tast dato og tid i dansk tid (som IHF og TV viser dem), og vælg de to hold. Serveren finder selv dagen i kalenderen, tjekker at holdene var med i fasen før, og priser kampen af den levende Elo.';
+// Kildeneutral (QC bør 5, 6/12 2026): «som IHF og TV viser dem» var forkert
+// for dame-EM, hvis forbund er EHF.
+export const FORKLARING = 'Tast dato og tid i dansk tid (som turneringens kampprogram og TV viser dem), og vælg de to hold. Serveren finder selv dagen i kalenderen, tjekker at holdene var med i fasen før, og priser kampen af den levende Elo.';
+// For et spil MED kickoff-synk (harKickoffSynk — dame-EM fra EHF, 6/12 2026)
+// er kilden autoritet: en hånd-rettet tid overskrives næste morgen, hvis
+// kilden siger noget andet. Står i panelet OG i confirm (QC bør 5).
+export const SYNK_OVERSKRIVER = 'Spillets kamptider følger kilden: den daglige kickoff-synk kl. 06.10 overskriver en tid, du retter her, hvis kilden næste morgen siger noget andet. Ret derfor kun til en tid, kilden også viser.';
 
 // Hver række får sin egen nøgle, så React ikke flytter indtastningen, når en
 // række fjernes. Nøglen sendes ikke til serveren (se kampeTilServer).
@@ -152,6 +159,7 @@ function RetKickoff({ game, onSkrevet }) {
     return <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: 'var(--c-muted)' }}>Ingen kampe uden facit, der ikke er gået i gang — der er intet kickoff at rette.</p>;
   }
   const nulstil = () => { setPlan(null); setMsg(null); };
+  const synk = harKickoffSynk(game);
   const valgt = kandidater.find((m) => m.id === matchId);
   // Kun en runde over flere datoer har en anden dato at flytte til.
   const datoer = valgt ? rundensDatoListe(game, valgt.round) : [];
@@ -165,7 +173,7 @@ function RetKickoff({ game, onSkrevet }) {
     setPlan(res.data);
   }
   async function skriv() {
-    if (!window.confirm(`Ret kickoff for ${plan.kamp.home} – ${plan.kamp.away}?\n\n${plan.foer.tid} → ${plan.efter.tid} (dansk tid). Tip-låsen flytter med.${plan.advarsler.length ? `\n\n${plan.advarsler.join('\n')}` : ''}`)) return;
+    if (!window.confirm(`Ret kickoff for ${plan.kamp.home} – ${plan.kamp.away}?\n\n${plan.foer.tid} → ${plan.efter.tid} (dansk tid). Tip-låsen flytter med.${plan.advarsler.length ? `\n\n${plan.advarsler.join('\n')}` : ''}${synk ? `\n\n${SYNK_OVERSKRIVER}` : ''}`)) return;
     setBusy(true); setMsg(null);
     const res = await callRetFaseKampKickoff({
       gameId: game.id, matchId: plan.kamp.id, tid, ...(dato ? { dato } : {}), aftryk: plan.aftryk, dryRun: false,
@@ -180,6 +188,9 @@ function RetKickoff({ game, onSkrevet }) {
   }
   return (
     <div style={{ marginTop: '0.4rem' }}>
+      {synk && (
+        <p data-testid="ret-kickoff-synk" style={{ margin: '0 0 0.4rem', fontSize: '0.85rem' }}>⚠ {SYNK_OVERSKRIVER}</p>
+      )}
       <div className="flex items-center" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
         <select
           className="select" aria-label={`Kamp at rette kickoff på i ${game.name}`} value={matchId}

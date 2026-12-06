@@ -19,8 +19,11 @@ const {
 
 const { kickoffPlan } = require('./seedFootball');
 // driftlog er afhængighedsfrit, så der opstår ingen cyklus.
-const { meldAlarm } = require('./driftlog');
+const { meldAlarm, loesDriftAlarmer } = require('./driftlog');
 const { puljeLockFraRunde } = require('./pointOpdeling');
+// Fasekalenderen (runde = dansk dato for en turnering): kickoff-synkens
+// runde-vagt spejler retKickoffCore (faseKampe.js) og bruger samme helpers.
+const { harFaseKalender, rundeForDato, kbhDato, rundeEtiket } = require('./faser');
 // Facit-kontrakten: HVAD et facit-dokument er, ét sted for synk og hånd-vej.
 const { facitFelter, erManuelFacit } = require('./facit');
 
@@ -48,6 +51,15 @@ const WINDOW_MS = 2.5 * 60 * 60 * 1000;
 // os ingenting, hvis den ikke gør, for en kamp der FAKTISK er slut, er altid
 // mere end 95 minutter gammel.
 const MIN_SPILLETID_MS = 95 * 60 * 1000;
+
+/**
+ * Kickoff-synkens fortids-margin (QC B1): den skemalagte kørsel afviser en
+ * flytning af en fremtidig kamp til et tidspunkt, der er passeret eller
+ * ligger mindre end dette ude — tippet ville lukke, før nogen så ændringen.
+ */
+const FORTID_MARGIN_MS = 10 * 60 * 1000;
+/** Ufærdige kampe så tæt på, som kilden ikke gav en tid for, gør kortet gult (QC B2). */
+const IKKE_TJEKKET_VINDUE_MS = 48 * 60 * 60 * 1000;
 
 /** Millisekunder ud af et kickoff-felt (Firestore-Timestamp, Date eller streng). */
 function kickoffMs(k) {
@@ -771,9 +783,25 @@ async function tjekLivePuls(db, FieldValue, { ud, nowMs = Date.now(), meld = mel
  * Tør-kørsel er default og fejler lukket: kun eksplicit dryRun === false
  * skriver — dét er den ENE vagt om skrivningen ("én vagt pr. sikkerhedsregel").
  *
+ * Vagterne, der AFVISER en ændring (den står i en liste, aldrig i aendringer):
+ *   genaabninger – passeret (eller under FORTID_MARGIN_MS ude) kickoff →
+ *                  senere (ville genåbne tips),
+ *   fortid       – fremtidigt kickoff → passeret; kun de id'er, et menneske
+ *                  har set i tør-kørslen og sender med (opts.tilladFortid:
+ *                  string[]), slipper igennem — de står i fortidTilladt,
+ *   forkertRunde – en ny dansk dato uden for kampens runde (kun spil med
+ *                  fasekalender — runden står i id'et).
+ * ikkeTjekket er ufærdige kampe under 48 t ude, som kilden ikke leverede en
+ * tid for — Drift-kortet bliver gult af dem (kickoffSynkDrift).
+ *
  * @returns {Promise<{understoettet:boolean, dryRun?:boolean,
  *   aendringer?:Array<{id:string, fraMs:number|null, tilMs:number|null}>,
- *   mangler?:string[], spillet?:number, snart?:string[]}>}
+ *   mangler?:string[], spillet?:number, snart?:string[], genaabninger?:string[],
+ *   fortid?:Array<{id:string, fraMs:number|null, tilMs:number}>,
+ *   fortidTilladt?:Array<{id:string, fraMs:number|null, tilMs:number}>,
+ *   forkertRunde?:Array<{id:string, fraMs:number|null, tilMs:number, runde:number, nyRunde:number|null}>,
+ *   ikkeTjekket?:string[], tjekket?:number, puljeLock?:object|null, puljeLockAfvist?:object|null,
+ *   puljeLockStatus?:'flyttet'|'frosset'|'uaendret'|'ingenKampe'|'afvist'|null, faseKalender?:boolean}>}
  */
 async function syncKickoffsCore(db, FieldValue, opts = {}) {
   const gameId = opts.gameId || GAME_ID;
@@ -783,12 +811,13 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
   const dryRun = opts.dryRun !== false;
 
   // En kilde uden hentKickoffs (kickoff-provider) springes over uden støj —
-  // dens tider rettes kun ad seedKickoffs-vejen. Både PL og Superligaen HAR
-  // metoden nu og synkes dagligt.
+  // dens tider rettes kun ad seedKickoffs-vejen. PL, Superligaen og EHF
+  // (dame-EM, 6/12 2026) HAR metoden og synkes dagligt.
   if (typeof provider.hentKickoffs !== 'function') return { understoettet: false };
 
   const alle = await allMatches(db, { gameId });
-  // Spil-dokumentet: bruges kun til den runde-udledte pulje-deadline nederst.
+  // Spil-dokumentet: den runde-udledte pulje-deadline og fasekalenderen
+  // (runde-vagten).
   const gameSnap = await db.collection('games').doc(gameId).get();
   // Kun kilde-kampe i SPILLETS runder tolkes (se kontrakten): ellers står
   // mangler-alarmen med 200 forårskampe hver morgen, og den ene ægte
@@ -799,12 +828,16 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
   // præcis den tavse fejl fra 6/9 vende tilbage — 0 rettet, 0 mangler, grønt
   // kort (Security-fund på #224).
   const runder = new Set(alle.map((m) => rundeTal(m.data.round)).filter(Number.isFinite));
-  const fixtures = await provider.hentKickoffs(sync, fetchFn, runder);
+  // Kampene og nowMs går med som VALGFRIE ekstra-argumenter (kontrakten i
+  // syncProviders.js): EHF har intet sæson-kald, men spørger pr. dokument, og
+  // skal derfor vide, hvilke kampe spillet har. PL og Superligaen ignorerer dem.
+  const fixtures = await provider.hentKickoffs(sync, fetchFn, runder, alle, nowMs);
   const resolved = provider.resolveDocs(fixtures.map((f) => f.sourceKey), alle.map((m) => m.id));
   const nuvaerende = new Map(alle.map((m) => {
     const ms = kickoffMs(m.data.kickoff);
     return [m.id, { result: m.data.result, kickoffMs: Number.isFinite(ms) ? ms : null }];
   }));
+  const game = gameSnap && gameSnap.exists ? gameSnap.data() : null;
 
   const plan = kickoffPlan(
     fixtures.filter((f) => resolved.has(f.sourceKey))
@@ -821,13 +854,77 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
   // eller spillet, EFTER at alles tips har været synlige. Samme klasse af
   // usynlig beslutning som at rydde en tid: rutinekørslen nægter, fejlen står
   // i loggen, og en ægte genopsat kamp rettes bevidst ad seed-vejen.
+  //
+  // MARGENEN (Security «kan», 6/12 2026): nowMs fastsættes FØR kilden spørges,
+  // og en EHF-kørsel kan stå op til 300 s og vente. En kamp, der går i gang om
+  // et øjeblik, kan derfor være passeret, når skrivningen sker — og en udsættelse
+  // ville så genåbne den. En kamp under FORTID_MARGIN_MS ude (> timeout) regnes
+  // derfor som passeret, når den flyttes til SENERE.
   const genaabninger = plan.aendringer
-    .filter((a) => a.fraMs != null && a.fraMs <= nowMs && a.tilMs != null && a.tilMs > nowMs)
+    .filter((a) => a.fraMs != null && a.fraMs <= nowMs + FORTID_MARGIN_MS
+      && a.tilMs != null && a.tilMs > Math.max(a.fraMs, nowMs))
     .map((a) => a.id);
   for (const id of genaabninger) {
-    console.error(`kickoff-synk ${gameId}: ${id} ville flytte en PASSERET kickoff til fremtiden og GENÅBNE tips på en lukket kamp — afvist. Er kampen ægte genopsat, så ret den ad seed-vejen (drift.md).`);
+    console.error(`kickoff-synk ${gameId}: ${id} ville flytte en PASSERET (eller nært forestående) kickoff til senere og GENÅBNE tips på en lukket kamp — afvist. Er kampen ægte genopsat, så ret den ad seed-vejen eller i konsollen (drift.md).`);
   }
-  const skrives = plan.aendringer.filter((a) => !genaabninger.includes(a.id));
+  const efterGenaabning = plan.aendringer.filter((a) => !genaabninger.includes(a.id));
+
+  // FORTIDS-FORBUDDET (QC B1 på planen, 6/12 2026): en kamp, der i dag ligger
+  // i FREMTIDEN, må den skemalagte kørsel aldrig flytte ind i fortiden. Andres
+  // tips kan læses, så snart kickoff er passeret (firestore.rules), så en
+  // falsk tidlig tid — fx en pladsholder-tid i kilden for et knockout-id —
+  // viser alles tips med det samme, og genåbnings-forbuddet holder fejlen
+  // fast. Ingen ægte kamp flyttes til før kl. 6 samme morgen.
+  //
+  // Den MANUELLE knap må — men KUN for de kampe, mennesket SÅ (Security «bør»,
+  // 6/12 2026): tør-kørslen lister dem i `fortid`, og «Skriv» sender netop de
+  // id'er med (opts.tilladFortid). Et blankt `true` åbnede før for ALT, kilden
+  // sagde ved skrivningen — også en kamp, tør-kørslen aldrig viste. En ny
+  // fortids-flytning ved «Skriv» afvises derfor som i den skemalagte kørsel.
+  // Alt andet end en liste åbner intet, og Set.has sammenligner strengt, så
+  // kun et id, der er PRÆCIS kampens, åbner. ÉN vagt om reglen — her;
+  // kalderne vælger kun, hvad de har set.
+  const tilladte = new Set(Array.isArray(opts.tilladFortid) ? opts.tilladFortid : []);
+  const iFortiden = efterGenaabning
+    .filter((a) => a.tilMs != null && a.tilMs <= nowMs + FORTID_MARGIN_MS && (a.fraMs == null || a.fraMs > nowMs))
+    .map((a) => ({ id: a.id, fraMs: a.fraMs, tilMs: a.tilMs }));
+  const fortid = iFortiden.filter((a) => !tilladte.has(a.id));
+  const fortidTilladt = iFortiden.filter((a) => tilladte.has(a.id));
+  for (const a of fortid) {
+    console.error(`kickoff-synk ${gameId}: ${a.id} ville flytte en FREMTIDIG kickoff til ${new Date(a.tilMs).toISOString()}, som er passeret (eller under ${FORTID_MARGIN_MS / 60000} min ude) — afvist (ikke set i en tør-kørsel). Er tiden rigtig, så kør 🗓️ Synk kamptider nu.`);
+  }
+  const efterFortid = efterGenaabning.filter((a) => !fortid.some((f) => f.id === a.id));
+
+  // RUNDE = DATO (D9) for et spil med fasekalender: kampens runde er dens
+  // danske dato, og runden står i dokument-id'et. Flytter kilden en kamp over
+  // midnat ind i en anden dag-runde, ville synken lovligt bryde dagDato/
+  // rundeForDato — og kunne ændre, hvem der vinder dagen. Spejler
+  // retKickoffCore ORDRET: tjekket kører KUN, når den danske dato skifter, så
+  // en tidsrettelse på en kamp, der i forvejen står skævt, ikke afvises.
+  // Gaten er EVNEN (harFaseKalender), ikke provideren.
+  const faseKalender = harFaseKalender(game);
+  const rundeAf = new Map(alle.map((m) => [m.id, m.data.round]));
+  const forkertRunde = !faseKalender ? [] : efterFortid
+    .filter((a) => {
+      if (a.tilMs == null) return false;
+      const nyDato = kbhDato(a.tilMs);
+      if (a.fraMs != null && kbhDato(a.fraMs) === nyDato) return false;
+      return rundeForDato(game, nyDato) !== Number(rundeAf.get(a.id));
+    })
+    .map((a) => {
+      const runde = Number(rundeAf.get(a.id));
+      const nyRunde = rundeForDato(game, kbhDato(a.tilMs));
+      // Etiketterne («Hovedrunde · dag 2») følger med, så alarmen siger det
+      // samme som fladen — den kender ikke spillet.
+      return {
+        id: a.id, fraMs: a.fraMs, tilMs: a.tilMs, runde, nyRunde,
+        etiket: rundeEtiket(game, runde), nyEtiket: nyRunde == null ? null : rundeEtiket(game, nyRunde),
+      };
+    });
+  for (const a of forkertRunde) {
+    console.error(`kickoff-synk ${gameId}: ${a.id} ville flyttes til ${new Date(a.tilMs).toISOString()} (${kbhDato(a.tilMs)}), som ikke hører til kampens runde ${a.runde} — afvist. Runden står i id'et; ret i konsollen (drift.md).`);
+  }
+  const skrives = efterFortid.filter((a) => !forkertRunde.some((f) => f.id === a.id));
 
   // Rules validerer tips mod deadlinen i skriveøjeblikket, så tips afgivet før
   // en FREMRYKNING var lovlige og kan ikke maskinelt annulleres. Vagten er et
@@ -838,6 +935,22 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
   for (const id of snart) {
     console.error(`kickoff-synk ${gameId}: ${id} flyttes til et tidspunkt under 48 timer ude (eller i fortiden) — tjek om nogen har tippet med facit i hånden.`);
   }
+
+  // IKKE TJEKKET (QC B2 på planen): en kilde, der kun svarer for de
+  // dokumenter, den selv kunne verificere (EHF: id + par + ≤36 t), kan aldrig
+  // melde «mangler» — et ændret lineup-format eller en fejlet opdagelse gav
+  // ellers et grønt «0 kamptider rettet» hver dag. Ufærdige kampe, der går i
+  // gang inden for 48 timer, og som kilden IKKE leverede en tid for, står
+  // derfor her — generisk regnet af kampene og de resolvede fixtures, så PL
+  // og Superligaen (der leverer hele runden) holder listen tom.
+  const medFixture = new Set(resolved.values());
+  const ikkeTjekket = alle
+    .filter((m) => {
+      if (m.data.result || medFixture.has(m.id)) return false;
+      const ms = kickoffMs(m.data.kickoff);
+      return Number.isFinite(ms) && ms > nowMs && ms <= nowMs + IKKE_TJEKKET_VINDUE_MS;
+    })
+    .map((m) => m.id);
 
   if (!dryRun && skrives.length) {
     const matchesCol = db.collection('games').doc(gameId).collection('matches');
@@ -854,17 +967,26 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
 
   // Pulje-deadline UDLEDT af en runde (game.puljeLockRound): puljen lukker ved
   // det tidligste kickoff i den runde, og følger dermed kamptiderne, vi netop
-  // har rettet. KUN spil med puljeLockRound røres — Superligaens FASTE
-  // puljeLockAt (uden puljeLockRound) er derfor urørt.
+  // har rettet — INDTIL DEN ER PASSERET. KUN spil med puljeLockRound røres —
+  // Superligaens FASTE puljeLockAt (uden puljeLockRound) er derfor urørt.
   //
-  // GENÅBNINGS-FORBUD (samme klasse som kickoff-forbuddet ovenfor): er
-  // deadlinen PASSERET, er alles pulje-tips blevet synlige. En kamp, der så
-  // flyttes frem i tid, må ALDRIG skubbe deadlinen ud i fremtiden igen og
-  // genåbne puljen, efter folk har set hinandens tip. Så en ny deadline i
-  // fremtiden afvises, når den gamle allerede er passeret.
+  // EN EKSPONERET DEADLINE FLYTTES ALDRIG (D1b, 6/12 2026). Er den sat og
+  // passeret, er alles pulje-tips blevet synlige:
+  //   - frem i tid ville GENÅBNE puljen, efter folk har set hinandens tip
+  //     (afvist + alarm: puljeLockAfvist);
+  //   - tilbage i tid (passeret → passeret) ville omskrive historikken uden at
+  //     nogen bad om det — og bryde løftet i admin-guide/drift.md/Spil-
+  //     tidsplan om, at en passeret deadline ikke flyttes (status 'frosset').
+  // Undtagelsen er en IKKE-ENDELIG værdi (null/uparselig, QC bør 3): den må
+  // stadig heles til rundens tid, når den nye værdi OGSÅ er passeret — så
+  // eksponeres intet nyt, og rykkeren/recap'en får igen en deadline at læse.
+  //
+  // puljeLockStatus (QC bør 1) siger præcis, hvad der skete, så fladen ikke
+  // skal gætte ud fra et null: 'flyttet' | 'frosset' | 'uaendret' |
+  // 'ingenKampe' | 'afvist' — null for et spil uden puljeLockRound.
   let puljeLock = null;
   let puljeLockAfvist = null; // udfyldt KUN når en genåbning afvises (til alarm)
-  const game = gameSnap && gameSnap.exists ? gameSnap.data() : null;
+  let puljeLockStatus = null;
   const lockRunde = game ? game.puljeLockRound : null;
   if (lockRunde != null) {
     // Udled fra de OPDATEREDE kickoffs (anvend dagens ændringer in-memory).
@@ -883,15 +1005,13 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
     // eksponerer) — regnes eksponeret. `nuMs != null` fangede IKKE NaN, så en
     // null-deadline slap forbi og kunne genåbnes; derfor Number.isFinite. Kan
     // vi ikke BEVISE, at puljen stadig er lukket, må deadlinen aldrig frem.
-    const nuEksponeret = game.puljeLockAt !== undefined
-      && (!Number.isFinite(nuMs) || nuMs <= nowMs);
+    const nuEndelig = Number.isFinite(nuMs);
+    const nuEksponeret = game.puljeLockAt !== undefined && (!nuEndelig || nuMs <= nowMs);
     const genaabner = nuEksponeret && nyMs != null && nyMs > nowMs;
-    if (nyMs != null && nyMs !== nuMs && !genaabner) {
-      puljeLock = { fraMs: Number.isFinite(nuMs) ? nuMs : null, tilMs: nyMs, runde: lockRunde };
-      if (!dryRun) {
-        await db.collection('games').doc(gameId)
-          .set({ puljeLockAt: new Date(nyMs) }, { merge: true });
-      }
+    if (nyMs == null) {
+      puljeLockStatus = 'ingenKampe';
+    } else if (nyMs === nuMs) {
+      puljeLockStatus = 'uaendret';
     } else if (genaabner) {
       // Afvist genåbning er en TAVS fejl uden dette: deadlinen sidder fast på en
       // passeret/eksponeret værdi, og puljen kan aldrig få sin rigtige runde-
@@ -899,13 +1019,143 @@ async function syncKickoffsCore(db, FieldValue, opts = {}) {
       // kickoff-søsteren) — ikke kun console.error, som ingen læser. nuMs kan
       // være NaN (felt sat til null), så new Date(nuMs).toISOString() ville
       // kaste; vis råværdien i stedet.
-      puljeLockAfvist = { fraMs: Number.isFinite(nuMs) ? nuMs : null, tilMs: nyMs, runde: lockRunde };
-      const fraTekst = Number.isFinite(nuMs) ? new Date(nuMs).toISOString() : String(game.puljeLockAt);
+      puljeLockStatus = 'afvist';
+      puljeLockAfvist = { fraMs: nuEndelig ? nuMs : null, tilMs: nyMs, runde: lockRunde };
+      const fraTekst = nuEndelig ? new Date(nuMs).toISOString() : String(game.puljeLockAt);
       console.error(`pulje-lock ${gameId}: runde ${lockRunde} ville skubbe en allerede EKSPONERET deadline (${fraTekst}) ud i fremtiden (${new Date(nyMs).toISOString()}) — afvist for ikke at genåbne puljen.`);
+    } else if (nuEksponeret && nuEndelig) {
+      // Sat og passeret: frosset. Hverken frem (afvist ovenfor) eller tilbage.
+      puljeLockStatus = 'frosset';
+    } else {
+      puljeLockStatus = 'flyttet';
+      // eksponerer: deadlinen var ikke passeret før, men er det nu — alles
+      // pulje-tips bliver synlige straks. Fladen skal sige det lige så tydeligt
+      // som en kamp, der flyttes ind i fortiden (Security «kan», 6/12 2026).
+      puljeLock = {
+        fraMs: nuEndelig ? nuMs : null, tilMs: nyMs, runde: lockRunde, eksponerer: !nuEksponeret && nyMs <= nowMs,
+      };
+      if (!dryRun) {
+        await db.collection('games').doc(gameId)
+          .set({ puljeLockAt: new Date(nyMs) }, { merge: true });
+      }
     }
   }
 
-  return { understoettet: true, dryRun, aendringer: skrives, mangler, spillet: plan.spillet, snart, genaabninger, puljeLock, puljeLockAfvist };
+  return {
+    understoettet: true, dryRun, aendringer: skrives, mangler, spillet: plan.spillet, snart,
+    genaabninger, fortid, fortidTilladt, forkertRunde, ikkeTjekket, tjekket: medFixture.size,
+    puljeLock, puljeLockAfvist, puljeLockStatus, faseKalender,
+  };
+}
+
+/** "lør 6/12 15.30" i dansk tid — alarmernes tidsangivelse. */
+function visKbh(ms) {
+  if (!Number.isFinite(ms)) return 'ingen tid';
+  return new Intl.DateTimeFormat('da-DK', {
+    timeZone: 'Europe/Copenhagen', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(ms));
+}
+
+/**
+ * Hvor en kamptid rettes i hånden, når synken har afvist den. For en liga
+ * er det seed-vejen (programfilen). For et spil med fasekalender dækker
+ * seed-vejen KUN den indledende runde — kampe lagt ind med 📥 i hovedrunde og
+ * knockout kan kun rettes i Firebase-konsollen (QC bør 6 på planen).
+ */
+function rettesHvor(faseKalender) {
+  return faseKalender
+    ? 'Firebase-konsollen (indledende runde: også seed-vejen) — drift.md «Kamptider»'
+    : 'seed-vejen (drift.md)';
+}
+
+/**
+ * Hele den skemalagte kickoff-kørsels melding for ét spil: loglinje, Drift-
+ * kortets status og alarmerne. Bor HER og ikke i index.js, fordi index.js
+ * ikke kan unit-testes — teksterne er ejerens eneste vej fra alarm til
+ * handling, og advarslen for «ikke tjekket» er det, der gør en tavs kilde
+ * synlig (QC B2). `meld`/`loes` injiceres (tjekLivePuls-mønstret).
+ *
+ * @param {{gameId:string, ud:object, st:{ok:Function, advarsel:Function, fejl:Function},
+ *          meld?:Function, loes?:Function}} o
+ */
+async function kickoffSynkDrift(db, FieldValue, { gameId, ud, st, meld = meldAlarm, loes = loesDriftAlarmer }) {
+  const fortid = ud.fortid || [];
+  const forkertRunde = ud.forkertRunde || [];
+  const ikkeTjekket = ud.ikkeTjekket || [];
+  console.log(`Kickoff-synk ${gameId}: ${ud.aendringer.length} rettet, ${ud.spillet} spillede urørt`
+    + (ud.mangler.length ? `, MANGLER dokument: ${ud.mangler.join(', ')}` : '')
+    + (ud.genaabninger.length ? `, GENÅBNING afvist: ${ud.genaabninger.join(', ')}` : '')
+    + (fortid.length ? `, FORTID afvist: ${fortid.map((a) => a.id).join(', ')}` : '')
+    + (forkertRunde.length ? `, FORKERT RUNDE afvist: ${forkertRunde.map((a) => a.id).join(', ')}` : '')
+    + (ikkeTjekket.length ? `, IKKE TJEKKET (<48t): ${ikkeTjekket.join(', ')}` : '')
+    + (ud.snart.length ? `, <48t-alarm: ${ud.snart.join(', ')}` : '')
+    + (ud.puljeLock ? `, pulje-deadline (runde ${ud.puljeLock.runde}) sat til ${new Date(ud.puljeLock.tilMs).toISOString()}` : '')
+    + (ud.puljeLockAfvist ? `, pulje-deadline GENÅBNING afvist (runde ${ud.puljeLockAfvist.runde})` : '') + '.');
+  // «af N tjekket» (QC «kan», 6/12 2026): for EHF er `spillet` altid 0 (kampe
+  // med facit spørges ikke), så «0 spillede urørt» sagde intet. Antallet af
+  // kampe, kilden faktisk gav en tid for, er det, der skiller en levende kilde
+  // fra en tavs.
+  const tjekket = Number.isFinite(ud.tjekket) ? ud.tjekket : null;
+  st.ok(`${ud.aendringer.length} kamptider rettet`
+    + (tjekket != null ? ` af ${tjekket} tjekket hos kilden` : '')
+    + (ud.spillet ? `, ${ud.spillet} spillede urørt` : '') + '.',
+  { rettet: ud.aendringer.length, tjekket, spillet: ud.spillet, ikkeTjekket: ikkeTjekket.length });
+  if (ud.mangler.length) st.fejl(`${ud.mangler.length} kilde-kampe uden dokument: ${ud.mangler.join(', ')}`);
+  // En kamp under 48 t ude, som kilden IKKE gav en tid for, er ikke tjekket —
+  // kortet må ikke stå grønt over den (QC B2). Ingen alarm: det er en tilstand,
+  // der løser sig selv, når kilden svarer, og kortet er dens plads.
+  if (ikkeTjekket.length) {
+    st.advarsel(`${ikkeTjekket.length} kamp${ikkeTjekket.length === 1 ? '' : 'e'} under 48 timer ude fik IKKE tjekket sin kamptid hos kilden: ${ikkeTjekket.join(', ')}. Tiden står, som den stod — tjek den hos kilden, og ret den med 🗓️ Synk kamptider nu eller i hånden.`,
+      { ikkeTjekket: ikkeTjekket.length });
+  }
+  const hvor = rettesHvor(ud.faseKalender === true);
+  // Alarmer, der kræver et menneske. Genåbning/fortid/runde/<48t løser
+  // ALDRIG sig selv — de bliver stående til ejerens kvittering. Mangler
+  // auto-lukkes, når kampen dukker op (eller kilden holder op med at melde den).
+  for (const id of ud.genaabninger) {
+    await meld(db, FieldValue, {
+      type: 'genaabning', gameId, kampId: id, kraeverKvittering: true,
+      besked: `Kilden ville flytte en PASSERET (eller nært forestående) kickoff til senere på ${id} — afvist: tips ville kunne afgives igen, efter alles tips har været synlige. Er kampen ægte genopsat, så ret den i ${hvor}. Alarmen meldes igen hver morgen, så længe kilden siger det samme.`,
+    });
+  }
+  for (const a of fortid) {
+    await meld(db, FieldValue, {
+      type: 'kickoffFortid', gameId, kampId: a.id, kraeverKvittering: true,
+      besked: `Kilden siger, at ${a.id} går i gang ${visKbh(a.tilMs)} — det er passeret (eller lige om lidt), og kampen står til ${visKbh(a.fraMs)}. Den skemalagte kørsel flytter aldrig en kamp ind i fortiden: alles tips ville blive synlige med det samme. Står kampen stadig åben for tips efter sin rigtige start, så tjek tiden hos kilden og kør 🗓️ Synk kamptider nu under Spil-tidsplan (tør-kørsel først) — knappen må flytte de kampe, tør-kørslen viser. Ellers ret den i ${hvor}. Alarmen meldes igen hver morgen, så længe kilden siger det samme.`,
+    });
+  }
+  for (const a of forkertRunde) {
+    await meld(db, FieldValue, {
+      type: 'kickoffRunde', gameId, kampId: a.id, kraeverKvittering: true,
+      besked: `Kilden ville flytte ${a.id} til ${visKbh(a.tilMs)}, men den dato hører ${a.nyEtiket == null ? 'ikke til nogen spilledag' : `til ${a.nyEtiket}`}, og kampen hører til ${a.etiket} — afvist: runden står i kampens id, så en kamp kan ikke skifte dag ad synken. Kampen står stadig til ${visKbh(a.fraMs)}. Er den nye tid rigtig, skal kampen lægges om i Firebase-konsollen (drift.md «Kamptider»). Alarmen meldes igen hver morgen, så længe kilden siger det samme.`,
+    });
+  }
+  for (const id of ud.snart) {
+    await meld(db, FieldValue, {
+      type: 'kickoff48t', gameId, kampId: id, kraeverKvittering: true,
+      besked: `${id} er flyttet til under 48 timer ude — tjek om nogen har tippet med facit i hånden.`,
+    });
+  }
+  // Pulje-deadlinen sidder fast: den kan ikke rettes til rundens rigtige
+  // tid, fordi den nuværende værdi allerede er passeret/eksponeret. Løser
+  // ALDRIG sig selv — kræver et menneske (typisk en placeholder-dato sat
+  // for tidligt i Spil-tidsplan). Uden denne alarm ville puljen stå med en
+  // forkert deadline i tavshed.
+  if (ud.puljeLockAfvist) {
+    await meld(db, FieldValue, {
+      type: 'puljeLockGenaabning', gameId, kraeverKvittering: true,
+      besked: `Pulje-deadlinen (runde ${ud.puljeLockAfvist.runde}) kunne ikke sættes til rundens tidligste kickoff, fordi den nuværende deadline allerede er passeret — en genåbning ville vise alles pulje-tip igen. Ret puljeLockAt i Firebase-konsollen til den rigtige runde-dato, eller fjern en for tidligt sat placeholder-dato.`,
+    });
+  }
+  for (const id of ud.mangler) {
+    await meld(db, FieldValue, {
+      type: 'mangler', gameId, kampId: String(id),
+      besked: `Kilden melder en kamp (${id}) i spillets runder, som ikke findes som dokument — er den aldrig seedet?`,
+    });
+  }
+  await loes(db, FieldValue, {
+    type: 'mangler', gameId, aktuelleKampIds: ud.mangler.map(String),
+  });
 }
 
 /**
@@ -1044,6 +1294,6 @@ module.exports = {
   skalMeldeLiveTavs, kampeMedLevendeStilling, erIGang, liveTavsBesked, tjekLivePuls, LIVE_STALE_MS,
   liveUrl, liveStatus, syncLiveCore, sammeMaal,
   standingsUrl, syncStandingsCore, runScheduledSync, runScheduledSyncAll,
-  syncKickoffsCore, strandedMatches, allMatches,
+  syncKickoffsCore, kickoffSynkDrift, FORTID_MARGIN_MS, IKKE_TJEKKET_VINDUE_MS, strandedMatches, allMatches,
   syncXgCore, XG_LOFT, XG_BUDGET_MS,
 };

@@ -28,7 +28,7 @@ const {
   puljeTipKomplet, settlePuljeBets,
 } = require('./gameScoring');
 const {
-  syncResultsCore, syncStandingsCore, runScheduledSyncAll, syncKickoffsCore, syncXgCore,
+  syncResultsCore, syncStandingsCore, runScheduledSyncAll, syncKickoffsCore, kickoffSynkDrift, syncXgCore,
 
   tjekLivePuls,
   allMatches, WINDOW_MS,
@@ -113,8 +113,9 @@ const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Ejerens egen konto. Sættes af ejeren, FØR functions deployes (et job, der
 // erklærer en secret, der ikke findes, kan ikke deployes):
 //   firebase functions:secrets:set HIGHLIGHTLY_API_KEY --project spil-89af9
-// Erklæret på de tre facit-funktioner nedenfor (minut, sweep, ⬇️-knappen) —
-// dame-EM har ingen kickoff-synk; læses KUN i provideren.
+// Erklæret på de tre facit-funktioner nedenfor (minut, sweep, ⬇️-knappen);
+// læses KUN i provideren. Dame-EM's kilde er nu EHF's ticker (ingen nøgle),
+// og dens kickoff-synk (6/12 2026) bruger heller ingen.
 const HIGHLIGHTLY_API_KEY = defineSecret('HIGHLIGHTLY_API_KEY');
 
 /** Klar Anthropic-klient, eller null hvis nøglen ikke er sat. */
@@ -941,15 +942,27 @@ exports.syncSuperligaSweep = onSchedule(
 );
 
 // syncGameKickoffs — DAGLIG rettelse af kamptider fra kilden (alle spil, hvis
-// provider kan levere dem — nu både Premier League og Superligaen). Ligaerne
-// flytter kampe forud (tv-aftaler), og kickoff ER tip-deadlinen. Én gang i
-// døgnet er nok: minut-kadence ville være spild på ændringer, der meldes uger
-// før kampdag. Kl. 6.10 dansk tid: før dagens første tips, efter nattens API-
-// opdateringer. Fejler et spil, fortsætter de andre — og fejlen står i loggen.
+// provider kan levere dem — Premier League, Superligaen og dame-EM fra EHF's
+// ticker). Ligaerne flytter kampe forud (tv-aftaler), og kickoff ER tip-
+// deadlinen. Én gang i døgnet er nok: minut-kadence ville være spild på
+// ændringer, der meldes uger før kampdag. Kl. 6.10 dansk tid: før dagens
+// første tips, efter nattens API-opdateringer — og FØR påmindelses-mailen kl.
+// 9.00 (gameTipReminders), så mailen viser den rettede tid. Den rækkefølge er
+// en BEVIDST afhængighed (Spilfører, 6/12 2026): flyttes påmindelsen foran
+// synken, kan spillerne få en forkert tid i mailen. Fejler et spil, fortsætter
+// de andre — og fejlen står i loggen.
 // En kamp, hvis FORKERTE tid allerede er passeret, kan synken ikke flytte
-// (genåbnings-vagten) — den slags rettes ad seed-vejen (drift.md).
+// (genåbnings-vagten), og en fremtidig kamp flyttes aldrig ind i fortiden af
+// DENNE kørsel (fortids-vagten — den manuelle knap må, for de kampe tør-kørslen viste). Alarmernes tekster og
+// Drift-kortets advarsel bor i superligaSync.kickoffSynkDrift (testbar).
+// timeoutSeconds/memory (QC bør 8, 6/12 2026): EHF har intet sæson-kald, og en
+// kold instans opdager op til 44 kamp-id'er (10 s timeout pr. kald, 4 ad
+// gangen) — og hvert parset svar (2-3 MB) bliver i svar-cachen kørslen ud,
+// fordi nowMs står fast. 60 s og 256 MiB (v2-defaults) rækker ikke.
 exports.syncGameKickoffs = onSchedule(
-  { schedule: '10 6 * * *', timeZone: TZ, region: REGION },
+  {
+    schedule: '10 6 * * *', timeZone: TZ, region: REGION, timeoutSeconds: 300, memory: '512MiB',
+  },
   async () => {
     const db = getFirestore();
     for (const g of SYNCED_GAMES) {
@@ -958,53 +971,12 @@ exports.syncGameKickoffs = onSchedule(
       if (typeof provider.hentKickoffs !== 'function') continue; // provider uden kickoff-kilde
       const st = statusSamler({ type: 'kickoff', gameId: g.gameId });
       try {
+        // INGEN tilladFortid: den skemalagte kørsel flytter aldrig en kamp ind
+        // i fortiden (QC B1). Kun den manuelle knap nedenfor må.
         const ud = await syncKickoffsCore(db, FieldValue, {
           gameId: g.gameId, provider, sync: g.sync, dryRun: false,
         });
-        console.log(`Kickoff-synk ${g.gameId}: ${ud.aendringer.length} rettet, ${ud.spillet} spillede urørt`
-          + (ud.mangler.length ? `, MANGLER dokument: ${ud.mangler.join(', ')}` : '')
-          + (ud.genaabninger.length ? `, GENÅBNING afvist: ${ud.genaabninger.join(', ')}` : '')
-          + (ud.snart.length ? `, <48t-alarm: ${ud.snart.join(', ')}` : '')
-          + (ud.puljeLock ? `, pulje-deadline (runde ${ud.puljeLock.runde}) sat til ${new Date(ud.puljeLock.tilMs).toISOString()}` : '')
-          + (ud.puljeLockAfvist ? `, pulje-deadline GENÅBNING afvist (runde ${ud.puljeLockAfvist.runde})` : '') + '.');
-        st.ok(`${ud.aendringer.length} kamptider rettet, ${ud.spillet} spillede urørt.`,
-          { rettet: ud.aendringer.length, spillet: ud.spillet });
-        if (ud.mangler.length) st.fejl(`${ud.mangler.length} kilde-kampe uden dokument: ${ud.mangler.join(', ')}`);
-        // Alarmer, der kræver et menneske. Genåbning/<48t løser ALDRIG sig
-        // selv — de bliver stående til ejerens kvittering. Mangler auto-lukkes,
-        // når kampen dukker op (eller kilden holder op med at melde den).
-        for (const id of ud.genaabninger) {
-          await meldAlarm(db, FieldValue, {
-            type: 'genaabning', gameId: g.gameId, kampId: id, kraeverKvittering: true,
-            besked: `Kilden ville flytte en PASSERET kickoff til fremtiden på ${id} — afvist. Ægte genopsat kamp rettes ad seed-vejen (drift.md).`,
-          });
-        }
-        for (const id of ud.snart) {
-          await meldAlarm(db, FieldValue, {
-            type: 'kickoff48t', gameId: g.gameId, kampId: id, kraeverKvittering: true,
-            besked: `${id} er flyttet til under 48 timer ude — tjek om nogen har tippet med facit i hånden.`,
-          });
-        }
-        // Pulje-deadlinen sidder fast: den kan ikke rettes til rundens rigtige
-        // tid, fordi den nuværende værdi allerede er passeret/eksponeret. Løser
-        // ALDRIG sig selv — kræver et menneske (typisk en placeholder-dato sat
-        // for tidligt i Spil-tidsplan). Uden denne alarm ville puljen stå med en
-        // forkert deadline i tavshed.
-        if (ud.puljeLockAfvist) {
-          await meldAlarm(db, FieldValue, {
-            type: 'puljeLockGenaabning', gameId: g.gameId, kraeverKvittering: true,
-            besked: `Pulje-deadlinen (runde ${ud.puljeLockAfvist.runde}) kunne ikke sættes til rundens tidligste kickoff, fordi den nuværende deadline allerede er passeret — en genåbning ville vise alles pulje-tip igen. Ret puljeLockAt i Firebase-konsollen til den rigtige runde-dato, eller fjern en for tidligt sat placeholder-dato.`,
-          });
-        }
-        for (const id of ud.mangler) {
-          await meldAlarm(db, FieldValue, {
-            type: 'mangler', gameId: g.gameId, kampId: String(id),
-            besked: `Kilden melder en kamp (${id}) i spillets runder, som ikke findes som dokument — er den aldrig seedet?`,
-          });
-        }
-        await loesDriftAlarmer(db, FieldValue, {
-          type: 'mangler', gameId: g.gameId, aktuelleKampIds: ud.mangler.map(String),
-        });
+        await kickoffSynkDrift(db, FieldValue, { gameId: g.gameId, ud, st });
       } catch (err) {
         console.error(`Kickoff-synk ${g.gameId} fejlede (ignoreret):`, err?.message || err);
         st.fejl(`Kørslen fejlede: ${err?.message || err}`);
@@ -1018,10 +990,12 @@ exports.syncGameKickoffs = onSchedule(
 // syncGameKickoffsNow — manuel udløsning (admin/owner) med TØR-KØRSEL som
 // default: kun { dryRun: false } skriver. Det er "start med vilje"-vejen —
 // og forhåndsvisningen, som drift.md kræver før produktionsskrivninger.
-// timeoutSeconds matcher klientens timeout (adminActions.js: 120000 ms) —
+// timeoutSeconds matcher klientens timeout (adminActions.js: 300000 ms) —
 // v2-defaulten er 60 s, så uden den dræbte serveren kaldet, mens klienten
-// stadig ventede, og admin fik en rå intern fejl.
-exports.syncGameKickoffsNow = onCall({ region: REGION, timeoutSeconds: 120 }, async (request) => {
+// stadig ventede, og admin fik en rå intern fejl. 300 s (QC bør 7, 6/12
+// 2026): en kold EHF-opdagelse kan alene tage ~110 s, når tickeren hænger.
+// memory som det skemalagte job (samme svar-cache).
+exports.syncGameKickoffsNow = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Log ind.');
   const db = getFirestore();
@@ -1035,9 +1009,15 @@ exports.syncGameKickoffsNow = onCall({ region: REGION, timeoutSeconds: 120 }, as
   if (!g || !Object.hasOwn(PROVIDERS, g.provider)) {
     throw new HttpsError('invalid-argument', `Ingen synk-provider for "${gameId}".`);
   }
+  // tilladFortid: de kamp-id'er, tør-kørslen listede i `fortid`, og som et
+  // menneske har set og sendt med fra «Skriv» — KUN de må flyttes til en
+  // passeret tid (den er gået i gang, og tippet skal lukke NU). En ny fortids-
+  // flytning, kilden først melder ved skrivningen, afvises (Security «bør»,
+  // 6/12 2026). Kernen er vagten: alt andet end en liste af strenge åbner
+  // intet. Den skemalagte kørsel sender ingen (QC B1).
   const ud = await syncKickoffsCore(db, FieldValue, {
     gameId: g.gameId, provider: PROVIDERS[g.provider], sync: g.sync,
-    dryRun: dryRunFraKald(request.data),
+    dryRun: dryRunFraKald(request.data), tilladFortid: request.data?.tilladFortid,
   });
   if (!ud.understoettet) {
     throw new HttpsError('failed-precondition', `${gameId}s kilde kan ikke levere kamptider — brug seedKickoffs-vejen.`);

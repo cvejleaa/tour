@@ -290,7 +290,10 @@ const highlightly = {
   // runde 1 — den kunne flytte en fremtidig deadline til fortiden og lukke
   // puljen. Programmet ligger fast, og knockout-tiderne tastes med 📥 og
   // rettes med retFaseKampKickoff. Kommer kickoff-synken, skal den vagt løses
-  // først.
+  // først. Dame-EM's kickoff-synk kom 6/12 2026 — men fra EHF (ehf.js), ikke
+  // herfra. Kernen fryser siden da en EKSPONERET (sat og passeret) deadline
+  // (superligaSync.js, D1b); fremtid → fortid er stadig tilladt dér, så
+  // Highlightly forbliver uden synk.
   //
   // INGEN hentStandings og ingen hentXg: grupperne regnes af kampene, og
   // kilden har ingen xG. Kernen springer begge over.

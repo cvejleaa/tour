@@ -99,6 +99,20 @@ export const EM2026_DAMER_FORMAT = {
   faser: EM2026_DAMER_FASER,
   titel: 'Håndbold-EM 2026 (damer)',
   holdFil: 'src/data/haandboldEm2026DamerHold.js',
+  // RETTELSER: kickoff, hvor siden er FORKERT, og en anden kilde er bevist
+  // rigtig. Navngivne og med kilde — aldrig en stille rettelse i programfilen
+  // (den bygges af siden og ville drive fra snapshottet). byggProgram anvender
+  // dem og melder en advarsel, når siden selv er rettet (så er rettelsen
+  // overflødig og skal fjernes). Kun den indledende runde står i programmet.
+  rettelser: {
+    // 6/12 2026: siden siger 20:30 (UTC+1) = 19:30Z, men kampen blev spillet
+    // kl. 15.30 dansk tid — som EHF's ticker sagde. Den stod åben for tips
+    // under og efter kampen (hændelsen bag kickoff-synken for dame-EM).
+    'r4-swe-svk': {
+      kickoff: '2026-12-06T14:30:00Z',
+      kilde: 'EHF-tickeren (kamp-id 202612010101033, lineup.venue.date.utc) 6/12 2026 — kampen blev spillet dér',
+    },
+  },
 };
 
 /**
@@ -491,10 +505,38 @@ export function byggProgram(wikitekst, { hold = HAANDBOLD_VM2027_HOLD, format = 
   if (set.size !== format.antalHold) throw new Error(`Programmet har ${set.size} hold, ikke ${format.antalHold}.`);
   if (hold.length !== format.antalHold) throw new Error(`Holdfilen har ${hold.length} hold, ikke ${format.antalHold}.`);
 
+  const rettelser = anvendRettelser(fixtures, format, advarsler);
+
   fixtures.sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.id.localeCompare(b.id));
   // Efter sorteringen: gruppernes rækkefølge er programrækkefølgen.
   const grupper = byggGrupper({ tabeller: gruppeTabeller(wikitekst), fixtures, hold, format });
-  return { fixtures, faser, grupper, advarsler, usikreTider, forskydningMin: forskydning };
+  return { fixtures, faser, grupper, advarsler, usikreTider, rettelser, forskydningMin: forskydning };
+}
+
+/**
+ * Formatets navngivne kickoff-rettelser (format.rettelser) lagt på kampene.
+ * Kaster, hvis en rettelse rammer en kamp, siden ikke har, eller ikke er en
+ * UTC-tid med kilde — der gættes ikke om en tip-deadline. Siger siden ALLEREDE
+ * det samme, er rettelsen overflødig: advarsel, og intet ændres.
+ * @returns {Array<{id:string, fra:string, til:string, kilde:string}>}
+ */
+export function anvendRettelser(fixtures, format, advarsler) {
+  const ud = [];
+  for (const [id, r] of Object.entries(format.rettelser || {})) {
+    const fx = fixtures.find((f) => f.id === id);
+    if (!fx) throw new Error(`Rettelsen for ${id} rammer ingen kamp i programmet — fjern den fra formatet (${format.titel}).`);
+    if (typeof r?.kickoff !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(r.kickoff) || !Number.isFinite(Date.parse(r.kickoff))) {
+      throw new Error(`Rettelsen for ${id} har intet gyldigt UTC-kickoff («${r?.kickoff}») — intet er skrevet.`);
+    }
+    if (typeof r.kilde !== 'string' || !r.kilde.trim()) throw new Error(`Rettelsen for ${id} har ingen kilde — en rettelse uden kilde er en påstand.`);
+    if (fx.kickoff === r.kickoff) {
+      advarsler.push(`(rettelse) ${id}: siden siger nu selv ${r.kickoff} — rettelsen er overflødig; fjern den fra formatet.`);
+      continue;
+    }
+    ud.push({ id, fra: fx.kickoff, til: r.kickoff, kilde: r.kilde });
+    fx.kickoff = r.kickoff;
+  }
+  return ud;
 }
 
 /** Minutter øst for UTC → «UTC+1», «UTC−3», «UTC+5:30». Til noten — tidszonen står i SIDEN, ikke her. */
@@ -530,11 +572,17 @@ export function programFil(p, { titel, revid = null, hentet = null, format = VM2
       + 'kickoffSenest står kun, hvor siden har et tidsvindue — deadline er da det tidligste. '
       + 'kickoffSenest og gruppe når IKKE kampene i databasen (seed-football skriver kun round, home, away, kickoff, Elo og odds); vinduet huskes kun her, '
       + 'men gruppen når spillet via grupper. faser og grupper er game.faser og game.grupper (holdene i programrækkefølge) og kopieres ordret til scripts/games.mjs. '
-      + 'RET ALDRIG I HÅNDEN: kør scriptet igen.',
+      + 'RET ALDRIG I HÅNDEN: kør scriptet igen.'
+      + (p.rettelser?.length
+        ? ` RETTELSER: ${p.rettelser.length} kickoff afviger bevidst fra siden (formatets rettelser i scripts/lib/haandboldProgram.mjs) — `
+          + 'før, efter og kilde står i rettelser.'
+        : ''),
     kilde: { side: titel, url: wikiSideUrl(titel), revid, hentet, licens: 'CC BY-SA 4.0' },
     faser: p.faser,
     grupper: p.grupper,
     usikreTider: p.usikreTider,
+    // Kun når der ER rettelser — et program uden (VM 2027) er uændret.
+    ...(p.rettelser?.length ? { rettelser: p.rettelser } : {}),
     fixtures: p.fixtures,
   };
 }

@@ -49,6 +49,7 @@ import {
   callRetFaseKampKickoff,
   callFrigivFacitTilSynk,
   callSyncGameKampdetaljer,
+  callSyncGameKickoffs,
   callGenerateStageTip,
   saveStageTip,
   callSendTipRemindersNow,
@@ -342,6 +343,35 @@ describe('adminActions', () => {
   // TIMEOUTEN skal matche serverens timeoutSeconds: 120. Uenige timeouts er
   // fundet forkert to gange før — brugeren ser en fejl, mens serveren skriver
   // videre.
+  // 🗓️ Synk kamptider nu: timeouten er 300 s på BEGGE sider (QC bør 7, 6/12
+  // 2026 — en kold EHF-opdagelse kan alene tage ~110 s), og standarden er
+  // TØR-KØRSEL. Serverens tal læses af kilden, så de to ikke kan drive.
+  describe('callSyncGameKickoffs', () => {
+    it('kalder syncGameKickoffsNow med 300 s timeout og tørkører som standard', async () => {
+      const mockFn = vi.fn().mockResolvedValue({ data: { dryRun: true } });
+      mockHttpsCallable.mockReturnValue(mockFn);
+      const res = await callSyncGameKickoffs({ gameId: 'hem2026-damer' });
+      expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'syncGameKickoffsNow', { timeout: 300000 });
+      // Ingen fortids-flytning er tilladt, medmindre kalderen sender id'erne.
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: true, tilladFortid: [] });
+      expect(res).toEqual({ ok: true, data: { dryRun: true } });
+    });
+    it('videresender tilladFortid (tør-kørslens id\'er) uændret', async () => {
+      const mockFn = vi.fn().mockResolvedValue({ data: { dryRun: false } });
+      mockHttpsCallable.mockReturnValue(mockFn);
+      await callSyncGameKickoffs({ gameId: 'hem2026-damer', dryRun: false, tilladFortid: ['r4-swe-svk'] });
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer', dryRun: false, tilladFortid: ['r4-swe-svk'] });
+    });
+    it('serverens callable har timeoutSeconds 300 — og det skemalagte job 300 s og 512 MiB', async () => {
+      const { readFileSync } = await import('node:fs');
+      const { resolve, dirname } = await import('node:path');
+      const { fileURLToPath } = await import('node:url');
+      const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
+      expect(kilde).toMatch(/^exports\.syncGameKickoffsNow = onCall\(\{ region: REGION, timeoutSeconds: 300, memory: '512MiB' \}/m);
+      expect(kilde).toMatch(/schedule: '10 6 \* \* \*', timeZone: TZ, region: REGION, timeoutSeconds: 300, memory: '512MiB',/);
+    });
+  });
+
   describe('callSyncGameKampdetaljer', () => {
     it('kalder syncGameKampdetaljerNu med spillets id og 120 s timeout', async () => {
       const mockFn = vi.fn().mockResolvedValue({

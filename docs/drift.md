@@ -427,8 +427,10 @@ Node's egen User-Agent og uden browser-forklædning.
 
 **Kamp-id'er.** Tickeren svarer kun på ét kamp-id ad gangen. De 36 i den
 indledende runde er pinnet i `functions-platform/ehfKampe.js` (efterprøvet mod
-tickeren 3/12). Hovedrunde- og knockout-id'er findes af sig selv: provideren
-prøver id 037-080 (højst 12 kald pr. kørsel; tomme id'er igen efter en time)
+tickeren 3/12 — kickoff for 033 viste sig forkert, se **Kamptider** nedenfor).
+Hovedrunde- og knockout-id'er findes af sig selv: provideren prøver id 037-080
+(minut-jobbet højst 12 kald pr. kørsel, tomme id'er igen efter en time;
+kickoff-synken kl. 6.10 alle 44 i én kørsel og stopper, når alle kampe har et id)
 og godtager kun et id, hvis tickerens hold og kickoff (± 36 t) passer på
 kampen. Det efterprøves ved hvert svar, så et forkert id kan ikke skrive noget.
 Findes et id ikke, får kampen hverken live eller facit — strandet-alarmen
@@ -458,6 +460,91 @@ videre, fx 64′) med den kumulative stilling —
 NB: tippet afgøres af stillingen efter 60 min (se Facit). Fejler blot ét kald,
 springes hele minuttets live over, og live-tavs-alarmen går efter 5 min; da
 facit kommer fra samme kilde, venter facit også, til tickeren svarer.
+
+### Kamptider (fra 6/12 2026)
+
+**Hændelsen.** Sverige–Slovakiet (`r4-swe-svk`, id 033) stod til 20.30 dansk
+tid i programmet (Wikipedia), men tickeren sagde 15.30, og kampen blev spillet
+dér. Den stod åben for tips under og efter kampen. Ejerens beslutning:
+**kamptiden følger EHF**. Det ene sene tip står (ingen pointændring).
+Programfilen og `ehfKampe.js` siger nu 14:30Z — i programmet som en navngiven
+rettelse i `scripts/lib/haandboldProgram.mjs` (`rettelser`), ikke en stille
+rettelse i filen (den bygges af Wikipedia-snapshottet).
+
+**Den daglige kickoff-synk** (`syncGameKickoffs`, kl. 6.10 — se nedenfor under
+Premier League for maskineriet) retter dame-EM's tider fra tickeren
+(`ehf.hentKickoffs`). Den spørger om hver kamp uden facit fra tre døgn tilbage
+og fremefter, og en kamp får kun en tid, når id'et er kendt, holdene passer, og
+tickerens tid ligger højst 36 t fra kampens — synken flytter derfor højst
+36 t pr. morgen. En tickertid præcis ved midnat (00:00 UTC eller dansk tid)
+er en **pladsholder** og giver ingen tid (står som `console.warn` i loggen).
+
+**06.10 SKAL ligge før påmindelsen kl. 9.00** (`gameTipReminders`). Det er en
+bevidst afhængighed: mailen læser kickoff fra dokumentet, og efter synken
+viser den den rettede tid. Flyttes påmindelsen foran synken (eller får synken
+en kørsel senere på dagen), kan spillerne få «kl. 20.30» i mailen, mens kampen
+lukker 15.30.
+
+**To skrivere af `kickoff`.** Ud over synken skriver `seedKickoffs` (seed-vejen
+fra programfilen) også kamptider for den indledende runde. De er enige i dag.
+Bygges programfilen igen fra Wikipedia midt i turneringen, og seedes den med
+`--kickoffs-only`, kan den overskrive tickerens tider indtil næste morgen kl.
+6.10 — kør i så fald **🗓️ Synk kamptider nu** bagefter.
+
+**Hvad synken nægter — og hvor det står:**
+- **Ind i fortiden** (alarm «Kamp ville blive flyttet ind i fortiden», kræver
+  kvittering): den skemalagte kørsel flytter aldrig en kamp, der i dag ligger
+  i fremtiden, til et tidspunkt, der er passeret (eller under 10 min ude) —
+  alles tips ville blive synlige med det samme. Er tiden rigtig (kampen er
+  faktisk gået i gang), så kør **🗓️ Synk kamptider nu** under Spil-tidsplan:
+  tør-kørslen viser kampen som «ville blive flyttet ind i fortiden», og
+  **Skriv** beder om en bekræftelse og flytter KUN de kampe, tør-kørslen
+  viste. En kamp, kilden først flytter ind i fortiden mellem tør-kørsel og
+  Skriv, afvises («stod ikke i tør-kørslen») — kør tør-kørslen igen.
+  Alarmen meldes igen hver morgen, så længe tickeren siger det samme.
+- **Til en anden dag** (alarm «Kamp ville skifte runde», kræver kvittering):
+  runden er kampens dato, og runden står i id'et. Skifter tickerens tid den
+  danske dato til en dag i en anden runde, afvises den. En kamp, der i
+  forvejen står skævt, kan stadig få sin tid rettet på SAMME dato (som
+  🕒 Ret kickoff). Er den nye dag rigtig, skal kampen lægges om i
+  **Firebase-konsollen** (nyt dokument i den rigtige runde) med en udvikler.
+  Alarmen meldes igen hver morgen, så længe tickeren siger det samme.
+- **Genåbning** (som for ligaerne): en passeret kamp — eller en, der går i
+  gang inden for 10 min — flyttes ikke til senere. For dame-EM rettes den i
+  Firebase-konsollen — seed-vejen dækker kun den indledende runde. Alarmen
+  meldes igen hver morgen, så længe tickeren siger det samme.
+- **En kamp med facit** spørges der slet ikke om. Står dens kickoff forkert i
+  databasen, retter synken den aldrig — så den skal rettes med
+  `seedKickoffs` fra programfilen (indledende runde) eller i konsollen, og
+  det er en skrivning i produktionsdata (spørg ejeren først). Det gælder
+  `r4-swe-svk`: programfilen er rettet, men dokumentet i produktion står
+  til 19:30Z — med vilje (ejeren 6/12 2026: «det har ingen betydning»; facit
+  og point er uændrede, og det sene tip står).
+- **Ikke tjekket:** en kamp under 48 timer ude, som tickeren IKKE gav en tid for
+  (intet id fundet, holdene passer ikke, pladsholder, eller kaldet fejlede),
+  gør Drift-kortet **gult** med kampene nævnt. Tjek tiden hos EHF, og ret med
+  knappen eller 🕒 Ret kickoff. Fejler ALLE kald, bliver kortet rødt.
+
+**🕒 Ret kickoff** (📥-panelet) overskrives næste morgen, hvis tickeren siger
+noget andet — panelet siger det. Ret derfor kun til en tid, tickeren også viser.
+
+**Pulje-deadlinen** (`puljeLockRound: 1`) blev sat i hånden 3/12 og er
+passeret. Kernen fryser en sat og passeret deadline (den flyttes hverken frem
+eller tilbage), så synken rører den ikke — tør-kørslen siger «er passeret og
+står fast».
+
+**Første kørsel efter deploy:** kør **🗓️ Synk kamptider nu** som tør-kørsel for
+dame-EM samme dag og før kl. 6.10 næste morgen. Forventet: 0 eller få
+ændringer (033 har facit og springes over), pulje-deadlinen «står fast»,
+ingen afvisninger. Står der ændringer, så læs dem før **Skriv**. Tjek loggen
+ved første kørsel efter hovedrundens kampe er lagt ind (kold opdagelse af op
+til 44 id'er; jobbet har 300 s og 512 MiB). Kør SAMME tør-kørsel for
+**Premier League og Superligaen**: «Ikke tjekket» er nyt for dem også, og
+påstanden om, at de leverer hele runden (så listen er tom), er ikke
+efterprøvet mod produktionsdata. Står der kampe dér, er det en udsat eller
+fjernet kamp hos kilden — tjek den, før kortet bliver gult kl. 6.10.
+Drift-kortet viser «N kamptider rettet af M tjekket hos kilden»; M = 0 for
+dame-EM med kampe under 48 t ude betyder en tavs kilde.
 
 **Ingen kvote.** Tickeren har intet kendt dagligt loft, så dame-EM har ingen
 kvote-linje og ingen kvote-alarm længere. Står en åben **«Kildens dagskvote er
@@ -636,8 +723,10 @@ bruge sit budget op uden at tage sikkerhedsnettet med sig.
 ### Den daglige automatik (primærvejen)
 
 `syncGameKickoffs` retter tiderne **hver morgen kl. 6.10** for de spil, hvis
-provider kan levere dem — nu **både Premier League og Superligaen**. En kamp,
-hvis FORKERTE tid allerede er PASSERET, kan automatikken ikke flytte
+provider kan levere dem — **Premier League, Superligaen og dame-EM** (EHF's
+ticker, fra 6/12 2026; se «Kamptider» under dame-EM ovenfor). Kl. 6.10 ligger
+med vilje før tip-påmindelsen kl. 9.00, så mailen viser den rettede tid. En
+kamp, hvis FORKERTE tid allerede er PASSERET, kan automatikken ikke flytte
 (genåbnings-vagten); den rettes ad workflow-vejen nedenfor. Beslutningerne er
 SPEJLET fra `--kickoffs-only`
 (paritetstestet i `functions-platform/seedFootball.test.js`), så de to veje
@@ -650,14 +739,34 @@ RYDDES af en rutinekørsel, og en kilde-kamp uden dokument er en alarm.
   manuelle seed-vej skriver `kickoff` + `updatedAt`. To felter med vilje —
   så man i Firestore kan se, OM en tid sidst blev rørt af automatik eller
   af et menneske.
-- **<48-timers-alarmen:** flyttes en kamp til et tidspunkt under 48 timer ude
-  (eller i fortiden), gennemføres ændringen, men der logges en ERROR — et
+- **<48-timers-alarmen:** flyttes en kamp til et tidspunkt under 48 timer ude,
+  gennemføres ændringen, men der logges en ERROR og en alarm — et
   menneske skal vurdere, om nogen har nået at tippe med facit i hånden.
   Rules kan ikke annullere tips, der var lovlige under den gamle deadline.
-- **Genåbnings-forbuddet:** en PASSERET kickoff flyttes ALDRIG til fremtiden
-  af automatikken — det ville genåbne tips på en kamp i gang, efter at alles
-  tips har været synlige. Ændringen afvises med ERROR i loggen; en ægte
-  genopsat kamp rettes bevidst ad seed-vejen nedenfor.
+- **Fortids-forbuddet (6/12 2026):** en kamp, der ligger i FREMTIDEN, flyttes
+  aldrig af den skemalagte kørsel til et passeret tidspunkt (eller under
+  10 min ude) — alles tips ville blive synlige med det samme. Alarm med
+  kvittering, meldt igen hver morgen. Den manuelle knap (`syncGameKickoffsNow`)
+  må — men kun for de kamp-id'er, tør-kørslen viste (`tilladFortid`), og
+  efter en bekræftelse. Det samme gælder en pulje-deadline, der flyttes ind
+  i fortiden: tør-kørslen siger det, og Skriv bekræftes.
+- **Runde-vagten (spil med fasekalender):** skifter en ny tid den danske dato
+  til en dag i en anden runde, afvises den med en alarm (runden står i id'et).
+- **Ikke tjekket:** en kamp uden facit under 48 timer ude, som kilden ikke gav
+  en tid for, gør Drift-kortet gult. PL og Superligaen leverer hele runden,
+  så for dem BØR listen være tom; står der en kamp, er den udsat eller fjernet
+  hos kilden (ikke efterprøvet mod produktionsdata før 6/12 2026 — se første
+  kørsel under dame-EM's «Kamptider»).
+- **Pulje-deadlinen** (`puljeLockRound`) følger rundens tidligste kickoff,
+  indtil den er passeret. En SAT og PASSERET deadline flyttes aldrig igen —
+  hverken frem (genåbning, alarm) eller tilbage. En tom (null) deadline
+  sættes stadig, når rundens tid også er passeret.
+- **Genåbnings-forbuddet:** en PASSERET kickoff (eller en under 10 min ude —
+  kørslen kan vente op til 300 s på kilden) flyttes ALDRIG til senere af
+  automatikken eller knappen — det ville genåbne tips på en kamp i gang, efter
+  at alles tips har været synlige. Ændringen afvises med ERROR i loggen og en alarm;
+  en ægte genopsat kamp rettes bevidst ad seed-vejen nedenfor (for et spil
+  med fasekalender uden for den indledende runde: Firebase-konsollen).
 - **Kun spillets runder tolkes:** kilden leverer hele sæsonen (380 kampe),
   spillet har sine (efterår: 180). Resten droppes før tolkning, så
   MANGLER-alarmen kun kan indeholde ægte fund.

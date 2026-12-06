@@ -62,7 +62,9 @@
 //            puljeLockAt under Spil-tidsplan (samme redigerbare felt); seedet
 //            rører den ikke, for den står ikke her. Synken flytter den
 //            bagefter til rundens tidligste kickoff, så længe den ikke er
-//            passeret (superligaSync.js: puljeLockFraRunde).
+//            passeret (superligaSync.js: puljeLockFraRunde). En SAT og
+//            PASSERET deadline flyttes aldrig — hverken frem eller tilbage
+//            (kernen fryser den, 6/12 2026).
 //
 // ET SPIL UDEN IMPLEMENTERET PROVIDER SYNKES IKKE — OG INGEN OPDAGER DET.
 // Synk, sweep og strandede-alarm løber over SYNCED_GAMES i functions-
@@ -267,9 +269,12 @@ export const GAMES = [
     // til fra Spil-tidsplan) og ingen `season`. MODSAT VM 2027 har spillet en
     // `sync`: FACIT OG LIVE kommer fra EHF's officielle ticker
     // (functions-platform/ehf.js — ejerens beslutning 3/12 2026; før det
-    // Highlightly, som ikke kunne levere live). Kamptiderne gør IKKE — ingen kickoff-synk, fordi den ville
-    // udlede pulje-deadlinen af runde 1 (QC B1); deadlinen sættes i hånden.
-    // ✍️ under Spil-tidsplan er nødbremsen.
+    // Highlightly, som ikke kunne levere live). KAMPTIDERNE også, fra 6/12
+    // 2026 (ejerens beslutning, efter at Sverige–Slovakiet stod åben for tips
+    // under kampen): den daglige kickoff-synk retter dem fra tickeren. Pulje-
+    // deadlinen blev sat i hånden 3/12 og er passeret — kernen fryser den, så
+    // puljeLockRound nedenfor ændrer intet (D1b). ✍️ under Spil-tidsplan er
+    // nødbremsen for facit.
     id: 'hem2026-damer',
     name: 'Dame-EM i håndbold 2026', shortName: 'Dame-EM', emoji: '🤾‍♀️',
     type: 'football', sport: 'haandbold',

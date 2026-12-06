@@ -129,12 +129,17 @@ export async function callRepriceGameOdds({ gameId, dryRun = true } = {}) {
  *
  * dryRun er DEFAULT SAND — kaldet skriver kamptider og pulje-deadlinen, så
  * forhåndsvisningen skal ses først (samme disciplin som Ompris).
- * @param {{gameId: string, dryRun?: boolean}} o
+ * tilladFortid er de kamp-id'er, tør-kørslen viste i `fortid`, og som admin
+ * har bekræftet: KUN de må flyttes til en passeret tid (serveren afviser alle
+ * andre). Default ingen.
+ * @param {{gameId: string, dryRun?: boolean, tilladFortid?: string[]}} o
  */
-export async function callSyncGameKickoffs({ gameId, dryRun = true } = {}) {
+export async function callSyncGameKickoffs({ gameId, dryRun = true, tilladFortid = [] } = {}) {
   try {
-    const fn = httpsCallable(functions, 'syncGameKickoffsNow', { timeout: 120000 });
-    const res = await fn({ gameId, dryRun });
+    // 300 s som serverens timeoutSeconds (index.js): en kold EHF-opdagelse
+    // kan alene tage ~110 s (QC bør 7, 6/12 2026).
+    const fn = httpsCallable(functions, 'syncGameKickoffsNow', { timeout: 300000 });
+    const res = await fn({ gameId, dryRun, tilladFortid });
     return { ok: true, data: res.data };
   } catch (err) {
     return { ok: false, error: err?.message || 'Kunne ikke synke kamptiderne.' };
