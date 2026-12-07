@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-30T16:22:40.335Z",
+  "generatedAt": "2026-12-07T16:31:16.425Z",
   "totals": {
-    "files": 328,
-    "tests": 6844,
-    "passed": 6844,
+    "files": 336,
+    "tests": 7229,
+    "passed": 7229,
     "failed": 0
   },
   "suites": [
@@ -254,7 +254,7 @@
     {
       "file": "scripts/games.test.mjs",
       "area": "frontend",
-      "passed": 37,
+      "passed": 39,
       "failed": 0,
       "tests": [
         {
@@ -314,7 +314,7 @@
           "status": "passed"
         },
         {
-          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › findes på Superligaen, PL-efteråret og Håndbold-VM — og ingen andre",
+          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › findes på Superligaen, PL-efteråret, Håndbold-VM og dame-EM — og ingen andre",
           "status": "passed"
         },
         {
@@ -330,7 +330,7 @@
           "status": "passed"
         },
         {
-          "name": "sport på spillene › præcis Håndbold-VM sætter sport — og til haandbold",
+          "name": "sport på spillene › præcis håndboldspillene (VM 2027 og dame-EM 2026) sætter sport — og til haandbold",
           "status": "passed"
         },
         {
@@ -351,6 +351,14 @@
         },
         {
           "name": "faser på spillene › Håndbold-VM: kalenderen er ordret programfilens og tæller som gyldig",
+          "status": "passed"
+        },
+        {
+          "name": "faser på spillene › Dame-EM: kalender og grupper er ordret programfilens, og kalenderen er gyldig",
+          "status": "passed"
+        },
+        {
+          "name": "faser på spillene › Dame-EM: puljen er semifinalisterne med runde 1 som deadline-runde",
           "status": "passed"
         },
         {
@@ -403,6 +411,34 @@
         },
         {
           "name": "runde-puljer på spillene › Superligaen og Premier League har hverken maksStartRunde eller facitFase",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/haandbold-historik-damer.korsel.test.mjs",
+      "area": "frontend",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "scripts/haandbold-historik.mjs --damer › læser kvm2021 med de ordrette rettelser: 105 kampe, RHF er RUS, regnskabet går op",
+          "status": "passed"
+        },
+        {
+          "name": "scripts/haandbold-historik.mjs --damer › en rettelse, der ikke står det erklærede antal gange, stopper ALT — intet skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "scripts/haandbold-historik.mjs --damer › --skriv med --turneringer uden --ud nægter og nævner DAMERNES fil",
+          "status": "passed"
+        },
+        {
+          "name": "scripts/haandbold-historik.mjs --damer › uden --damer er kvm2021 en ukendt turnering (herrernes liste)",
+          "status": "passed"
+        },
+        {
+          "name": "scripts/maal-haandbold-damer.mjs › en delmåling siger det højt; vært +25; hold uden historik får nyStart",
           "status": "passed"
         }
       ]
@@ -931,6 +967,62 @@
         },
         {
           "name": "seed-football.mjs — ledningen til opslaget, vagten og forløbet › «Mangler argumenter» siger, når en egen fil slog opslaget fra",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/lib/haandboldDamer.test.mjs",
+      "area": "frontend",
+      "passed": 12,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "parseHold: damesidernes skabeloner › {{hbw|KODE}} og {{hbw-rt|KODE}} giver koden",
+          "status": "passed"
+        },
+        {
+          "name": "parseHold: damesidernes skabeloner › kun præcis hbw og hbw-rt — en ukendt variant kaster stadig",
+          "status": "passed"
+        },
+        {
+          "name": "anvendRettelser: ordret, med antal › erstatter hver forekomst og melder antallet",
+          "status": "passed"
+        },
+        {
+          "name": "anvendRettelser: ordret, med antal › et andet antal på siden KASTER — også nul (siden har ændret sig)",
+          "status": "passed"
+        },
+        {
+          "name": "anvendRettelser: ordret, med antal › ingen rettelser: teksten urørt",
+          "status": "passed"
+        },
+        {
+          "name": "TURNERINGER_DAMER › otte slutrunder i kronologisk orden; nøglerne kan ikke forveksles med herrernes",
+          "status": "passed"
+        },
+        {
+          "name": "TURNERINGER_DAMER › 16-holds-EM'erne (47 kampe) har et gulv under 47; resten bruger standarden",
+          "status": "passed"
+        },
+        {
+          "name": "TURNERINGER_DAMER › HISTORIKKER: herrernes fil er urørt, damernes er sin egen",
+          "status": "passed"
+        },
+        {
+          "name": "TURNERINGER_DAMER › kvm2021: RHF er RUS i kampene, og infoboksens udtryk giver kamptallet",
+          "status": "passed"
+        },
+        {
+          "name": "damernes Elo: egne værter og opvarmning, herrernes parametre › parametrene ER herrernes (antagelsen) — kun opvarmning og værter er damernes",
+          "status": "passed"
+        },
+        {
+          "name": "damernes Elo: egne værter og opvarmning, herrernes parametre › koerElo bruger p.vaerter: FRA er vært i kem2018 (damer), ikke i herrernes tabel",
+          "status": "passed"
+        },
+        {
+          "name": "damernes Elo: egne værter og opvarmning, herrernes parametre › holdStartElo med vaerterNu: værtsfordelen på dame-EM 2026's værter, nyStart uden historik",
           "status": "passed"
         }
       ]
@@ -1711,6 +1803,54 @@
         },
         {
           "name": "tidszonen efterprøves mod værtens zone › tjekker HVER kampdag, ikke kun den første",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/lib/haandboldProgramEm2026Damer.test.mjs",
+      "area": "frontend",
+      "passed": 10,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "dame-EM 2026: den committede programfil er det, modulet bygger › programFil(...) med filens egen kilde er filen, felt for felt",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den committede programfil er det, modulet bygger › 36 kampe på 7 spilledage, kickoff i UTC (siden: UTC+1) — den første er Tyrkiet–Grækenland 3/12 kl. 16.30 dansk tid",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den committede programfil er det, modulet bygger › kalenderen: ingen kvartfinaler, semifinalerne og finaledagen er hver én runde — 16 i alt",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den committede programfil er det, modulet bygger › grupperne: 6 à 4 (2 videre) → hovedrunde I fra A-C og II fra D-F (2 videre)",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den committede programfil er det, modulet bygger › kampen om 5. pladsen er fravalgt — ikke i kalenderens antal",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den navngivne kickoff-rettelse (r4-swe-svk) › siden siger 19:30Z — programmet og filen siger 14:30Z, og rettelsen står med før, efter og kilde",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den navngivne kickoff-rettelse (r4-swe-svk) › et program uden rettelser (VM 2027-formatet) får hverken rettelser-felt eller note-tillæg",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: den navngivne kickoff-rettelse (r4-swe-svk) › anvendRettelser: overflødig rettelse → advarsel og intet ændret; ukendt kamp, ugyldig tid eller manglende kilde kaster",
+          "status": "passed"
+        },
+        {
+          "name": "parseren: damesidernes skabeloner og tidszone-linje › {{hbw|KODE}} og {{hbw-rt|KODE}} er hold som {{hb|…}}",
+          "status": "passed"
+        },
+        {
+          "name": "parseren: damesidernes skabeloner og tidszone-linje › «All times are [[Central European Time|UTC+1]]» (uden «local») er UTC+1",
           "status": "passed"
         }
       ]
@@ -3318,7 +3458,7 @@
     {
       "file": "scripts/seed-filer.test.mjs",
       "area": "frontend",
-      "passed": 27,
+      "passed": 28,
       "failed": 0,
       "tests": [
         {
@@ -3327,6 +3467,10 @@
         },
         {
           "name": "SEED_FILER — opslaget › Håndbold-VM: holdlisten, programmet og den indledende runde som interval",
+          "status": "passed"
+        },
+        {
+          "name": "SEED_FILER — opslaget › Dame-EM: holdlisten, programmet og den indledende runde som interval — 36 kampe",
           "status": "passed"
         },
         {
@@ -3510,7 +3654,7 @@
           "status": "passed"
         },
         {
-          "name": "toerkoersel-offline › tom database: alle fem spil oprettes — stadig 0 skrivninger",
+          "name": "toerkoersel-offline › tom database: alle seks spil oprettes — stadig 0 skrivninger",
           "status": "passed"
         },
         {
@@ -4328,6 +4472,58 @@
       ]
     },
     {
+      "file": "src/data/haandboldEm2026DamerHold.test.js",
+      "area": "frontend",
+      "passed": 11,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "dame-EM 2026: de 24 hold › præcis 24 hold med entydige navne, kortkoder og kildekoder",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: de 24 hold › kode → dansk navn → flag for alle 24 (skrevet ud, så et ombytte er rødt)",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: de 24 hold › hvert hold i programmet findes i holdfilen, og alle 24 spiller tre kampe",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: de 24 hold › hele holdlisten har landeflag",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: de 24 hold › ingen venue, thirdColor eller troejer (flag-spil på neutral bane)",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: landefarverne › color og awayColor er #RRGGBB, forskellige og står i holdets eget flag",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: landefarverne › color har kulør nok til at tone en side (ring = tema)",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: start-Elo er målingen › hvert holds elo er målingens tal",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: start-Elo er målingen › værterne er præcis de fem, og de har +25",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: start-Elo er målingen › kun Grækenland mangler historik (nyStart 1150) — og ingen står på skalaens nulpunkt 1500",
+          "status": "passed"
+        },
+        {
+          "name": "dame-EM 2026: start-Elo er målingen › historikken er (endnu) en delmåling uden kvinde-VM 2025",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "src/data/haandboldVm2027Hold.test.js",
       "area": "frontend",
       "passed": 26,
@@ -4414,7 +4610,7 @@
           "status": "passed"
         },
         {
-          "name": "iso2: visningens nøgle til landeflaget › bundtet rummer præcis holdfilens koder — hverken flere eller færre",
+          "name": "iso2: visningens nøgle til landeflaget › bundtet rummer præcis holdfilernes koder (VM 2027 + dame-EM 2026) — hverken flere eller færre",
           "status": "passed"
         },
         {
@@ -4974,7 +5170,7 @@
     {
       "file": "src/features/admin/adminActions.test.js",
       "area": "frontend",
-      "passed": 77,
+      "passed": 80,
       "failed": 0,
       "tests": [
         {
@@ -5087,6 +5283,18 @@
         },
         {
           "name": "adminActions › callOpretFaseKampe og callRetFaseKampKickoff › navnene og timeouten findes som exports i functions-platform/index.js",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callSyncGameKickoffs › kalder syncGameKickoffsNow med 300 s timeout og tørkører som standard",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callSyncGameKickoffs › videresender tilladFortid (tør-kørslens id'er) uændret",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callSyncGameKickoffs › serverens callable har timeoutSeconds 300 — og det skemalagte job 300 s og 512 MiB",
           "status": "passed"
         },
         {
@@ -5586,7 +5794,7 @@
     {
       "file": "src/features/admin/DriftTab.test.jsx",
       "area": "frontend",
-      "passed": 30,
+      "passed": 31,
       "failed": 0,
       "tests": [
         {
@@ -5595,6 +5803,10 @@
         },
         {
           "name": "forventedeKoersler — matrixen maskineri × spil › SAMME provider, andet spil-id: intet Live-mål-kort (gaten er evnen, ikke provideren)",
+          "status": "passed"
+        },
+        {
+          "name": "forventedeKoersler — matrixen maskineri × spil › dame-EM (som seedGames skriver det) får et kickoff-kort — og det vises",
           "status": "passed"
         },
         {
@@ -5742,7 +5954,7 @@
     {
       "file": "src/features/admin/FaseKampe.test.jsx",
       "area": "frontend",
-      "passed": 17,
+      "passed": 18,
       "failed": 0,
       "tests": [
         {
@@ -5791,6 +6003,10 @@
         },
         {
           "name": "🕒 Ret kickoff på en kamp › tør-kørsel → før og efter i dansk tid → ret med aftrykket",
+          "status": "passed"
+        },
+        {
+          "name": "🕒 Ret kickoff på en kamp › dame-EM (kickoff-synk): panelet og confirm siger, at synken overskriver en hånd-rettet tid",
           "status": "passed"
         },
         {
@@ -6090,7 +6306,7 @@
     {
       "file": "src/features/admin/GameScheduleTab.test.jsx",
       "area": "frontend",
-      "passed": 123,
+      "passed": 135,
       "failed": 0,
       "tests": [
         {
@@ -6338,11 +6554,27 @@
           "status": "passed"
         },
         {
+          "name": "rundebaseret pulje-deadline › en deadline, der flyttes ind i fortiden (eksponerer), siges, er rød og bekræftes før Skriv",
+          "status": "passed"
+        },
+        {
+          "name": "rundebaseret pulje-deadline › en fremtidig deadline (eksponerer: false) er grøn, uden passeret-tekst og uden confirm",
+          "status": "passed"
+        },
+        {
           "name": "rundebaseret pulje-deadline › melder FEJL, hvis serveren tørkørte på et skrive-kald",
           "status": "passed"
         },
         {
           "name": "rundebaseret pulje-deadline › forklarer, når deadlinen endnu ikke kan udledes (runden har ingen kampe)",
+          "status": "passed"
+        },
+        {
+          "name": "rundebaseret pulje-deadline › uændret og frosset deadline siges som dét — ikke som «ingen kampe»",
+          "status": "passed"
+        },
+        {
+          "name": "rundebaseret pulje-deadline › et svar UDEN status med hverken puljeLock eller afvisning siger intet om deadlinen (ingen gætteri)",
           "status": "passed"
         },
         {
@@ -6583,6 +6815,38 @@
         },
         {
           "name": "Spil-tidsplan — ⚠️ grupperne › Superligaen: ingen gruppe-linje og INGEN kamphentning ved render",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › har ⬇️ Synk resultater nu, 🗓️ Synk kamptider nu, ✍️ og 📥 — men ikke ⚽ kampdetaljer",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › pulje-deadlinen er skrivebeskyttet og udledt af dag 1 — med «indtil den er passeret» ordret",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › tør-kørslen viser afvisningerne og den ikke-tjekkede kamp — rødt, ikke et grønt «0 rettet» — og «dag 1», ikke «runde 1»",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › en ren tør-kørsel uden afvisninger er grøn",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › tør-kørslens fortid siger, at kampen VIL blive flyttet, og hvad det koster — ikke «afvist»",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › Skriv sender tør-kørslens fortid-id'er og bekræfter først; annulleret skriver intet",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › confirm siger, at kilden kun kigger tre døgn tilbage — uden kvote, og ikke «hele turneringen hver time»",
+          "status": "passed"
+        },
+        {
+          "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › «Intet manglede» nævner de tre døgn og den uafgjorte knockoutkamp — de to grunde, kun denne kilde har",
           "status": "passed"
         }
       ]
@@ -9002,7 +9266,7 @@
     {
       "file": "src/features/games/football/FootballHelp.test.jsx",
       "area": "frontend",
-      "passed": 40,
+      "passed": 46,
       "failed": 0,
       "tests": [
         {
@@ -9031,6 +9295,30 @@
         },
         {
           "name": "FootballHelp (spil-intern hjælp) › forklarer, at stillingen opdaterer sig selv under kampen",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › pulselive: under tallet står kampens minut — ikke klokkeslættet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › superliga: under tallet står kampens minut — ikke klokkeslættet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › dame-EM (EHF) lover levende stilling — og kalder kilden turneringens, ikke ligaens",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › dame-EM forklarer kampuret og sidste målscorer — ikke klokkeslættet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › Superligaen nævner ingen målscorer eller løb — det er dame-EM's kampur",
+          "status": "passed"
+        },
+        {
+          "name": "FootballHelp (spil-intern hjælp) › Superligaen kalder stadig kilden ligaens eget system",
           "status": "passed"
         },
         {
@@ -9138,11 +9426,11 @@
           "status": "passed"
         },
         {
-          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen og chance-mærket er ændret",
+          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret",
           "status": "passed"
         },
         {
-          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen og chance-mærket",
+          "name": "ligaens guide er byte-uændret (Superligaen og Premier League) › Premier League: pulje-rubrikken, «i den officielle tabel» (ingen standings), hvem-tippede-sætningen, chance-mærket og kampuret",
           "status": "passed"
         },
         {
@@ -9170,7 +9458,7 @@
     {
       "file": "src/features/games/football/footballRounds.test.js",
       "area": "frontend",
-      "passed": 52,
+      "passed": 64,
       "failed": 0,
       "tests": [
         {
@@ -9270,7 +9558,27 @@
           "status": "passed"
         },
         {
+          "name": "kampUr › halvlegens minutter, og tillægstid som 45+x / 90+x",
+          "status": "passed"
+        },
+        {
+          "name": "kampUr › ud over halvlegen + loftet, en status uden ur, eller intet helt minut → null",
+          "status": "passed"
+        },
+        {
           "name": "liveScore › læser stillingen og halvlegen",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › uret: kun kampens EGEN post og kun med frisk puls; uden liste er det null",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › uret kræver en pulse under KAMPUR_FRISK_MS — før «forældet» slår til",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › i pausen står «ved pausen» (frisk puls, spil med ur) — også uden minut i listen",
           "status": "passed"
         },
         {
@@ -9283,6 +9591,34 @@
         },
         {
           "name": "liveScore › melder ikke sluttet på en kamp, der er i gang",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › kilde uden ur (SL/PL): kampur false, minut og sidste mål null",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › pausen er en status, ikke en tekst",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › kilde med ur: minuttet; null-minut (pausen) er stadig et ur",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › minuttet skal være et heltal 1..80 — grænserne er bogstavelige",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › sidste mål læses, når stillingen passer på BEGGE sider",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › løbet: heltal 1..99, ellers null — men scoreren står",
+          "status": "passed"
+        },
+        {
+          "name": "liveScore › kampur og sidste mål › ugyldige felter giver intet sidste mål",
           "status": "passed"
         },
         {
@@ -9538,7 +9874,7 @@
     {
       "file": "src/features/games/football/FootballTip.test.jsx",
       "area": "frontend",
-      "passed": 183,
+      "passed": 206,
       "failed": 0,
       "tests": [
         {
@@ -9835,6 +10171,98 @@
         },
         {
           "name": "FootballTip — kampen er i gang › sætter \"sidst\" foran klokkeslættet, når opdateringen er stoppet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › viser kampens minut under tallet, når kilden har et — og siger det i oplæsningen",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › tillægstid står som «90+3′» — og i første halvleg «45+2′»",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › en forældet puls viser ALDRIG et minut — kun «sidst» og klokkeslættet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › intet minut for netop denne kamp → klokkeslættet som før",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › i pausen står «ved pausen» under tallet, ikke klokkeslættet — og intet minut i oplæsningen",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › oplæsningen siger tillægstid som «45 plus 2. minut»",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › viser kampminuttet i stedet for klokkeslættet — og intet klokkeslæt",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › i pausen: «ved pausen», ikke «pause» (pillen siger det) og intet minut",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › forældet: klokkeslættet for seneste opdatering — ALDRIG «sidst 53′» (QC B3)",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › kilde UDEN ur i pausen: klokkeslættet, aldrig «ved pausen» (kun ur-kilder får den tekst)",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › afbrudt kamp: ingen minut under tallet — klokkeslættet i stedet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › forældet: oplæsningen nævner heller ikke minuttet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › slut: «ved slutfløjt», ikke minuttet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › kilde med ur, men uret kan ikke læses: klokkeslættet som før",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › sidste mål: minut, navn og SCORERENS hold med navn — ingen kode",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › LØB fra 3 i træk: «Holdet har scoret N i træk · seneste Navn M′» — og ikke den korte form",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › løbet på hjemmeholdet nævner hjemmeholdet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › under 3 i træk (og uden løb): den korte form — grænsen er bogstavelig",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › løbet dæmpes ved slutfløjt som linjen",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › sidste mål for udeholdet nævner udeholdet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › passer målets stilling ikke på tallet, vises INGEN linje (en forkert «sidste» er ikke sand dæmpet)",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › dæmpes ved slutfløjt og forældet — står i pausen",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — kampen er i gang › kampur og sidste mål › står der en målliste (liveMaal), vises sidste-mål-linjen IKKE — aldrig to målvisninger",
           "status": "passed"
         },
         {
@@ -10339,6 +10767,26 @@
         },
         {
           "name": "stregEfter › med kendte videre-hold: kun når de er de øverste",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "src/features/games/football/GrupperEm2026Damer.test.jsx",
+      "area": "frontend",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "📊 Grupper — dame-EM 2026 › seks indledende grupper; hovedrundegruppe II venter med «de to bedste fra gruppe D, E og F»",
+          "status": "passed"
+        },
+        {
+          "name": "📊 Grupper — dame-EM 2026 › med én videre ud over holdet selv: «mod det andet hold fra samme gruppe» — aldrig «de ét andre»",
+          "status": "passed"
+        },
+        {
+          "name": "📊 Grupper — dame-EM 2026 › andreVidereTekst: ét → «det andet hold», flere → «de to andre hold» (VM: tre videre)",
           "status": "passed"
         }
       ]
@@ -11106,7 +11554,7 @@
           "status": "passed"
         },
         {
-          "name": "flagfilerne indeholder intet aktivt › scanner netop de 32 importerede filer",
+          "name": "flagfilerne indeholder intet aktivt › scanner netop de 41 importerede filer",
           "status": "passed"
         },
         {
@@ -15230,9 +15678,25 @@
     {
       "file": "src/features/games/spilEvner.test.js",
       "area": "frontend",
-      "passed": 20,
+      "passed": 27,
       "failed": 0,
       "tests": [
+        {
+          "name": "harLiveKampur › sættet er præcis de kilder, serveren markerer med kampur",
+          "status": "passed"
+        },
+        {
+          "name": "harLiveKampur › kun en kilde med kampur OG levende stilling",
+          "status": "passed"
+        },
+        {
+          "name": "harLiveUr › sættet er præcis de kilder, serveren markerer med liveUr",
+          "status": "passed"
+        },
+        {
+          "name": "harLiveUr › ingen kilde på begge kampur-veje; kun kilder med levende stilling",
+          "status": "passed"
+        },
         {
           "name": "harLiveStilling › sættet er præcis de kilder, serveren har hentLive for",
           "status": "passed"
@@ -15242,7 +15706,7 @@
           "status": "passed"
         },
         {
-          "name": "harLiveStilling › præcis Superligaen og PL i games.mjs",
+          "name": "harLiveStilling › præcis Superligaen, PL og dame-EM i games.mjs",
           "status": "passed"
         },
         {
@@ -15254,7 +15718,7 @@
           "status": "passed"
         },
         {
-          "name": "harKickoffSynk › sættet indeholder præcis de to kendte kilder",
+          "name": "harKickoffSynk › sættet er præcis de kilder, serveren har hentKickoffs for",
           "status": "passed"
         },
         {
@@ -15266,7 +15730,7 @@
           "status": "passed"
         },
         {
-          "name": "harResultatSynk › sættet indeholder præcis de to implementerede kilder",
+          "name": "harResultatSynk › sættet er præcis de implementerede kilder (registret på serveren)",
           "status": "passed"
         },
         {
@@ -15294,15 +15758,27 @@
           "status": "passed"
         },
         {
+          "name": "spejling mod functions-platform/syncProviders.js › KVOTE_SPIL er præcis de spil, serveren kvote-vagter (SYNCED_GAMES[].kvote) — i dag ingen",
+          "status": "passed"
+        },
+        {
           "name": "spejling mod functions-platform/syncProviders.js › hvert spil i KAMPDETALJE_SPIL findes overhovedet i games.mjs",
           "status": "passed"
         },
         {
-          "name": "spejling mod scripts/games.mjs › præcis Superligaen og PL har resultat-synk (og dermed ⬇️-knappen)",
+          "name": "harKortFacitVindue › præcis håndboldkilderne, hvis synk kun kigger tre døgn tilbage — og kun kilder med resultat-synk",
           "status": "passed"
         },
         {
-          "name": "spejling mod scripts/games.mjs › præcis Superligaen og PL har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)",
+          "name": "spejling mod scripts/games.mjs › Superligaen, PL og dame-EM har resultat-synk (og dermed ⬇️-knappen)",
+          "status": "passed"
+        },
+        {
+          "name": "spejling mod scripts/games.mjs › Superligaen, PL og dame-EM har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)",
+          "status": "passed"
+        },
+        {
+          "name": "spejling mod scripts/games.mjs › dame-EM har resultat-synk, live, kickoff-synk og det korte facit-vindue — ikke xG eller kampdetaljer",
           "status": "passed"
         },
         {
@@ -23164,6 +23640,646 @@
       ]
     },
     {
+      "file": "functions-platform/ehf.test.js",
+      "area": "platform",
+      "passed": 158,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "ehfKampe: de 36 pinnede id'er er præcis den indledende runde › 36 id'er, 36 kampe — hver med samme par, RETNING og kickoff som programmet",
+          "status": "passed"
+        },
+        {
+          "name": "ehfKampe: de 36 pinnede id'er er præcis den indledende runde › mønstret: seks id'er pr. gruppe, i gruppernes rækkefølge A-F",
+          "status": "passed"
+        },
+        {
+          "name": "ehfKampe: de 36 pinnede id'er er præcis den indledende runde › de ægte svar passer på tabellen (TUR-GRE 013, DEN-ESP 014, HUN-MNE 002, UKR-FRA 029)",
+          "status": "passed"
+        },
+        {
+          "name": "ehfKampe: de 36 pinnede id'er er præcis den indledende runde › kendtId finder id'et i begge retninger, men kun ved kickoff ≤ 36 t",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › TUR-GRE: 72 = 12-10, 74 = 24-22, 86 = 24-22, state 2",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › gruppekamp: slutstillingen er facit",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › knockout afgjort i ordinær tid: 74 er facit, intet slut",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › kampe i gang eller ikke startet giver intet facit",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › state 2 uden «Match ended» (86) giver intet facit — og 86 uden state 2 heller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › gruppekamp, hvor 74 og 86 er uenige: intet facit (kilden er i tvivl)",
+          "status": "passed"
+        },
+        {
+          "name": "laesTicker + facitAfTicker på ægte svar › gruppekamp uden 74, men med 86: 86 er facit",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › forlænget spilletid → slut med afgjort forlaenget; facit er 28-28",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › straffekast (også efter forlænget) → afgjort straffe",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › afvigelse uden genkendelige fase-navne → INTET facit (✍️)",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › uafgjort efter 60 uden afvigelse → INTET facit (en knockoutkamp har en vinder)",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › knockout uden 74 → intet facit (stillingen efter 60 kendes ikke)",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › inkonsistent: 74 ikke uafgjort, men 86 afviger → intet facit",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › klassificer læser KUN spillede faser — lineup.periods tæller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › erKnockout: runde ≥ knockoutFraRunde; uden gyldigt felt FAIL-CLOSED (knockout)",
+          "status": "passed"
+        },
+        {
+          "name": "knockout: forlænget og straffekast — fail-closed › knockoutFraRunde i SYNCED_GAMES er dame-EM's første knockout-fase i games.mjs",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › DEN-ESP (ægte, 26:16 i 1. halvleg): i gang, foerste",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › før kampstart (ægte HUN-MNE, state 0) og planlagt (UKR-FRA, ingen livescores): ikke i gang",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › færdig (TUR-GRE): ikke i gang",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › PAUSEN er i gang — ellers holdt pulsen op og live-tavs-alarmen gik i hver pause (QC A)",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › 2. halvleg aflæses af phase, og af faserne når phase er ukendt",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › forlænget/straffekast vises som blot DIREKTE (ukendt) — aldrig fodboldens «Straffespark»",
+          "status": "passed"
+        },
+        {
+          "name": "live-status og i-gang › vores(): FAR → FRO, resten uændret",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › TUR-GRE → 24-22 på dokumentet, kildeId ehf:<id>",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › dokumentet tastet VENDT (Grækenland–Tyrkiet) får målene fra sin egen side",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › vendt knockoutkamp: slut vendes med",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › lineup, der ikke passer (andet par eller kickoff > 36 t), giver intet",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › FAR i tickeren er FRO hos os (Færøerne)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › spørger ikke om kampe med facit, kampe yngre end FOERSTE_FACIT_MIN eller ældre end MAKS_ALDER_DAGE",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › kræver kampene — et glemt argument må ikke ligne «ingen kampe»",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaerdige › HTTP-fejl og et svar uden livescores/events KASTER (minut-kortet bliver rødt)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › DEN-ESP live: 16-11, foerste, og i stadigIGang",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › vendt dokument (Spanien–Danmark) får stillingen fra sin egen side",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › færdig kamp og kamp før start: ingen events, ikke i stadigIGang (en tom Set, ikke null)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › kampe uden kickoff passeret eller med facit spørges der ikke om",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › fejler ÉT kald, kaster hele hentLive — en tavst udeladt kamp ville se slut ud og holde pulsen frisk (QC C)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentLive › kræver kampene",
+          "status": "passed"
+        },
+        {
+          "name": "belastning: ét svar pr. kamp pr. kørsel › hentFaerdige og hentLive i samme minut deler svaret (SVAR_TTL_MS) — ét kald",
+          "status": "passed"
+        },
+        {
+          "name": "belastning: ét svar pr. kamp pr. kørsel › en fejl caches ikke — næste forsøg kalder igen",
+          "status": "passed"
+        },
+        {
+          "name": "belastning: ét svar pr. kamp pr. kørsel › et svar over 5 MB afvises",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelse af hovedrunde- og knockout-id'er › prøver kandidaterne fra OPDAG_FRA, finder kampen på par + kickoff og bruger den",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelse af hovedrunde- og knockout-id'er › et forkert par på et kandidat-id bruges ikke — samme par med kickoff > 36 t heller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelse af hovedrunde- og knockout-id'er › højst OPDAG_PR_KOERSEL (12) kald pr. kørsel; tomme id'er prøves først igen efter OPDAG_IGEN_MS",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelse af hovedrunde- og knockout-id'er › en fejl i opdagelsen vælter ikke kørslen (id'et prøves igen)",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelse af hovedrunde- og knockout-id'er › ingen opdagelse, når alle kampe har et kendt id",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF (den ægte SYNCED_GAMES-post) › dame-EM synker med provider ehf",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF (den ægte SYNCED_GAMES-post) › syncResultsCore skriver TUR-GRE 24-22 fra tickeren",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF (den ægte SYNCED_GAMES-post) › syncLiveCore giver kampene videre til hentLive og skriver live på DEN-ESP",
+          "status": "passed"
+        },
+        {
+          "name": "fjendtlige værdier fra kilden (Security a/b) › mål uden for 0..99 gør fasen ubrugelig — intet facit og ingen live-stilling",
+          "status": "passed"
+        },
+        {
+          "name": "fjendtlige værdier fra kilden (Security a/b) › ikke-strenge (fx {toString:1}) i navne, phase og holdkoder vælter intet",
+          "status": "passed"
+        },
+        {
+          "name": "fjendtlige værdier fra kilden (Security a/b) › content-length over loftet afvises FØR svaret læses",
+          "status": "passed"
+        },
+        {
+          "name": "pausen og «slut» (QC) › state 2 UDEN fase 86 er stadig i gang — kun «Match ended» er slut",
+          "status": "passed"
+        },
+        {
+          "name": "pausen og «slut» (QC) › et svar, der ikke passer på dokumentet, holder kampen I GANG i live — aldrig et falsk «Slut»",
+          "status": "passed"
+        },
+        {
+          "name": "facit isoleret pr. kamp (QC) › én kamps fejl koster ikke den andens facit",
+          "status": "passed"
+        },
+        {
+          "name": "facit isoleret pr. kamp (QC) › fejler ALLE, kastes der (minut-kortet bliver rødt, ikke «0 nye facit»)",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelsens backoff og glemsel (Security 2/e, QC 3) › en fejlet probe prøves først igen efter OPDAG_FEJL_IGEN_MS — og kun én opdagelse pr. kørsel",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelsens backoff og glemsel (Security 2/e, QC 3) › et opdaget id, der skifter hold, glemmes og genopdages",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelsens backoff og glemsel (Security 2/e, QC 3) › et PINNET id glemmes aldrig, selv om svaret ikke passer",
+          "status": "passed"
+        },
+        {
+          "name": "opdagelsens backoff og glemsel (Security 2/e, QC 3) › svar-cachen smider udløbne svar ud (QC: 2-3 MB pr. svar, instansen lever hele turneringen)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › iGang: state 2 uden 86 ER i gang (pausen); 86 med state 1 er IKKE i gang; state 1 uden fase 71 ER i gang",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › i gang uden brugbar stilling (ingen fase 0) er i stadigIGang, men uden event",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › hentLive: et pinnet id, hvis lineup ikke passer, skriver ingen stilling — og kampen regnes stadig i gang",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › hentFaerdige: grænserne er 80 min og 3 døgn (bogstavelige tal)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › hentLive: kickoff præcis nu er med",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › kickoff-afstand: præcis 36 t passer, 36 t + 1 ms gør ikke (kendtId)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › opdagelse: kandidaterne er præcis 037-080 (44), i rækkefølge",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › opdagelse: et fundet id spørges ikke om igen som kandidat",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › opdagelse: præcis 12 kald i første kørsel (bogstaveligt tal)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › live-status aflæses af phase alene, når faserne mangler",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › knockout: 74 uafgjort og 86 uafgjort (men forskellig) → intet facit",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › syncLiveCore giver nowMs videre: kickoff i fremtiden set fra nowMs → intet kald (uafhængigt af vægurets tid)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: overlevende mutanter › svar uden events (men med livescores) kaster",
+          "status": "passed"
+        },
+        {
+          "name": "minutAf — kampuret som påbegyndt minut › minutter:sekunder, også uden nulpolstring (\"2:5\" er 125 s → 3, ikke 2:50 → 3 ved et uheld)",
+          "status": "passed"
+        },
+        {
+          "name": "minutAf — kampuret som påbegyndt minut › loftet er 80 minutter (to gange forlænget), og grænsen er bogstavelig",
+          "status": "passed"
+        },
+        {
+          "name": "minutAf — kampuret som påbegyndt minut › alt andet end mm:ss er intet minut",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › ægte svar ved 19:54: 9-11, 20. minut, Matea Šošo for Montenegro (ude)",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › vendt dokument: siden og stillingen følger dokumentet",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › en skygge uden action og en «TO»-forløber med næste scorers navn vælges ALDRIG (QC B1)",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › største order vinder, ikke listens rækkefølge",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › målets stilling skal være PRÆCIS stillingen — begge sider, ikke summen",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › scoreren er atleten med rollen SCR, ikke den første (assisten kan stå først)",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › et hold, der ikke er i kampen, eller et minut, der ikke kan læses → intet sidste mål",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › navnet: kun strenge, trimmet og klippet til 40 tegn",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › mål uden for 0..99 fra kilden giver intet sidste mål",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › pausen: intet minut (uret står stille, kortet siger «ved pausen»), men sidste mål består",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › forlænget spilletid (status ukendt) beholder sit minut — uret løber jo",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › begge nøgler står ALTID på eventet, også som null (kernen fletter med merge)",
+          "status": "passed"
+        },
+        {
+          "name": "sidste målscorer › evne-markøren: kun EHF har kampur",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › første skrivning: stilling, minut og sidste mål",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › samme stilling, samme minut, samme mål → INGEN skrivning (hver skrivning koster en læsning pr. klient)",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › kun minuttet flytter sig → skrives, men `at` (stillingens alder) står",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › kun det sidste mål flytter sig (fx scorerens navn rettet) → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › B2: halter hændelserne efter stillingen, SLETTES den forrige scorer — den står ikke under det nye tal",
+          "status": "passed"
+        },
+        {
+          "name": "kernen skriver kampur og sidste mål (EHF) › B2: i pausen skrives minuttet som null — et gammelt «20′» bliver ikke stående",
+          "status": "passed"
+        },
+        {
+          "name": "slutfløjt bevarer kampuret og sidste mål (QC, P2 server-side) › TUR-GRE «Match ended» uden facit: status slut, minut og sidste mål står — kortet viser «ved slutfløjt» og en dæmpet linje",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › ensomt surrogat gøres helt (ellers faldt hele spillets live-batch)",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › klip på kodepunkter deler aldrig et tegn",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › bidi-, usynlige, kontrol- og linjeskift-tegn fjernes; mellemrum samles",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › uden et bogstav tilbage er det intet navn",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › end-to-end: et usynligt navn giver intet sidste mål — ikke «20′  (Montenegro)»",
+          "status": "passed"
+        },
+        {
+          "name": "rentNavn — fjendtlige navne fra kilden (Security f/g) › end-to-end: et ensomt surrogat i det RÅ svar (JSON-escape) ender velformet",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › ægte svar ved 19:54 (20 mål, kæden ubrudt fra 0-0): Montenegros 11. mål er ét i træk",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › tæller sidste holds mål i træk bagfra",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › vendt dokument: løbet er et rent tal — holdet følger sidsteMaal.side",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › listens rækkefølge er ligegyldig — order afgør",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › et manglende mål i kæden → intet løb (men scoreren står)",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › et dubleret mål (samme stilling to gange) → intet løb",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › to mål med samme order → intet løb (sortering og «sidste» kunne være uenige)",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › kæden skal starte i 0-0 — en beskåret liste giver scoreren, men intet løb",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › K1: stillingens trin og scorerens hold uenige → intet løb, aldrig «4 i træk · seneste [modstander]»",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › loebAf kræver, at kædens sidste led ER det viste mål",
+          "status": "passed"
+        },
+        {
+          "name": "løbet på sidste mål › K2: kernen skriver loeb: null, når kæden bryder — et gammelt «4 i træk» står ikke tilbage",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › minutAf: 59 sekunder er gyldigt (grænsen er > 59, ikke > 58)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › et mål med ikke-heltals order (streng) vælges aldrig, selv med størst tal",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › konsistens: HJEMMESIDEN alene skal også passe (8-11 mod stilling 9-11 → intet)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › side: scorer fra tickerens hjemmehold er \"home\" i lige dokument og \"away\" i vendt",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › udeholdets mål: scoreA skal være et gyldigt mål (-1 afvises, også når hjemmesiden er gyldig)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kampur og sidste mål — overlevende mutanter › navnet: fornavn og efternavn trimmes hver for sig (ingen dobbelt mellemrum)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: sammeMaal › null, undefined og udeladt er ens; null mod et mål er forskelligt (begge veje)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: sammeMaal › hvert felt for sig tæller: navn, side, minut, home, away",
+          "status": "passed"
+        },
+        {
+          "name": "TM: sammeMaal › løbet: null og udeladt er ens (gamle dokumenter); et tal mod null er forskelligt (QC K2)",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun hjemmesiden flytter sig (minut og mål uændrede) → skrives, og `at` følger stillingen",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun udesiden flytter sig → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun halvlegen flytter sig → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › et ældre live-felt UDEN minut/sidsteMaal-nøgler og et nu-null-ur (pause) giver ingen ny skrivning",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › mål gik fra et scorer til intet (null) → skrives, og det gamle mål slettes",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › intet mål → et mål (null → objekt) skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun målets side er anderledes → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun målets minut er anderledes → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun målets home er anderledes → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "TM: kernen — ændringsdetektion › kun målets away er anderledes → skrives",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › kickoff-ISO er tickerens tid PRÆCIS (toEqual) — dokumentet står til 19:30Z, tickeren siger 14:30Z",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › en kamp MED facit spørges der ikke om (intet kald)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › kampe ældre end MAKS_ALDER_DAGE, uden læseligt kickoff eller uden r{n}-{h}-{a}-id spørges der ikke om",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › kræver kampene — et glemt argument må ikke ligne «ingen kampe»",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › et pinnet id, der svarer med et ANDET par, giver ingen tid (retning, ikke kendtId alene)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › 36 t-grænsen mellem tickerens og dokumentets tid: præcis 36 t er med, 36 t + 1 ms er ikke",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › det vendte dokument får tickerens tid (tid har ingen retning)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC) › 00:00 UTC giver INGEN tid og logges",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC) › 00:00 dansk tid (23:00Z) giver INGEN tid og logges",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC) › 00:00:59 UTC giver INGEN tid og logges",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC) › ét minut efter midnat (UTC 00:01, dansk 00:01) er en rigtig tid",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › PLADSHOLDER-VAGTEN (obligatorisk — Spilfører og QC) › erPladsholderTid: grænserne",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › fejlisolering som hentFaerdige › ÉN kamps fejl koster ikke den andens tid",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › fejlisolering som hentFaerdige › fejler ALLE, kastes der (Drift-kortet bliver rødt — ikke «0 rettet»)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › en KOLD instans finder ALLE hovedrundens id'er i én kørsel (ikke kun OPDAG_PR_KOERSEL) — og stopper, når alle har et id",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › svar-cachen beholder KUN de svar, et dokument bruger — kandidater med andre par smides ud med det samme",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentKickoffs › minut-jobbets opdagelse beholder sit loft (OPDAG_PR_KOERSEL) — kun kickoff-synken tager alle",
+          "status": "passed"
+        },
+        {
+          "name": "36 t-samspillet: kortet ⇄ dokumentet efter en flytning › kendtId finder stadig 033, når dokumentet er flyttet 5 t fra kortet — og mister den først over 36 t",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch) › 06:10 dansk tid: én ændring (19:30Z → 14:30Z), i snart, skrevet som update af PRÆCIS to felter",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch) › 15:00Z (kampen er i gang): den SKEMALAGTE kørsel afviser (fortid), den MANUELLE flytter det, tør-kørslen viste — og det er ingen genåbning",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch) › omvendt: dokumentet er passeret, tickeren siger senere → genåbning afvist, intet skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch) › dame-EM's ÆGTE spil (games.mjs): den håndsatte, passerede pulje-deadline FRYSES (D1b) — og ingen runde-afvisning",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + EHF: kickoff-synk END-TO-END (den ægte provider, falsk fetch) › en hovedrundekamp uden opdaget id under 48 t ude står i ikkeTjekket (tavs kilde → gult kort)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "functions-platform/facit.test.js",
       "area": "platform",
       "passed": 29,
@@ -24908,6 +26024,222 @@
       ]
     },
     {
+      "file": "functions-platform/highlightly.test.js",
+      "area": "platform",
+      "passed": 52,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "holdtabellen — kobling på ID, aldrig navn › dækker PRÆCIS de 24 hold i spillets holdliste, hvert én gang",
+          "status": "passed"
+        },
+        {
+          "name": "holdtabellen — kobling på ID, aldrig navn › hver kamp i kildens ægte svar opløses til programmets kamp med IDENTISK kickoff",
+          "status": "passed"
+        },
+        {
+          "name": "holdtabellen — kobling på ID, aldrig navn › Montenegro hedder «RK Montenegro Women» hos kilden — og kobles alligevel (på ID)",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › parseScore læser «24 - 25» og afviser alt andet",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › Finished: facit = summen af halvlegene, intet slut",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › KNOCKOUT: Finished, men halvlegene summer ikke til current: intet facit (kan være spillet ud over 60 min)",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › FØR KNOCKOUT: Finished giver current — også når halvlegene halter, og også uden halvlegs-tal",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › ÆGTE DATA 3/12: gruppekampene får det bekræftede slutresultat, selv om kildens 2. halvleg halter",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › ÆGTE DATA: finalen 2024 (Finished after extra time) giver 27-27 efter 60 og 33-31 e.f.",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › Finished after extra time: efter 60 = halvlegene, slut = current, afgjort forlaenget",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › Finished after penalties: slut = current INKL. straffekast, afgjort straffe",
+          "status": "passed"
+        },
+        {
+          "name": "facitAfKamp — stillingen efter 60 min, og slut ved forlængelse/straffe › ingen facit for kampe i gang, tildelte, aflyste — og uden halvlegs-tal",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › nægter at kalde uden kvote-vagten (fail-closed)",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › nægter at kalde uden API-nøgle — og nøglen står i headeren, ikke i URL'en",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › ingen kald før 85 min efter kickoff, ét kald fra 85 min — og intet for kampe med facit eller > 3 døgn",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › BACKOFF: cachens levetid følger den YNGSTE ventende kamp på datoen",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › TTL'en går til vagten som kvoteTtlMs",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › kaster, hvis kampene mangler (et glemt argument må ikke ligne «intet at hente»)",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › KNOCKOUT-VAGTEN: uafgjort efter 60 uden forlængelse i en knockoutrunde skrives ikke — i en gruppekamp gør den",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › udsender kampen fra begge sider — mål og slut byttet i den vendte",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › springer fremmede ligaer og ukoblede hold over",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige — kun de datoer, hvor et facit kan være kommet › kaster på HTTP-fejl, et svar uden liste og en afkortet side",
+          "status": "passed"
+        },
+        {
+          "name": "resolveDocs — par + nærmeste kickoff, retningsbundet › vælger kampen med nærmeste kickoff blandt samme par",
+          "status": "passed"
+        },
+        {
+          "name": "resolveDocs — par + nærmeste kickoff, retningsbundet › mere end 36 timer fra dokumentets kickoff: ikke samme kamp",
+          "status": "passed"
+        },
+        {
+          "name": "resolveDocs — par + nærmeste kickoff, retningsbundet › er RETNINGSBUNDET: den vendte kamp har sin egen nøgle",
+          "status": "passed"
+        },
+        {
+          "name": "resolveDocs — par + nærmeste kickoff, retningsbundet › kræver dokumenternes data — og læser docIds ÉN gang (engangs-iterator)",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + Highlightly — facit, også for en vendt knockoutkamp › skriver facit på gruppekampen og tæller kilde-kampen ÉN gang",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + Highlightly — facit, også for en vendt knockoutkamp › en knockoutkamp tastet VENDT (Spanien–Danmark) får mål og slut fra Spaniens side",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + Highlightly — facit, også for en vendt knockoutkamp › straffekast uden vinder i current (kilden tæller dem ikke med): INTET skrives — hånd-vejen",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + Highlightly — facit, også for en vendt knockoutkamp › et tidligt «Finished» afløses af «Finished after extra time» — og slut skrives",
+          "status": "passed"
+        },
+        {
+          "name": "kernen + Highlightly — facit, også for en vendt knockoutkamp › live og tabel: ingen metode, intet kald, intet skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › Finished: afvises, når KUN hjemmemålene eller KUN udemålene afviger fra current",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › dagUrl: ligaen, datoen OG den danske tidszone (ellers flytter en sen kamp til forkert dato)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › facitDatoer: præcis 3 døgn gammel spørges stadig, 3 døgn + 1 min ikke (grænsen er inklusiv)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › facitDatoer: result «» (tom streng) og null tæller begge som UDEN facit — et rigtigt facit gør ikke",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › resolveDocs: PRÆCIS 36 t fra dokumentets kickoff regnes stadig for samme kamp",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › KNOCKOUT: en kamp afgjort INDEN 60 min (ikke uafgjort) skrives — vagten rammer kun uafgjort uden slut",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › KNOCKOUT: vagten virker for dokument-id'et i BEGGE retninger (den-esp og esp-den)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › KNOCKOUT: en GRUPPEKAMP-uafgjort skrives, selv om samme par har en knockoutkamp 2 uger senere",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › den vendte udsendelse har MÅLENE byttet (ikke kun slut) — også uden slut og uden uafgjort",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — facitAfKamp, knockout-vagt, URL og grænser › en kamp med ulæselig dato springes over — hele kørslen kaster ikke",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › kilden står ikke længere ved et slut: det GAMLE slut slettes (FieldValue.delete), ikke efterladt ved siden af facit",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › et NYT slut afløser det gamle — og overskrives IKKE af en sletning",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › skip-vagten ser forskel på slut: kun afgjort er ændret → rettes",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › skip-vagten ser forskel på slut: kun udemål er ændret → rettes",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › skip-vagten ser forskel på slut: kun hjemmemål er ændret → rettes",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › uændret facit OG uændret slut: springes over (intet skrevet)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — kernen og slut-feltet (superligaSync via Highlightly) › facit i hånden uden slut, kilden siger forlænget med slut: meldes som UENIG (stillingen er ens, sluttet ikke)",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige med haltende halvlegs-tal (ægte data 3/12 2026) › gruppekamp: facit 24-22 i begge retninger",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaerdige med haltende halvlegs-tal (ægte data 3/12 2026) › knockoutkamp med samme data: intet facit (halvlegene summer ikke til current)",
+          "status": "passed"
+        },
+        {
+          "name": "erKnockout uden knockoutFraRunde: fail-closed › manglende, tomt eller ulæseligt felt regnes for knockout; et tal afgør som før",
+          "status": "passed"
+        },
+        {
+          "name": "erKnockout uden knockoutFraRunde: fail-closed › hentFaerdige uden feltet: haltende halvlege giver INTET facit (som knockout)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "functions-platform/ihfParse.test.js",
       "area": "platform",
       "passed": 232,
@@ -26488,6 +27820,102 @@
       ]
     },
     {
+      "file": "functions-platform/kildeKvote.test.js",
+      "area": "platform",
+      "passed": 22,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "lavKvoteFetch — cache og tælling › bærer mærket kvoteVagt, tæller kaldet FØR det sendes og gemmer kildens rest",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › serverer fra cachen inden for TTL — uden kald og uden tælling; efter TTL kaldes igen",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › kalderens TTL (kvoteTtlMs) styrer levetiden",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › en cachepost uden læseligt `at` regnes for udløbet",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › cache-nøglen er hele URL'en (to datoer = to poster) og sikker som feltnavn",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › samme URL to gange i ÉN kørsel koster ét opslag (memo)",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › et fejlsvar caches i højst 5 min (ikke kalderens længere TTL) og serveres som fejl",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › et fejlsvar respekterer en KORTERE kalder-TTL",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › knappen (manuel) spørger igen trods et cachet fejlsvar",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › manuel springer cachen over (start med vilje = frisk svar)",
+          "status": "passed"
+        },
+        {
+          "name": "lavKvoteFetch — cache og tælling › rydder cacheposter ældre end et døgn, når den alligevel skriver",
+          "status": "passed"
+        },
+        {
+          "name": "loftet — fail-closed og synligt › afvisning: skemaets loft, knappernes loft og kildens rest (samme UTC-døgn)",
+          "status": "passed"
+        },
+        {
+          "name": "loftet — fail-closed og synligt › en afvist kørsel kalder IKKE kilden, kaster «KVOTE:» og gemmer afvisningen til sweep'et",
+          "status": "passed"
+        },
+        {
+          "name": "loftet — fail-closed og synligt › et kald, der kaster, har stadig kostet kvote (tælling før kaldet)",
+          "status": "passed"
+        },
+        {
+          "name": "Drift: linjen og den ene alarm › kvoteLinje: rest, egne kald og niveau",
+          "status": "passed"
+        },
+        {
+          "name": "Drift: linjen og den ene alarm › en afvisning tidligere i dag (minut-jobbet) → gul linje + alarmen kvote; ellers lukkes alarmen",
+          "status": "passed"
+        },
+        {
+          "name": "Drift: linjen og den ene alarm › kvoteStatus: gårsdagens afvisning og tal tæller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "Drift: linjen og den ene alarm › fetchForSpil: vagten kun for spil med kvote",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — knapperne, cache-fejl, standardlevetid og advarselsgrænse › fetchForSpil med {manuel:true}: knappen må til 92, skemaet stoppes ved 75 (samme døgn, samme dokument)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — knapperne, cache-fejl, standardlevetid og advarselsgrænse › en fejlet cache-skrivning koster IKKE det betalte svar (vagten kaster ikke, svaret leveres)",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — knapperne, cache-fejl, standardlevetid og advarselsgrænse › standardlevetiden er 5 min: et kald uden kvoteTtlMs serveres fra cache ved +4:59, men ikke ved +5:00",
+          "status": "passed"
+        },
+        {
+          "name": "MUTATIONSHULLER — knapperne, cache-fejl, standardlevetid og advarselsgrænse › kvoteLinje: gul advarsel fra 65 kald (loft − 10), ikke ved 64",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "functions-platform/leagueQuestionRecap.test.js",
       "area": "platform",
       "passed": 21,
@@ -27798,7 +29226,7 @@
           "status": "passed"
         },
         {
-          "name": "spejl-paritet med src/features/games/spilEvner.js › præcis Superligaen, PL og Håndbold-VM forventer påmindelser i den levende spilliste",
+          "name": "spejl-paritet med src/features/games/spilEvner.js › præcis Superligaen, PL, Håndbold-VM og dame-EM forventer påmindelser i den levende spilliste",
           "status": "passed"
         }
       ]
@@ -29010,7 +30438,7 @@
     {
       "file": "functions-platform/superligaSync.test.js",
       "area": "platform",
-      "passed": 154,
+      "passed": 155,
       "failed": 0,
       "tests": [
         {
@@ -29354,6 +30782,10 @@
           "status": "passed"
         },
         {
+          "name": "syncLiveCore › skriver, når KUN hjemmesiden flytter sig (kilde uden kampur) — og skriver ingen minut/sidsteMaal-nøgler",
+          "status": "passed"
+        },
+        {
           "name": "syncLiveCore › skriver ved MÅL",
           "status": "passed"
         },
@@ -29634,7 +31066,7 @@
     {
       "file": "functions-platform/syncProviders.test.js",
       "area": "platform",
-      "passed": 76,
+      "passed": 119,
       "failed": 0,
       "tests": [
         {
@@ -29643,6 +31075,22 @@
         },
         {
           "name": "kernerne bruger providerens resolveDocs — sourceKey er ikke dokument-id › live-skrivning OG slut-markering rammer de oversatte dokumenter",
+          "status": "passed"
+        },
+        {
+          "name": "kernerne bruger providerens resolveDocs — sourceKey er ikke dokument-id › kampuret står på spil-dokumentet med pulsen — ikke i live, og uden ekstra kamp-skrivning",
+          "status": "passed"
+        },
+        {
+          "name": "kernerne bruger providerens resolveDocs — sourceKey er ikke dokument-id › kilde uden minut: listen er tom — aldrig et gammelt minut",
+          "status": "passed"
+        },
+        {
+          "name": "kernerne bruger providerens resolveDocs — sourceKey er ikke dokument-id › minut: null fra provideren giver ingen post; en dublet giver kun ÉN; kørslens tid gives videre",
+          "status": "passed"
+        },
+        {
+          "name": "kernerne bruger providerens resolveDocs — sourceKey er ikke dokument-id › provider uden markøren liveUr: kun pulsen — intet liveUr-felt",
           "status": "passed"
         },
         {
@@ -29679,6 +31127,10 @@
         },
         {
           "name": "SYNCED_GAMES ⇄ scripts/games.mjs › Håndbold-VM er hullet: ingen synk-evne nogen steder, men vogtet af facit-vagten",
+          "status": "passed"
+        },
+        {
+          "name": "SYNCED_GAMES ⇄ scripts/games.mjs › Dame-EM er synket med EHF: resultat-, live- og kickoff-evne, ingen kvote, sweep i stedet for facit-vagten",
           "status": "passed"
         },
         {
@@ -29818,11 +31270,27 @@
           "status": "passed"
         },
         {
-          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › to PASSEREDE deadlines: forældet puljeLockAt rettes til rundens tidligste — ingen genåbning",
+          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › to PASSEREDE deadlines: en sat og passeret puljeLockAt FRYSES — hverken skrevet eller meldt som genåbning",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › null-deadline + passeret runde-tid: heles (skrives) — status flyttet",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › puljeLockStatus: uaendret, ingenKampe og afvist siges eksplicit (fladen gætter ikke af et null)",
           "status": "passed"
         },
         {
           "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › grænse: en deadline PRÆCIS på now regnes passeret (<=), så en fremtidig runde-tid afvises",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › grænse: en ny runde-tid PRÆCIS på now genåbner ikke — passeret deadline fryses",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › eksponerer: en fremtidig deadline flyttet til en passeret runde-tid siges; en fremtidig til fremtidig gør ikke",
           "status": "passed"
         },
         {
@@ -29835,6 +31303,118 @@
         },
         {
           "name": "syncKickoffsCore › runde-udledt pulje-deadline (puljeLockRound) › dryRun beregner men skriver ikke",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › afvist uden tilladFortid: står i fortid, ikke i aendringer/snart — dokumentet er urørt",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › den MANUELLE knap må flytte de id'er, tør-kørslen viste — fortidTilladt, og i snart (48t-alarmen)",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › KUN de viste id'er: en ny fortids-flytning ved «Skriv» afvises, den viste flyttes",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › kun en LISTE af id'er åbner: true, en streng, et objekt eller et ikke-streng-id gør ikke",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › margenen er bogstavelig: præcis nu + 10 min afvises, ét ms mere er tilladt (med 48t-alarm)",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › en kamp, der ALLEREDE er passeret (fortid → fortid), rettes stadig — den er lukket i forvejen",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › en almindelig fremrykning langt ude er ikke fortid",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › fortid (QC B1): den SKEMALAGTE kørsel flytter aldrig en fremtidig kamp ind i fortiden › et dokument UDEN kickoff får ikke en passeret tid i den skemalagte kørsel",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › genåbning med margen: en kamp under 10 min ude må ikke udsættes ad synken › fra nu + 10 min til senere → genåbning (afvist, også fra knappen); nu + 10 min + 1 ms → rettes",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › genåbning med margen: en kamp under 10 min ude må ikke udsættes ad synken › en kamp inden for margenen, der rykkes FREM, er ikke en genåbning — den er fortid",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › over midnat i DANSK tid (23:30Z = 7/12 00:30) → forkertRunde; dokumentet urørt",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › en dato uden spilledag (hviledag 17/12) → forkertRunde med nyRunde null",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › samme danske dato tjekkes IKKE — en kamp, der i forvejen står skævt, kan stadig få sin tid rettet",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › samme DANSKE dato, men to UTC-datoer: tjekkes ikke — tidsrettelsen går igennem",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › en kamp uden nuværende kickoff tjekkes mod runden",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › en ny dato i kampens EGEN runde er tilladt (runden har to datoer)",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › runde = dato (D1c): en kamp kan ikke skifte dag-runde ad synken — spejler retKickoffCore › et spil UDEN fasekalender (PL) flytter frit over midnat — gaten er evnen, ikke provideren",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › ikkeTjekket (QC B2): ufærdige kampe under 48 t ude, som kilden ikke gav en tid for › kun ufærdige, fremtidige kampe ≤ 48 t ude uden fixture — grænsen er bogstavelig",
+          "status": "passed"
+        },
+        {
+          "name": "syncKickoffsCore — vagterne fra 6/12 2026 › ikkeTjekket (QC B2): ufærdige kampe under 48 t ude, som kilden ikke gav en tid for › en kilde, der leverer HELE runden (PL/SL), holder listen tom",
+          "status": "passed"
+        },
+        {
+          "name": "index.js: hvem må flytte ind i fortiden (QC B1) › den MANUELLE callable videresender kalderens id-liste (kernen er vagten); det SKEMALAGTE job sender ingen — og melder gennem kickoffSynkDrift",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › intet at melde: kortet er grønt, ingen alarmer, mangler-alarmer lukkes",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › kortet siger, hvor mange kampe kilden tjekkede — og «spillede urørt» kun når der er nogen",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › ikke tjekkede kampe gør kortet GULT (advarsel) med kampene nævnt — ingen alarm",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › fortid: alarm med kvittering og kampId — peger på den manuelle knap, siger hvorfor",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › forkertRunde: alarm med kvittering, kampId og begge etiketter — peger på Firebase-konsollen, ikke seed-vejen",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › forkertRunde til en dato uden spilledag siger det — ikke «runde null»",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › genåbning: et fasekalender-spil peger på Firebase-konsollen; en liga kun på seed-vejen (QC bør 6)",
+          "status": "passed"
+        },
+        {
+          "name": "kickoffSynkDrift — Drift-kortet og alarmerne for én kørsel › mangler gør kortet RØDT og meldes (og lukkes ikke for de aktuelle)",
           "status": "passed"
         },
         {
@@ -29870,7 +31450,31 @@
           "status": "passed"
         },
         {
-          "name": "superliga mod ægte live-capture (runde 5) › læser den levende kamp med dansk halvleg og korrekt nøgle",
+          "name": "pulselive mod ægte live-capture (første halvleg, kampuret) › en kamp i gang UDEN clock får minut null — aldrig «0′» (TM)",
+          "status": "passed"
+        },
+        {
+          "name": "pulselive mod ægte live-capture (første halvleg, kampuret) › FirstHalf er \"foerste\", og kildens clock \"22\" bliver minut 22",
+          "status": "passed"
+        },
+        {
+          "name": "slKlokMinut — Superligaens kampur af kildens halvlegs-stempler › første halvleg tæller fra kampstart, anden fra genstarten (+45)",
+          "status": "passed"
+        },
+        {
+          "name": "slKlokMinut — Superligaens kampur af kildens halvlegs-stempler › pause, forlænget, manglende/ulæseligt stempel, fremtid og over 75 min → null",
+          "status": "passed"
+        },
+        {
+          "name": "plKlokMinut — kildens clock som et helt minut, ellers null › rene minutter, og «45+2» som summen",
+          "status": "passed"
+        },
+        {
+          "name": "plKlokMinut — kildens clock som et helt minut, ellers null › alt andet giver null — kortet viser så klokkeslættet, aldrig et gæt",
+          "status": "passed"
+        },
+        {
+          "name": "superliga mod ægte live-capture (runde 5) › læser den levende kamp med dansk halvleg, korrekt nøgle og kampuret",
           "status": "passed"
         },
         {

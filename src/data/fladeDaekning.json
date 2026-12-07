@@ -1,13 +1,13 @@
 {
- "generatedAt": "2026-11-30T16:22:40.335Z",
+ "generatedAt": "2026-12-07T16:31:16.425Z",
  "e2eMedregnet": true,
  "renderMaalt": true,
  "totals": {
   "elementer": 487,
   "aktiverede": 227,
   "renderede": 422,
-  "logposter": 1182,
-  "interaktioner": 1005,
+  "logposter": 1204,
+  "interaktioner": 1026,
   "filer": 77
  },
  "elementer": [
@@ -969,7 +969,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 184,
+   "linje": 195,
    "kolonne": 9,
    "tag": "select",
    "type": null,
@@ -985,7 +985,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 196,
+   "linje": 207,
    "kolonne": 11,
    "tag": "select",
    "type": null,
@@ -1001,7 +1001,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 205,
+   "linje": 216,
    "kolonne": 9,
    "tag": "input",
    "type": "time",
@@ -1017,7 +1017,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 209,
+   "linje": 220,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1033,7 +1033,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 210,
+   "linje": 221,
    "kolonne": 18,
    "tag": "button",
    "type": null,
@@ -1049,7 +1049,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 301,
+   "linje": 312,
    "kolonne": 11,
    "tag": "input",
    "type": "date",
@@ -1065,7 +1065,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 302,
+   "linje": 313,
    "kolonne": 11,
    "tag": "input",
    "type": "time",
@@ -1081,7 +1081,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 303,
+   "linje": 314,
    "kolonne": 11,
    "tag": "select",
    "type": null,
@@ -1097,7 +1097,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 308,
+   "linje": 319,
    "kolonne": 11,
    "tag": "select",
    "type": null,
@@ -1113,7 +1113,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 313,
+   "linje": 324,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -1129,7 +1129,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 318,
+   "linje": 329,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1145,7 +1145,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 321,
+   "linje": 332,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1161,7 +1161,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 325,
+   "linje": 336,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1177,7 +1177,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 334,
+   "linje": 345,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1193,7 +1193,7 @@
   },
   {
    "fil": "src/features/admin/FaseKampe.jsx",
-   "linje": 352,
+   "linje": 363,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1515,7 +1515,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 614,
+   "linje": 685,
    "kolonne": 11,
    "tag": "input",
    "type": "datetime-local",
@@ -1531,7 +1531,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 641,
+   "linje": 712,
    "kolonne": 13,
    "tag": "button",
    "type": "button",
@@ -1547,7 +1547,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 656,
+   "linje": 727,
    "kolonne": 13,
    "tag": "input",
    "type": "datetime-local",
@@ -1563,7 +1563,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 694,
+   "linje": 765,
    "kolonne": 9,
    "tag": "select",
    "type": null,
@@ -1579,7 +1579,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 727,
+   "linje": 798,
    "kolonne": 15,
    "tag": "button",
    "type": null,
@@ -1595,7 +1595,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 763,
+   "linje": 834,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -1611,7 +1611,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 778,
+   "linje": 849,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1625,7 +1625,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 794,
+   "linje": 865,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1641,7 +1641,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 798,
+   "linje": 869,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -1657,7 +1657,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 819,
+   "linje": 890,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -1673,7 +1673,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 823,
+   "linje": 894,
    "kolonne": 15,
    "tag": "button",
    "type": null,
@@ -1689,7 +1689,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 879,
+   "linje": 950,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1705,7 +1705,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 883,
+   "linje": 954,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -1721,7 +1721,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 903,
+   "linje": 974,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1737,7 +1737,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 947,
+   "linje": 1018,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -1753,7 +1753,7 @@
   },
   {
    "fil": "src/features/admin/GameScheduleTab.jsx",
-   "linje": 962,
+   "linje": 1033,
    "kolonne": 9,
    "tag": "button",
    "type": null,
@@ -3946,7 +3946,7 @@
    "app": "platform",
    "aktiveret": false,
    "tests": [],
-   "renderAntal": 27,
+   "renderAntal": 28,
    "status": "vist"
   },
   {
@@ -4419,7 +4419,7 @@
   },
   {
    "fil": "src/features/games/football/FootballHelp.jsx",
-   "linje": 916,
+   "linje": 944,
    "kolonne": 40,
    "tag": "Link",
    "type": null,
@@ -4433,7 +4433,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 550,
+   "linje": 634,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -4449,7 +4449,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 587,
+   "linje": 671,
    "kolonne": 11,
    "tag": "button",
    "type": null,
@@ -4465,7 +4465,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 694,
+   "linje": 778,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -4481,7 +4481,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1208,
+   "linje": 1306,
    "kolonne": 19,
    "tag": "button",
    "type": null,
@@ -4497,7 +4497,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1475,
+   "linje": 1573,
    "kolonne": 13,
    "tag": "select",
    "type": null,
@@ -4513,7 +4513,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1490,
+   "linje": 1588,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -4527,7 +4527,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1493,
+   "linje": 1591,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -4543,7 +4543,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1528,
+   "linje": 1626,
    "kolonne": 13,
    "tag": "button",
    "type": null,
@@ -4559,7 +4559,7 @@
   },
   {
    "fil": "src/features/games/football/FootballTip.jsx",
-   "linje": 1537,
+   "linje": 1635,
    "kolonne": 15,
    "tag": "button",
    "type": null,
@@ -5818,12 +5818,12 @@
     "e2e/platform/vendtilbage.spec.js",
     "src/pages/GamesPage.test.jsx"
    ],
-   "renderAntal": 6,
+   "renderAntal": 5,
    "status": "roert"
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 83,
+   "linje": 87,
    "kolonne": 56,
    "tag": "Link",
    "type": null,
@@ -5837,7 +5837,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 88,
+   "linje": 92,
    "kolonne": 72,
    "tag": "Link",
    "type": null,
@@ -5851,7 +5851,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 109,
+   "linje": 113,
    "kolonne": 41,
    "tag": "a",
    "type": null,
@@ -5865,7 +5865,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 113,
+   "linje": 117,
    "kolonne": 53,
    "tag": "Link",
    "type": null,
@@ -5879,7 +5879,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 133,
+   "linje": 137,
    "kolonne": 62,
    "tag": "Link",
    "type": null,
@@ -5893,7 +5893,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 144,
+   "linje": 148,
    "kolonne": 68,
    "tag": "Link",
    "type": null,
@@ -5907,7 +5907,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 151,
+   "linje": 155,
    "kolonne": 9,
    "tag": "Link",
    "type": null,
@@ -5921,7 +5921,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 163,
+   "linje": 167,
    "kolonne": 16,
    "tag": "a",
    "type": null,
@@ -5937,7 +5937,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 176,
+   "linje": 180,
    "kolonne": 16,
    "tag": "Link",
    "type": null,
@@ -5951,7 +5951,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 179,
+   "linje": 183,
    "kolonne": 69,
    "tag": "Link",
    "type": null,
@@ -5965,7 +5965,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 187,
+   "linje": 191,
    "kolonne": 12,
    "tag": "Link",
    "type": null,
@@ -5979,7 +5979,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 193,
+   "linje": 197,
    "kolonne": 12,
    "tag": "Link",
    "type": null,
@@ -5993,7 +5993,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 200,
+   "linje": 204,
    "kolonne": 12,
    "tag": "Link",
    "type": null,
@@ -6007,7 +6007,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 206,
+   "linje": 210,
    "kolonne": 36,
    "tag": "Link",
    "type": null,
@@ -6021,7 +6021,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 213,
+   "linje": 217,
    "kolonne": 51,
    "tag": "Link",
    "type": null,
@@ -6035,7 +6035,7 @@
   },
   {
    "fil": "src/pages/HelpPage.jsx",
-   "linje": 218,
+   "linje": 222,
    "kolonne": 12,
    "tag": "Link",
    "type": null,
