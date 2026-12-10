@@ -1,0 +1,30 @@
+{
+ "matchId": "202612010101063",
+ "lineup": {
+  "matchID": "202612010101063",
+  "venue": {
+   "date": {
+    "utc": "2026-12-18T14:00:00Z",
+    "local": "2026-12-18T15:00:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Placement Match 5/6",
+    "shortName": "PM5"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "name": "MR 3. I"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "name": "MR 3. II"
+   }
+  }
+ },
+ "livescores": [],
+ "events": []
+}

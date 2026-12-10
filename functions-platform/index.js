@@ -43,6 +43,7 @@ const {
 const { kampOrd, meldStrandede, facitVagtUdenSynk, meldManuelleUenige } = require('./facitVagt');
 const { saetFacitCore, frigivFacitCore, tilHttpsFejl: facitHttpsFejl } = require('./manuelFacit');
 const { opretFaseKampeCore, retKickoffCore } = require('./faseKampe');
+const { hentFaseForslagCore } = require('./faseForslag');
 const { koerPostbud, testAlarmBesked, testAlarmTilladt } = require('./postbud');
 const {
   syncKampDetaljerCore, efterFacitDetaljer, sweepKampDetaljer,
@@ -1272,6 +1273,37 @@ exports.opretFaseKampe = onCall({ region: REGION, timeoutSeconds: 120 }, async (
       console.log(`opretFaseKampe(${d.gameId}) af ${request.auth.uid}:`,
         JSON.stringify({ ids: out.nye.map((n) => n.id), puljeAfregnet: out.puljeAfregnet ?? null }));
     }
+    return out;
+  } catch (err) {
+    throw facitHttpsFejl(err, HttpsError);
+  }
+});
+
+// hentFaseKampeFraKilde — «📋 Hent fra EHF» i 📥-panelet. Admin: FORSLAG til
+// formularens rækker fra spillets kilde (i dag dame-EM fra EHF's ticker).
+// SKRIVER INTET — rækkerne går gennem opretFaseKampe's tør-kørsel og alle
+// dens regler, før noget oprettes. Kernen (faseForslag.js) er unit-testet,
+// også for at den ikke skriver; denne callable er kun rørføring.
+//
+// Gaten sidder på SPILLET (QC): kun et spil, hvis provider har et
+// fase-katalog for netop dets id (ehfKampe.js EHF_FASE_KATALOG). Klienten
+// sender KUN gameId — aldrig kamp-id'er hos kilden.
+//
+// timeoutSeconds 120 = klientens timeout (adminActions.callHentFaseKampe:
+// 120000 ms). memory som kickoff-synken: et svar er 2-3 MB parset, og
+// hovedrunden er op til 24 (provideren smider hvert svar ud efter læsning).
+exports.hentFaseKampeFraKilde = onCall({ region: REGION, timeoutSeconds: 120, memory: '512MiB' }, async (request) => {
+  const db = getFirestore();
+  await requireAdmin(db, request);
+  const d = request.data || {};
+  try {
+    const g = SYNCED_GAMES.find((x) => x.gameId === d.gameId);
+    const egenFetch = g ? fetchForSpil(db, FieldValue, g, { manuel: true }) : undefined;
+    const out = await hentFaseForslagCore(db, {
+      gameId: d.gameId, synced: SYNCED_GAMES, providers: PROVIDERS, ...(egenFetch ? { fetchFn: egenFetch } : {}),
+    });
+    console.log(`hentFaseKampeFraKilde(${d.gameId}) af ${request.auth.uid}:`,
+      JSON.stringify({ faser: out.faser, forslag: out.forslag.length, meldinger: out.meldinger.length }));
     return out;
   } catch (err) {
     throw facitHttpsFejl(err, HttpsError);

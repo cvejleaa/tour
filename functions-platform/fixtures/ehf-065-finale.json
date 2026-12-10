@@ -1,0 +1,30 @@
+{
+ "matchId": "202612010101065",
+ "lineup": {
+  "matchID": "202612010101065",
+  "venue": {
+   "date": {
+    "utc": "2026-12-20T17:00:00Z",
+    "local": "2026-12-20T18:00:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Final",
+    "shortName": "F"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "name": "W.M61"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "name": "W.M62"
+   }
+  }
+ },
+ "livescores": [],
+ "events": []
+}

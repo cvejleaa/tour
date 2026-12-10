@@ -41,7 +41,7 @@
 // minut-belastning.
 // ---------------------------------------------------------------------------
 
-const { EHF_KAMPE_HEM2026 } = require('./ehfKampe');
+const { EHF_KAMPE_HEM2026, faseKatalog } = require('./ehfKampe');
 const { MAKS_MAAL } = require('./facit');
 const { kbhDato } = require('./faser');
 
@@ -184,6 +184,10 @@ function laesTicker(d) {
     par: h && a ? `${h}-${a}` : null,
     h, a,
     ms,
+    // Fasen, som EHF kalder den («Main Round», «Semi-finals», «Placement
+    // Match 5/6» …). Kun «📋 Hent fra EHF» læser den: den er id'ets anden
+    // vagt (ehfKampe.js EHF_FASE_KATALOG), fail-closed.
+    faseNavn: tekst(l.comp?.phase?.name),
     state: st.state == null || !Number.isFinite(stateTal) ? null : stateTal,
     phase: tekst(st.phase),
     faser,
@@ -701,6 +705,64 @@ const ehf = {
     return svar.filter(Boolean);
   },
 
+  /**
+   * Spillets fase-katalog (ehfKampe.js), eller null. GATEN for «📋 Hent fra
+   * EHF» sidder på SPILLET, ikke på provideren (QC): et EHF-spil uden
+   * katalog har ingen knap, og callablen afviser det.
+   */
+  faseKatalog,
+
+  /**
+   * NÆSTE FASES KAMPE fra tickeren — FORSLAG til 📥-panelet, aldrig en
+   * skrivning (faseForslag.js oversætter dem til formularrækker; serverens
+   * tør-kørsel og alle V-regler gælder stadig).
+   *
+   * Spørger KUN om katalogets id'er for de givne faser — aldrig om et udeladt
+   * id (063, kampen om 5. pladsen). Hvert id giver ét af:
+   *   { ehfId, fase, ehfFase, faseNavn, ms, h, a }   et svar (h/a null = EHF
+   *                                                  har ikke holdene endnu)
+   *   { ehfId, fase, ehfFase, tom: true }            id'et svarer tomt
+   *   { ehfId, fase, ehfFase, fejl: 'tekst' }        kaldet fejlede
+   * Fejlisoleret som hentKickoffs: én fejl er en melding; fejler ALLE, kastes
+   * der. Svaret smides ud af cachen efter læsning (som opdag): callablen
+   * holder nowMs fast, så TTL-udsmidningen rammer aldrig inden for kaldet, og
+   * 24 parsede svar à 2-3 MB skal ikke ligge til instansen dør.
+   *
+   * @param {object} sync
+   * @param {Function} fetchFn
+   * @param {string} gameId
+   * @param {string[]} faseNavne  spillets fasenavne (games.mjs faser[].navn)
+   * @param {number} [nowMs]
+   * @returns {Promise<{kilde:string, kampe:Array<object>, udeladt:string[]}>}
+   */
+  async hentFaseKampe(sync, fetchFn, gameId, faseNavne, nowMs = Date.now()) {
+    const katalog = faseKatalog(gameId);
+    if (!katalog) throw new Error(`ehf: «${gameId}» har intet fase-katalog — der er intet at hente.`);
+    const oenskede = new Set(Array.isArray(faseNavne) ? faseNavne : []);
+    const ids = Object.entries(katalog.kampe).filter(([, [fase]]) => oenskede.has(fase));
+    const udeladt = Object.values(katalog.udeladt).filter((u) => oenskede.has(u.fase)).map((u) => u.tekst);
+    if (ids.length === 0) return { kilde: katalog.kilde, kampe: [], udeladt };
+    let fejlede = 0;
+    let foersteFejl = null;
+    const kampe = await medLoft(ids, SAMTIDIGE, async ([ehfId, [fase, ehfFase]]) => {
+      let d;
+      try {
+        d = await hentTicker(fetchFn, ehfId, nowMs);
+      } catch (e) {
+        fejlede += 1;
+        foersteFejl = foersteFejl || e;
+        console.warn(`ehf: hentFaseKampe ${ehfId} fejlede: ${e?.message || e}`);
+        return { ehfId, fase, ehfFase, fejl: String(e?.message || e).slice(0, 200) };
+      }
+      svarCache.delete(ehfId);
+      if (!d.lineup || typeof d.lineup !== 'object') return { ehfId, fase, ehfFase, tom: true };
+      const t = laesTicker(d);
+      return { ehfId, fase, ehfFase, faseNavn: t.faseNavn, ms: t.ms, h: t.h, a: t.a };
+    });
+    if (fejlede === ids.length) throw foersteFejl;
+    return { kilde: katalog.kilde, kampe, udeladt };
+  },
+
   // INGEN hentStandings (grupperne regnes af kampene), INGEN hentXg.
 
   /** sourceKey ER dokument-id'et (provideren henter pr. dokument). */
@@ -715,7 +777,7 @@ const ehf = {
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
   minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, loebAf, rigtigeMaal, MAKS_KAMPUR_MIN, MAKS_NAVN,
-  hentTicker, docPar, vores, erPladsholderTid, _nulstil, _cacheStoerrelse,
+  hentTicker, docPar, vores, erPladsholderTid, _nulstil, _cacheStoerrelse, SAMTIDIGE,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 };

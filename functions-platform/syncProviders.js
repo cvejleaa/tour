@@ -79,6 +79,17 @@
 //       runde-sæt: kilde-kampe uden for det skal droppes FØR tolkning —
 //       ellers drukner mangler-alarmen i forårskampe, spillet ikke har, og
 //       én ulæselig tid i en irrelevant kamp vælter hele dagens kørsel.
+//   faseKatalog(gameId) → katalog | null  OG
+//   hentFaseKampe(sync, fetchFn, gameId, faseNavne, nowMs?) → { kilde, kampe, udeladt }
+//       VALGFRIE, kun sammen (EHF, 10/12 2026 — «📋 Hent fra EHF» i
+//       📥-panelet). Næste fases kampe som FORSLAG; intet skrives — callablen
+//       hentFaseKampeFraKilde oversætter dem (faseForslag.js) til formularens
+//       rækker, som går gennem opretFaseKampe's tør-kørsel. Gaten er
+//       KATALOGET PR. SPIL (faseKatalog(gameId) ≠ null), ikke provideren: et
+//       EHF-spil uden katalog har ingen knap. kampe: [{ ehfId, fase, ehfFase,
+//       faseNavn, ms, h, a } | { …, tom: true } | { …, fejl }]; én fejl er en
+//       række, fejler alle, kastes der. Klientens FASEKAMP_KILDE_SPIL
+//       (spilEvner.js) er paritetstestet mod katalogerne.
 //   VALGFRIE EKSTRA-ARGUMENTER (Highlightly, 3/12 2026): resultat-kernen
 //   sender kampene med — hentFaerdige(sync, fetchFn, kampe, nowMs), kampe =
 //   [{id, data}] — og facit- og live-kernen dokumenternes data som

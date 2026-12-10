@@ -2,7 +2,8 @@
 //
 // Fladen opretter kampe i produktion gennem serveren, og en oprettet kamp kan
 // ikke slettes i appen. Testene binder derfor: at advarslen står ORDRET (og
-// at «Hent» ikke står — knappen henter intet), at formularens rullelister er
+// at «Hent» ikke står for et spil UDEN kilde — VM 2027 taster i hånden; dame-EM
+// har «📋 Hent fra EHF», bundet nedenfor), at formularens rullelister er
 // spillets egne hold, at det, der sendes, er de rå felter (ingen fortolkning
 // i klienten), at tør-kørslens tabel viser tiden i dansk tid, at
 // «Opret»-knappen KUN findes efter en tør-kørsel uden fejl og forsvinder, når
@@ -22,17 +23,21 @@ vi.mock('firebase/firestore', () => ({
 }));
 const mockOpret = vi.fn();
 const mockRet = vi.fn();
+const mockHent = vi.fn();
 vi.mock('./adminActions', () => ({
   callOpretFaseKampe: (...a) => mockOpret(...a),
   callRetFaseKampKickoff: (...a) => mockRet(...a),
+  callHentFaseKampe: (...a) => mockHent(...a),
 }));
 
 import FaseKampe, {
   KNAP_TEKST, ADVARSEL_FORTRYD, FORKLARING, SYNK_OVERSKRIVER, retteKandidater, forudfyldDato, rundensDatoListe,
+  fletForslag, krydsTjek, fremmedeRaekker, hentKnapTekst, udfyldtTekst, tomHentTekst, tidManglerTekst, alleredeIRaekkerneTekst,
 } from './FaseKampe';
 import { TEST_FASER, TEST_FASER_EN_KVARTRUNDE } from '../../test/faseKalender';
 import { GAMES } from '../../../scripts/games.mjs';
 import { HAANDBOLD_VM2027_HOLD } from '../../data/haandboldVm2027Hold';
+import { HAANDBOLD_EM2026_DAMER_HOLD } from '../../data/haandboldEm2026DamerHold';
 
 const HVM = { ...GAMES.find((g) => g.id === 'hvm2027'), id: 'hvm2027', teams: HAANDBOLD_VM2027_HOLD };
 // Kvartfinalerne som én runde over tir 26/1 + ons 27/1 (sidsteDato).
@@ -79,7 +84,12 @@ describe('📥 Læg næste fases kampe ind', () => {
     // Kildeneutral (QC bør 5): dame-EM er EHF's, ikke IHF's.
     expect(FORKLARING).toContain('(som turneringens kampprogram og TV viser dem)');
     expect(FORKLARING).not.toMatch(/IHF|EHF/);
+    // FRAVÆRS-ASSERTION MED VILJE (10/12 2026): VM 2027 har INGEN kilde til
+    // næste fases kampe (faseKampKilde → null), så hverken knappen «📋 Hent
+    // fra …» eller ordet «Hent» må stå. Dame-EM har knappen — se
+    // «📋 Hent fra EHF» nedenfor. Vendes, når VM 2027 får et fase-katalog.
     expect(screen.queryByText(/\bHent\b/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hent fra/ })).toBeNull();
     // Status kommer fra serveren — en tør-kørsel uden kampe.
     expect(mockOpret).toHaveBeenCalledWith({ gameId: 'hvm2027', kampe: [], dryRun: true });
     expect(screen.getByText(/Hovedrunde · dag 1 \(ons 20\/1\) 0 af 6/)).toBeInTheDocument();
@@ -424,5 +434,332 @@ describe('🕒 Ret kickoff — runden over to datoer: skrive-kaldet og valget', 
       gameId: 'hvm2027', matchId: 'r14-den-nor', tid: '17:30', dryRun: true,
     });
     expect(kald).not.toHaveProperty('dato');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 📋 HENT FRA EHF (dame-EM, 10/12 2026). Knappen UDFYLDER rækkerne og
+// opretter INTET: tør-kørslen er stadig eneste vej, og det, der sendes, er
+// præcis de fire felter — som håndtastet.
+// ---------------------------------------------------------------------------
+const HEM = { ...GAMES.find((g) => g.id === 'hem2026-damer'), id: 'hem2026-damer', teams: HAANDBOLD_EM2026_DAMER_HOLD };
+const HEM_STATUS = {
+  faser: [{ navn: 'Semifinaler', har: 0, antalKampe: 2 }],
+  aabneDage: [{ runde: 15, etiket: 'Semifinaler (fre 18/12)', dato: '2026-12-18', har: 0, forventet: 2 }],
+  linjer: ['Semifinaler: 0 af 2 kampe er lagt ind.'],
+};
+const FORSLAG = [
+  { dato: '2026-12-18', tid: '15:00', hjemme: 'Frankrig', ude: 'Sverige', kampId: 'r15-fra-swe', ehfId: '202612010101062', etiket: 'Semifinaler', tidMangler: false },
+  { dato: '2026-12-18', tid: '18:00', hjemme: 'Norge', ude: 'Danmark', kampId: 'r15-nor-den', ehfId: '202612010101061', etiket: 'Semifinaler', tidMangler: false },
+];
+const HEM_PLAN = {
+  ...PLAN,
+  status: HEM_STATUS,
+  aftryk: 'aftryk-hem',
+  nye: [
+    { id: 'r15-fra-swe', round: 15, etiket: 'Semifinaler', home: 'Frankrig', away: 'Sverige', kickoff: 1, tid: 'fre 18/12 kl. 15.00', odds: { 1: 1.4, X: 9.5, 2: 4.25 } },
+    { id: 'r15-nor-den', round: 15, etiket: 'Semifinaler', home: 'Norge', away: 'Danmark', kickoff: 2, tid: 'fre 18/12 kl. 18.00', odds: { 1: 1.6, X: 9.0, 2: 3.1 } },
+  ],
+  advarsler: [],
+};
+
+async function aabnHem() {
+  mockOpret.mockResolvedValue({ ok: true, data: { ...PLAN, status: HEM_STATUS, nye: [], advarsler: [] } });
+  // Krydstjekket henter kamplisten — her uden hovedrundekampe (intet at sige).
+  mockGetDocs.mockResolvedValue({ docs: [] });
+  render(<FaseKampe game={HEM} />);
+  fireEvent.click(screen.getByRole('button', { name: KNAP_TEKST }));
+  await screen.findByText('Semifinaler: 0 af 2 kampe er lagt ind.');
+}
+const vaerdier = (i) => [
+  screen.getByLabelText(`Dato, kamp ${i}`).value, screen.getByLabelText(`Tid (dansk tid), kamp ${i}`).value,
+  screen.getByLabelText(`Hjemmehold, kamp ${i}`).value, screen.getByLabelText(`Udehold, kamp ${i}`).value,
+];
+
+describe('fletForslag — kildens rækker ind i formularen (ren)', () => {
+  const r = (dato, tid, hjemme, ude) => ({ noegle: Math.random(), dato, tid, hjemme, ude });
+  it('T-K1: en TOM række (kun den forudfyldte dato) erstattes', () => {
+    const { raekker, tilfoejet } = fletForslag([r('2026-12-18', '', '', '')], FORSLAG, 'EHF');
+    expect(tilfoejet).toBe(2);
+    expect(raekker.map(({ dato, tid, hjemme, ude, kilde, tidMangler }) => ({ dato, tid, hjemme, ude, kilde, tidMangler }))).toEqual([
+      { dato: '2026-12-18', tid: '15:00', hjemme: 'Frankrig', ude: 'Sverige', kilde: 'EHF', tidMangler: false },
+      { dato: '2026-12-18', tid: '18:00', hjemme: 'Norge', ude: 'Danmark', kilde: 'EHF', tidMangler: false },
+    ]);
+    // Kun formularens felter — kildens id'er rejser ikke med.
+    for (const x of raekker) {
+      expect(x).not.toHaveProperty('ehfId');
+      expect(x).not.toHaveProperty('kampId');
+    }
+  });
+  it('T-K1: en tastet række bevares felt for felt; et forslag med samme dato og par i OMVENDT retning tilføjes ikke', () => {
+    const tastet = r('2026-12-18', '18:30', 'Danmark', 'Norge');
+    const halv = r('2026-12-18', '', 'Ungarn', '');
+    const { raekker, tilfoejet } = fletForslag([tastet, halv], FORSLAG, 'EHF');
+    expect(tilfoejet).toBe(1);
+    expect(raekker[0]).toBe(tastet);
+    expect(raekker[1]).toBe(halv);
+    expect(raekker.slice(2).map((x) => `${x.hjemme}–${x.ude}`)).toEqual(['Frankrig–Sverige']);
+  });
+  it('intet nyt → rækkerne står urørt (samme liste), også den tomme', () => {
+    const tom = [r('2026-12-18', '', '', '')];
+    expect(fletForslag(tom, [], 'EHF')).toEqual({ raekker: tom, tilfoejet: 0 });
+    expect(fletForslag(tom, [], 'EHF').raekker).toBe(tom);
+    const fuld = [r('2026-12-18', '15:00', 'Sverige', 'Frankrig'), r('2026-12-18', '18:00', 'Danmark', 'Norge')];
+    expect(fletForslag(fuld, FORSLAG, 'EHF').raekker).toBe(fuld);
+  });
+  it('fremmedeRaekker: kun håndtastede, hele rækker i en knockout-fase, hvor kilden HAR forslag, og som ikke er et af dem', () => {
+    const fremmed = r('2026-12-18', '14:00', 'Rumænien', 'Tyskland');
+    const TEKST = 'Rækken Rumænien–Tyskland (fre 18/12) står i semifinalerne, men er ikke en af EHF\'s kampe dér (er det kampen om 5. pladsen?). Fjern den, før du trykker «Vis hvad der oprettes».';
+    expect(fremmedeRaekker(HEM, [fremmed], FORSLAG, 'EHF')).toEqual([TEKST]);
+    // Samme par i omvendt retning er ikke fremmed; en halv række siges ikke.
+    expect(fremmedeRaekker(HEM, [r('2026-12-18', '', 'Danmark', 'Norge'), r('2026-12-18', '', 'Rumænien', '')], FORSLAG, 'EHF')).toEqual([]);
+    // En række med kildens mærke er kildens — den siges ikke.
+    expect(fremmedeRaekker(HEM, [{ ...fremmed, kilde: 'EHF' }], FORSLAG, 'EHF')).toEqual([]);
+    // Ingen forslag i fasen → intet at holde op imod (krydstjekket og serveren tager den).
+    expect(fremmedeRaekker(HEM, [fremmed], [], 'EHF')).toEqual([]);
+    expect(fremmedeRaekker(HEM, [fremmed], [{ ...FORSLAG[0], dato: '2026-12-20' }], 'EHF')).toEqual([]);
+    // Ikke-knockout (hovedrunden) siges ikke.
+    expect(fremmedeRaekker(HEM, [r('2026-12-16', '14:00', 'Rumænien', 'Tyskland')], [{ ...FORSLAG[0], dato: '2026-12-16' }], 'EHF')).toEqual([]);
+  });
+  it('en pladsholder-række bærer tidMangler og tom tid', () => {
+    const { raekker } = fletForslag([], [{ ...FORSLAG[1], tid: '', tidMangler: true }], 'EHF');
+    expect(raekker[0]).toMatchObject({ tid: '', tidMangler: true, kilde: 'EHF' });
+  });
+});
+
+describe('📋 Hent fra EHF (dame-EM)', () => {
+  it('T-K3: knappen hedder præcis «📋 Hent fra EHF»; et klik sender KUN gameId, udfylder rækkerne og opretter intet', async () => {
+    await aabnHem();
+    expect(hentKnapTekst('EHF')).toBe('📋 Hent fra EHF');
+    const knap = screen.getByRole('button', { name: '📋 Hent fra EHF' });
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', faser: ['Semifinaler'], forslag: FORSLAG, meldinger: [] } });
+    fireEvent.click(knap);
+    expect(await screen.findByText('2 kampe udfyldt fra EHF — intet er oprettet. Tjek dem, og tryk «Vis hvad der oprettes».')).toBeInTheDocument();
+    expect(udfyldtTekst(1, 'EHF')).toBe('1 kamp udfyldt fra EHF — intet er oprettet. Tjek dem, og tryk «Vis hvad der oprettes».');
+    expect(mockHent).toHaveBeenCalledTimes(1);
+    expect(mockHent.mock.calls[0]).toEqual([{ gameId: 'hem2026-damer' }]);
+    expect(vaerdier(1)).toEqual(['2026-12-18', '15:00', 'Frankrig', 'Sverige']);
+    expect(vaerdier(2)).toEqual(['2026-12-18', '18:00', 'Norge', 'Danmark']);
+    expect(screen.queryByLabelText('Dato, kamp 3')).toBeNull();
+    expect(screen.getByTestId('fra-kilde-1')).toHaveTextContent('fra EHF');
+    expect(screen.getByTestId('fra-kilde-2')).toHaveTextContent('fra EHF');
+    // Opret-kaldet er KUN statussens tør-kørsel — aldrig dryRun:false, og ingen opret-knap.
+    expect(mockOpret.mock.calls).toEqual([[{ gameId: 'hem2026-damer', kampe: [], dryRun: true }]]);
+    expect(screen.queryByRole('button', { name: /^Opret de/ })).toBeNull();
+    // Den tomme tilstand står IKKE, når der er forslag.
+    expect(screen.queryByText(tomHentTekst('EHF'))).toBeNull();
+  });
+
+  it('T-K5: «Vis» efter Hent sender PRÆCIS de fire felter pr. række (ingen ehfId, kampId eller kilde)', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: FORSLAG, meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    await screen.findByTestId('fra-kilde-2');
+    mockOpret.mockResolvedValueOnce({ ok: true, data: HEM_PLAN });
+    fireEvent.click(screen.getByRole('button', { name: 'Vis hvad der oprettes' }));
+    await screen.findByRole('button', { name: 'Opret de 2 kampe' });
+    expect(mockOpret).toHaveBeenLastCalledWith({
+      gameId: 'hem2026-damer',
+      kampe: [
+        { dato: '2026-12-18', tid: '15:00', hjemme: 'Frankrig', ude: 'Sverige' },
+        { dato: '2026-12-18', tid: '18:00', hjemme: 'Norge', ude: 'Danmark' },
+      ],
+      dryRun: true,
+    });
+    for (const k of mockOpret.mock.calls.at(-1)[0].kampe) expect(Object.keys(k)).toEqual(['dato', 'tid', 'hjemme', 'ude']);
+  });
+
+  it('T-K4: Hent efter en tør-kørsel fjerner «Opret de N kampe» — en gammel plan kan aldrig oprettes oven på nye rækker', async () => {
+    await aabnHem();
+    udfyld(1, { tid: '18:00', hjemme: 'Danmark', ude: 'Norge' });
+    mockOpret.mockResolvedValueOnce({ ok: true, data: HEM_PLAN });
+    fireEvent.click(screen.getByRole('button', { name: 'Vis hvad der oprettes' }));
+    await screen.findByRole('button', { name: 'Opret de 2 kampe' });
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: FORSLAG, meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    expect(screen.queryByRole('button', { name: /^Opret de/ })).toBeNull();
+    // Den tastede Danmark–Norge bevares; Norge–Danmark (samme par) tilføjes ikke.
+    expect(await screen.findByText(udfyldtTekst(1, 'EHF'))).toBeInTheDocument();
+    expect(vaerdier(1)).toEqual(['2026-12-18', '18:00', 'Danmark', 'Norge']);
+    expect(vaerdier(2)).toEqual(['2026-12-18', '15:00', 'Frankrig', 'Sverige']);
+    expect(screen.queryByTestId('fra-kilde-1')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Opret de/ })).toBeNull();
+  });
+
+  it('T-K6: meldingerne står ordret — og den tomme tilstand kun uden både forslag og meldinger', async () => {
+    await aabnHem();
+    const meldinger = ['Semifinalerne har endnu ikke hold hos EHF (2 kampe).', 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale. Tast den ikke ind som semifinale: så bliver 🏆 Semifinalisterne forkerte. Tal med udvikleren.'];
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [], meldinger } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const liste = await screen.findByRole('list', { name: 'Meldinger fra EHF' });
+    expect(within(liste).getAllByRole('listitem').map((li) => li.textContent)).toEqual(meldinger);
+    expect(screen.queryByText(tomHentTekst('EHF'))).toBeNull();
+    expect(screen.queryByText(/udfyldt fra EHF/)).toBeNull();
+    // Rækkerne står urørt: én række med den forudfyldte dato.
+    expect(vaerdier(1)).toEqual(['2026-12-18', '', '', '']);
+    // Intet at hente og intet at sige → den tomme tilstand.
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [], meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    expect(await screen.findByText('EHF har ingen kampe, der mangler at blive lagt ind.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Meldinger fra EHF' })).toBeNull();
+  });
+
+  it('T-K6: serverens fejl står i et rødt mærke, og rækkerne røres ikke', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({ ok: false, error: 'EHF svarede ikke (ehf: ticker svarede 503 for 202612010101061). Prøv igen om lidt — eller læg kampene ind i hånden.' });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const fejl = await screen.findByText(/^EHF svarede ikke/);
+    expect(fejl).toHaveClass('badge--red');
+    expect(fejl.textContent).toBe('EHF svarede ikke (ehf: ticker svarede 503 for 202612010101061). Prøv igen om lidt — eller læg kampene ind i hånden.');
+    expect(vaerdier(1)).toEqual(['2026-12-18', '', '', '']);
+    expect(screen.queryByRole('region', { name: 'Fra EHF' })).toBeNull();
+  });
+
+  it('mens den henter: «Henter fra EHF…», og Hent, Vis og Opret er slået fra', async () => {
+    await aabnHem();
+    let svar;
+    mockHent.mockReturnValueOnce(new Promise((r) => { svar = r; }));
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const henter = await screen.findByRole('button', { name: 'Henter fra EHF…' });
+    expect(henter).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Regner…' })).toBeDisabled();
+    svar({ ok: true, data: { kilde: 'EHF', forslag: [], meldinger: [] } });
+    expect(await screen.findByRole('button', { name: '📋 Hent fra EHF' })).toBeEnabled();
+  });
+
+  it('T-K6: «fra EHF» forsvinder, når DATO eller et HOLD rettes — mærket lyver aldrig om parret', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: FORSLAG, meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    await screen.findByTestId('fra-kilde-2');
+    fireEvent.change(screen.getByLabelText('Hjemmehold, kamp 2'), { target: { value: 'Ungarn' } });
+    expect(screen.queryByTestId('fra-kilde-2')).toBeNull();
+    expect(screen.getByTestId('fra-kilde-1')).toHaveTextContent('fra EHF');
+    fireEvent.change(screen.getByLabelText('Dato, kamp 1'), { target: { value: '2026-12-20' } });
+    expect(screen.queryByTestId('fra-kilde-1')).toBeNull();
+  });
+
+  it('QC bør: en tastet TID bevarer «fra EHF» (datoen og parret er stadig kildens)', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: FORSLAG, meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    await screen.findByTestId('fra-kilde-2');
+    fireEvent.change(screen.getByLabelText('Tid (dansk tid), kamp 2'), { target: { value: '18:15' } });
+    expect(screen.getByTestId('fra-kilde-2')).toHaveTextContent('fra EHF');
+    expect(vaerdier(2)).toEqual(['2026-12-18', '18:15', 'Norge', 'Danmark']);
+  });
+
+  it('QC bør: en HÅNDTASTET række i semifinalerne, der ikke er en af EHF\'s, siges ved Hent — først', async () => {
+    await aabnHem();
+    udfyld(1, { tid: '14:00', hjemme: 'Rumænien', ude: 'Tyskland' });
+    const meldinger = ['Finaledagen: EHF har tiderne (søn 20/12 kl. 15.15 og søn 20/12 kl. 18.00), men endnu ikke holdene (2 kampe).'];
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: FORSLAG, meldinger } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const liste = await screen.findByRole('list', { name: 'Meldinger fra EHF' });
+    expect(within(liste).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Rækken Rumænien–Tyskland (fre 18/12) står i semifinalerne, men er ikke en af EHF\'s kampe dér (er det kampen om 5. pladsen?). Fjern den, før du trykker «Vis hvad der oprettes».',
+      ...meldinger,
+    ]);
+    // Den tastede række står urørt — admin afgør; den fjernes ikke for ham.
+    expect(vaerdier(1)).toEqual(['2026-12-18', '14:00', 'Rumænien', 'Tyskland']);
+  });
+
+  it('QC bør: en PLADSHOLDER-række har holdene og tom tid, mærket «tid mangler hos EHF», og «Vis» er slået fra med en forklaring', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({
+      ok: true,
+      data: { kilde: 'EHF', forslag: [{ ...FORSLAG[1], tid: '', tidMangler: true }], meldinger: ['EHF har holdene Norge–Danmark, men endnu ikke tiden — rækken er udfyldt uden tid. Tast den fra kampprogrammet.'] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    expect(await screen.findByTestId('tid-mangler-1')).toHaveTextContent('⚠ tid mangler hos EHF — tast den fra kampprogrammet');
+    expect(tidManglerTekst('EHF')).toBe('tid mangler hos EHF — tast den fra kampprogrammet');
+    expect(vaerdier(1)).toEqual(['2026-12-18', '', 'Norge', 'Danmark']);
+    expect(screen.getByRole('button', { name: 'Vis hvad der oprettes' })).toBeDisabled();
+    expect(screen.getByTestId('halve-raekker')).toHaveTextContent('Kamp 1 er ikke udfyldt — «Vis hvad der oprettes» kræver dato, tid og begge hold i hver række.');
+    fireEvent.change(screen.getByLabelText('Tid (dansk tid), kamp 1'), { target: { value: '18:00' } });
+    expect(screen.queryByTestId('tid-mangler-1')).toBeNull();
+    // Tiden er tastet fra kampprogrammet; parret er stadig EHF's.
+    expect(screen.getByTestId('fra-kilde-1')).toHaveTextContent('fra EHF');
+    expect(screen.queryByTestId('halve-raekker')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vis hvad der oprettes' })).toBeEnabled();
+  });
+
+  it('alle forslag står allerede i rækkerne → siges, og intet tilføjes', async () => {
+    await aabnHem();
+    udfyld(1, { tid: '15:00', hjemme: 'Sverige', ude: 'Frankrig' });
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [FORSLAG[0]], meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    expect(await screen.findByText(alleredeIRaekkerneTekst('EHF'))).toBeInTheDocument();
+    expect(alleredeIRaekkerneTekst('EHF')).toBe("EHF's kampe står allerede i rækkerne — intet er oprettet.");
+    expect(screen.queryByLabelText('Dato, kamp 2')).toBeNull();
+  });
+});
+
+// QC bør: kildens semifinaler holdt op mod 📊 Grupper — det eneste net under
+// en forkert id-mapning, som hverken datoen eller serverens V9 kan se.
+describe('krydstjek mod stillingen', () => {
+  // Hovedrunden (EHF 10/12 2026) afgjort efter styrke: gruppe I
+  // Norge > Danmark > Ungarn > Rumænien > Spanien > Montenegro, gruppe II
+  // Frankrig > Holland > Sverige > Tyskland > Polen > Kroatien.
+  const STYRKE = ['Norge', 'Danmark', 'Ungarn', 'Rumænien', 'Spanien', 'Montenegro', 'Frankrig', 'Holland', 'Sverige', 'Tyskland', 'Polen', 'Kroatien'];
+  const N = Object.fromEntries(HAANDBOLD_EM2026_DAMER_HOLD.map((t) => [t.hbKode, t.name]));
+  const PAR = [
+    ['DEN', 'ROU', 8], ['HUN', 'ESP', 8], ['MNE', 'NOR', 8], ['DEN', 'NOR', 10], ['MNE', 'ESP', 10], ['HUN', 'ROU', 10],
+    ['MNE', 'ROU', 12], ['HUN', 'DEN', 12], ['NOR', 'ESP', 12], ['MNE', 'DEN', 13], ['HUN', 'NOR', 13], ['ROU', 'ESP', 13],
+    ['GER', 'POL', 9], ['CRO', 'SWE', 9], ['NED', 'FRA', 9], ['GER', 'FRA', 11], ['NED', 'SWE', 11], ['CRO', 'POL', 11],
+    ['NED', 'POL', 13], ['CRO', 'GER', 13], ['FRA', 'SWE', 13], ['NED', 'GER', 14], ['CRO', 'FRA', 14], ['POL', 'SWE', 14],
+  ];
+  const KAMPE = PAR.map(([h, a, round]) => {
+    const hv = STYRKE.indexOf(N[h]) < STYRKE.indexOf(N[a]);
+    return { id: `r${round}-${h.toLowerCase()}-${a.toLowerCase()}`, round, home: N[h], away: N[a], homeGoals: hv ? 30 : 25, awayGoals: hv ? 25 : 30, result: hv ? '1' : '2' };
+  });
+  const raekke = (hjemme, ude, over = {}) => ({ dato: '2026-12-18', tid: '18:00', hjemme, ude, kilde: 'EHF', ...over });
+
+  it('et hold under stregen i sin hovedrundegruppe giver en advarsel; et hold over giver ingen', () => {
+    expect(krydsTjek(HEM, KAMPE, [raekke('Norge', 'Holland')])).toEqual([]);
+    expect(krydsTjek(HEM, KAMPE, [raekke('Norge', 'Rumænien')])).toEqual([
+      'Ifølge stillingen er Rumænien nr. 4 i gruppe I — EHF siger Norge–Rumænien i semifinalerne.',
+    ]);
+    expect(krydsTjek(HEM, KAMPE, [raekke('Ungarn', 'Sverige')])).toEqual([
+      'Ifølge stillingen er Ungarn nr. 3 i gruppe I — EHF siger Ungarn–Sverige i semifinalerne.',
+      'Ifølge stillingen er Sverige nr. 3 i gruppe II — EHF siger Ungarn–Sverige i semifinalerne.',
+    ]);
+  });
+  it('kun kildens rækker i en knockout-fase efter en gruppefase — ikke håndtastede, ikke finaledagen', () => {
+    expect(krydsTjek(HEM, KAMPE, [raekke('Norge', 'Rumænien', { kilde: undefined })])).toEqual([]);
+    expect(krydsTjek(HEM, KAMPE, [raekke('Norge', 'Rumænien', { dato: '2026-12-20' })])).toEqual([]);
+    expect(krydsTjek(HEM, KAMPE, [raekke('Island', 'Norge')])).toEqual([
+      'Ifølge stillingen har Island ingen plads i hovedrunden — EHF siger Island–Norge i semifinalerne.',
+    ]);
+  });
+  it('i panelet: et semifinaleforslag med en treer viser advarslen (kamplisten hentes først nu)', async () => {
+    await aabnHem();
+    mockGetDocs.mockResolvedValue({ docs: KAMPE.map(({ id, ...d }) => ({ id, data: () => d })) });
+    expect(mockGetDocs).not.toHaveBeenCalled();
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [{ ...FORSLAG[1], ude: 'Rumænien', kampId: 'r15-nor-rou' }], meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const liste = await screen.findByRole('list', { name: 'Krydstjek mod stillingen' });
+    expect(liste.textContent).toBe('⚠ Ifølge stillingen er Rumænien nr. 4 i gruppe I — EHF siger Norge–Rumænien i semifinalerne.');
+    expect(mockGetDocs).toHaveBeenCalledTimes(1);
+  });
+  it('QC bør: krydstjekket BLIVER, når admin taster tiden i en pladsholder-række (den sandsynlige 16-17/12-tilstand)', async () => {
+    await aabnHem();
+    mockGetDocs.mockResolvedValue({ docs: KAMPE.map(({ id, ...d }) => ({ id, data: () => d })) });
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [{ ...FORSLAG[0], hjemme: 'Ungarn', ude: 'Sverige', tid: '', tidMangler: true }], meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    const ADV = '⚠ Ifølge stillingen er Ungarn nr. 3 i gruppe I — EHF siger Ungarn–Sverige i semifinalerne.⚠ Ifølge stillingen er Sverige nr. 3 i gruppe II — EHF siger Ungarn–Sverige i semifinalerne.';
+    expect((await screen.findByRole('list', { name: 'Krydstjek mod stillingen' })).textContent).toBe(ADV);
+    fireEvent.change(screen.getByLabelText('Tid (dansk tid), kamp 1'), { target: { value: '15:00' } });
+    expect(screen.getByRole('list', { name: 'Krydstjek mod stillingen' }).textContent).toBe(ADV);
+    expect(screen.getByRole('button', { name: 'Vis hvad der oprettes' })).toBeEnabled();
+  });
+
+  it('i panelet: et forslag på finaledagen (fasen før er knockout) henter IKKE kamplisten — intet at krydstjekke', async () => {
+    await aabnHem();
+    mockHent.mockResolvedValueOnce({ ok: true, data: { kilde: 'EHF', forslag: [{ ...FORSLAG[1], dato: '2026-12-20', kampId: 'r16-nor-den' }], meldinger: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '📋 Hent fra EHF' }));
+    await screen.findByTestId('fra-kilde-1');
+    expect(mockGetDocs).not.toHaveBeenCalled();
+    expect(screen.queryByRole('list', { name: 'Krydstjek mod stillingen' })).toBeNull();
   });
 });

@@ -1,0 +1,60 @@
+{
+ "matchId": "202612010101037",
+ "lineup": {
+  "matchID": "202612010101037",
+  "venue": {
+   "date": {
+    "utc": "2026-12-10T16:30:00Z",
+    "local": "2026-12-10T18:30:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Main Round",
+    "shortName": "MR"
+   },
+   "group": {
+    "name": "I"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "nationAbbreviation": "DEN",
+    "name": "Denmark"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "nationAbbreviation": "ROU",
+    "name": "Romania"
+   }
+  }
+ },
+ "livescores": [
+  {
+   "matchID": "202612010101037",
+   "matchStats": {
+    "time": "-",
+    "phase": "-",
+    "state": 0
+   },
+   "spielzeitID": 0,
+   "_version": 1311853
+  }
+ ],
+ "events": [
+  {
+   "phaseScores": [
+    {
+     "periodId": 0,
+     "period": "C",
+     "name": "current",
+     "scoreA": 0,
+     "scoreB": 0,
+     "order": 0,
+     "clockState": "STOPPED"
+    }
+   ]
+  }
+ ]
+}

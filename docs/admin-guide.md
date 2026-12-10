@@ -184,8 +184,9 @@ Liga-admin følger med at have oprettet ligaen.
 - **📥 Læg næste fases kampe ind** — på en turnering med fasekalender (i dag
   Håndbold-VM 2027 og dame-EM 2026), så længe den er Åben eller I gang, lige efter ✍️.
   Hovedrundens og knockout-fasernes kampe findes først, når holdene kendes, og
-  der er ingen kilde, der henter dem — de lægges ind her. Se *Næste fases
-  kampe* under Resultater.
+  de lægges ind her. For dame-EM kan rækkerne **udfyldes fra EHF** med
+  **📋 Hent fra EHF** inde i panelet — den opretter intet selv. Se *Næste
+  fases kampe* under Resultater.
 - **🔐 Genopbyg liga-adgang til stillingen** — kun nødvendig, hvis stillingen
   står tom. Se [drift.md](drift.md).
 
@@ -441,13 +442,45 @@ siger da "ret kickoff" i stedet.
 ### Næste fases kampe — 📥 Læg næste fases kampe ind
 
 En turnering kender kun sin første fase, når den oprettes. Hovedrundens og
-knockout-fasernes kampe lægges ind her, når holdene kendes — knappen henter
-intet; du taster det, IHF og TV viser. Den står under **Admin → 🗓️
-Spil-tidsplan**, lige efter ✍️, på en turnering med fasekalender, så længe den
-er **Åben** eller **I gang**. Superligaen og Premier League har den ikke.
+knockout-fasernes kampe lægges ind her, når holdene kendes — for Håndbold-VM
+2027 taster du det, kampprogrammet og TV viser; for **dame-EM** kan rækkerne
+udfyldes fra EHF (trin 1b). Den står under **Admin → 🗓️ Spil-tidsplan**, lige
+efter ✍️, på en turnering med fasekalender, så længe den er **Åben** eller
+**I gang**. Superligaen og Premier League har den ikke.
 
 1. Åbn panelet. Øverst står serverens status: hvor mange af fasens kampe der
    er lagt ind, og hvilke dage der mangler kampe og stadig kan få dem.
+1b. **Kun dame-EM: 📋 Hent fra EHF** udfylder rækkerne fra EHF's ticker —
+   dato, tid i dansk tid og de to hold, med EHF's hjemmehold først. **Den
+   opretter intet**: der står «N kampe udfyldt fra EHF — intet er oprettet», og
+   du skal stadig trykke **Vis hvad der oprettes** og **Opret** (trin 3-4) med
+   alle serverens kontroller. Den henter kun faser med dage, der mangler kampe
+   og stadig er åbne. Tomme rækker erstattes; rækker, du selv har tastet i,
+   står urørt. En række fra EHF har mærket **fra EHF**, til du retter datoen
+   eller et hold — en tid, du taster (fx fra kampprogrammet), bevarer mærket
+   og advarslen mod stillingen nedenfor.
+   Hvor EHF ikke kan bruges, står en **melding** i stedet for en række:
+   - «Semifinalerne har endnu ikke hold hos EHF» — prøv igen, når holdene er
+     kendt (EHF skriver dem først efter hovedrunden);
+   - «EHF har holdene X–Y, men endnu ikke tiden» — rækken er udfyldt **uden
+     tid** og mærket «tid mangler hos EHF»; tast tiden fra kampprogrammet
+     (den daglige kickoff-synk retter den bagefter, hvis EHF siger andet);
+   - en kode, en dato eller en EHF-fase, der ikke passer, eller en dag, der er
+     gået i gang;
+   - «Semifinalerne indeholder allerede X–Y, som ikke er en af EHF's kampe …» —
+     så foreslås **ingen** kampe i fasen. Tal med udvikleren;
+   - «Rækken X–Y (fre 18/12) står i semifinalerne, men er ikke en af EHF's
+     kampe dér …» — en række, du selv har tastet, men endnu ikke oprettet.
+     Fjern den, før du trykker Vis. (Serveren ser kun oprettede kampe; her er
+     panelet det eneste, der siger det.)
+   **Kampen om 5. pladsen (fre 18/12) hentes aldrig** — den er ikke en
+   semifinale. Læg den heller ikke ind som semifinale i hånden: semifinalernes
+   runde har plads til præcis to kampe, og den 5.-plads-kamp + én semifinale
+   gør fasen «hel», så 🏆 Semifinalisterne skrives med to forkerte hold på
+   stillingen. Står en semifinale-række fra EHF med et hold, der ifølge 📊
+   Grupper er nr. 3 eller lavere i sin hovedrundegruppe, står det som en
+   advarsel under rækkerne («Ifølge stillingen er X nr. 3 i gruppe I — EHF
+   siger …»); tjek det, før du trykker Vis.
 2. Tast hver kamp: **dato**, **tid i dansk tid** og de to hold fra spillets
    holdliste. **＋ Tilføj kamp** giver en række til (med samme dato). I en
    runde over flere datoer (kvartfinalerne: tir 26/1 og ons 27/1) står datoen
