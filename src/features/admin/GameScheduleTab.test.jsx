@@ -45,6 +45,7 @@ vi.mock('./adminActions', () => ({
   callFrigivFacitTilSynk: vi.fn(),
   callOpretFaseKampe: vi.fn().mockResolvedValue({ ok: true, data: { status: { linjer: [], aabneDage: [], faser: [] }, nye: [], fejl: [], advarsler: [] } }),
   callRetFaseKampKickoff: vi.fn(),
+  callHentFaseKampe: vi.fn(),
 }));
 
 // Kamplisten til rundevælgeren hentes med getDocs — den hentes FØRST når

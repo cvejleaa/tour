@@ -998,7 +998,9 @@ function GameRow({ game }) {
           0b). Gate't på evnen forventerFaseKampe (åbent/igangværende kampspil
           med gyldig fasekalender) — samme helper som callablen, Drift-kortet
           og sweep'et. Superligaen og Premier League har ingen kalender og får
-          den ikke. */}
+          den ikke. Har spillet en kilde til næste fases kampe (faseKampKilde,
+          i dag dame-EM fra EHF), står «📋 Hent fra …» INDE i panelet, ved
+          rækkerne den udfylder — ikke her: den opretter intet selv. */}
       {forventerFaseKampe(game) && <FaseKampe game={game} />}
 
       {/* ⚽ Synk kampdetaljer nu — halvleg, målscorere og tilskuertal, og

@@ -125,7 +125,10 @@ lige efter ✍️ — se docs/admin-guide.md, *Næste fases kampe*). Den oprette
 kun nye kampe (create-only — en eksisterende kamp overskrives aldrig), priser
 dem af den levende Elo med sportens loft, kræver at holdene var med i fasen
 før (og ved knockout: at de vandt), og afregner puljen med det samme, når
-semifinalerne bliver hele. Glemmes en dag, melder Drift-alarmen
+semifinalerne bliver hele. For dame-EM kan rækkerne udfyldes med
+**📋 Hent fra EHF** i samme panel (forslag fra EHF's ticker — opretter intet;
+tør-kørslen og alle serverens regler gælder som ved håndtastning, se
+*Dame-EM 2026* nedenfor). Glemmes en dag, melder Drift-alarmen
 **«Kampe mangler i næste fase»** sig kl. 12 dagen før — en fases første dag
 dog først, når fasen før er afgjort (se nedenfor).
 
@@ -436,6 +439,20 @@ kampen. Det efterprøves ved hvert svar, så et forkert id kan ikke skrive noget
 Findes et id ikke, får kampen hverken live eller facit — strandet-alarmen
 melder den, og facit sættes med ✍️. Når hovedrundens id'er er synlige
 (efter 9/12), kan de pinnes i `ehfKampe.js` i en lille PR.
+
+**📋 Hent fra EHF** (📥-panelet, 10/12 2026) bruger sit EGET katalog i
+`ehfKampe.js` (`EHF_FASE_KATALOG`, nøglet på spillet): 037-060 hovedrunden,
+061-062 semifinalerne, 064-065 finaledagen — og **063 (kampen om 5. pladsen)
+spørges aldrig**. Hvert id har sit EHF-fasenavn pinnet («Main Round»,
+«Semi-finals», «Placement Match 3/4», «Final»); svarer EHF med et andet, giver
+id'et ingen række, kun en melding (fail-closed — har EHF nummereret om, kan
+5.-plads-kampen aldrig blive foreslået som semifinale). Callablen
+`hentFaseKampeFraKilde` skriver intet. **Pris pr. tryk:** kun faser med åbne
+dage, der mangler kampe: normalt 4 kald (semifinaler + finaledag), op til 24,
+hvis bare én hovedrundedag mangler (hele hovedrunden spørges), 4 ad gangen og
+10 s timeout hver. **Fejl** står i panelet (rødt mærke eller en melding pr.
+id) og i Cloud-loggen (`hentFaseKampeFraKilde`, `ehf: hentFaseKampe … fejlede`).
+Intet skemalagt maskineri, så intet Drift-kort — knappen er selv udløseren.
 
 **Facit.** Gruppe- og hovedrundekampe: slutstillingen («Match ended»).
 Knockout: stillingen efter 60 min («2nd half ended»); afviger slutstillingen,

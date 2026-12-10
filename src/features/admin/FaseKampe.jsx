@@ -9,8 +9,23 @@
  * (src/lib/facit.js, delt med callablen, Drift-kortet og sweep'et). Ikke
  * sporten og ikke fravær af synk.
  *
- * ORDLYD: «Læg … ind», aldrig «Hent» — knappen henter intet; ejeren taster det,
- * IHF og TV viser. Den bliver til «Hent», når en kilde findes (D9b).
+ * ORDLYD: panelet hedder stadig «Læg … ind» — det er DET, det gør. For et spil
+ * UDEN kilde (Håndbold-VM 2027) står ordet «Hent» ingen steder: ejeren taster
+ * det, kampprogrammet og TV viser.
+ *
+ * 📋 HENT FRA EHF (10/12 2026, ejerens ønske) — kun for et spil med et
+ * fase-katalog hos kilden (faseKampKilde, nøglet på SPILLET: i dag dame-EM).
+ * Knappen UDFYLDER rækkerne (fletForslag: tomme rækker erstattes, tastede
+ * bevares) og opretter INTET: den nulstiller en gammel plan, kalder aldrig
+ * opret-kaldet, og rækkerne går gennem samme tør-kørsel og samme serverregler
+ * som håndtastede. Serveren (functions-platform/faseForslag.js) melder i
+ * stedet for at udfylde, når den ikke kan stå inde for en række (ingen hold,
+ * en anden fase hos EHF, en fremmed kamp i en knockout-fase …). En række
+ * fra kilden bærer mærket «fra EHF», til et felt rettes. Emojien er 📋, ikke
+ * ⬇️: ⬇️ er «Synk resultater nu» på samme fane, og den SKRIVER (QC).
+ * KRYDSTJEK: et forslag i en knockout-fase efter en gruppefase holdes op mod
+ * 📊 Grupper (grupperOversigt) — det eneste net under en forkert id-mapning,
+ * som hverken datoen eller serverens V9 kan se.
  *
  * FORMULAREN (ejerens valg 3/11): dato, tid i DANSK tid og to rullelister fra
  * spillets egen holdliste. Klienten fortolker intet: den sender felterne, og
@@ -32,15 +47,16 @@
  * kan ikke vide, om kampen er tirsdagens eller onsdagens, og en 27/1-kamp
  * tastet som 26/1 ville lukke for tips et døgn for tidligt. Ejeren vælger.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGameRounds } from './useGameRounds';
-import { callOpretFaseKampe, callRetFaseKampKickoff } from './adminActions';
+import { callOpretFaseKampe, callRetFaseKampKickoff, callHentFaseKampe } from './adminActions';
 import { fmtDec } from '../../lib/daNum';
 import { formatKickoff } from '../../lib/daDate';
-import { harKickoffSynk } from '../games/spilEvner';
+import { harKickoffSynk, faseKampKilde } from '../games/spilEvner';
 import {
-  rundeEtiket, rundeDatoer, rundeForDato, kbhDato, kortDato,
+  rundeEtiket, rundeDatoer, rundeForDato, kbhDato, kortDato, faseFor,
 } from '../../lib/faser';
+import { grupperOversigt } from '../../lib/grupper';
 
 export const KNAP_TEKST = '📥 Læg næste fases kampe ind';
 // Står ordret i panelet OG i confirm — testen binder den.
@@ -53,10 +69,103 @@ export const FORKLARING = 'Tast dato og tid i dansk tid (som turneringens kamppr
 // kilden siger noget andet. Står i panelet OG i confirm (QC bør 5).
 export const SYNK_OVERSKRIVER = 'Spillets kamptider følger kilden: den daglige kickoff-synk kl. 06.10 overskriver en tid, du retter her, hvis kilden næste morgen siger noget andet. Ret derfor kun til en tid, kilden også viser.';
 
+// 📋 Hent fra kilden — teksterne står ordret i panelet (testen binder dem).
+export const hentKnapTekst = (kilde) => `📋 Hent fra ${kilde}`;
+export const henterTekst = (kilde) => `Henter fra ${kilde}…`;
+export const udfyldtTekst = (n, kilde) => `${n} ${n === 1 ? 'kamp' : 'kampe'} udfyldt fra ${kilde} — intet er oprettet. Tjek dem, og tryk «Vis hvad der oprettes».`;
+export const alleredeIRaekkerneTekst = (kilde) => `${kilde}'s kampe står allerede i rækkerne — intet er oprettet.`;
+export const tomHentTekst = (kilde) => `${kilde} har ingen kampe, der mangler at blive lagt ind.`;
+export const tidManglerTekst = (kilde) => `tid mangler hos ${kilde} — tast den fra kampprogrammet`;
+
 // Hver række får sin egen nøgle, så React ikke flytter indtastningen, når en
-// række fjernes. Nøglen sendes ikke til serveren (se kampeTilServer).
+// række fjernes. Nøglen sendes ikke til serveren (se kampeTilServer) — og
+// heller ikke en forslagsrækkes `kilde`/`tidMangler`.
 let naesteNoegle = 1;
 const tomRaekke = (dato = '') => ({ noegle: naesteNoegle++, dato, tid: '', hjemme: '', ude: '' });
+
+const parNoegle = (a, b) => [a, b].sort().join('|');
+
+/**
+ * Flet kildens forslag ind i formularens rækker. Ren.
+ *   - en TOM række (ingen tid og ingen hold — datoen tæller ikke, den er
+ *     forudfyldt) erstattes;
+ *   - en række, admin har tastet i, bevares uændret;
+ *   - et forslag, hvis dato og par (i vilkårlig retning) allerede står i en
+ *     række, tilføjes ikke.
+ * Tilføjes intet, står rækkerne urørt.
+ * @returns {{raekker: Array<object>, tilfoejet: number}}
+ */
+export function fletForslag(raekker, forslag, kilde) {
+  const beholdt = raekker.filter((r) => r.tid || r.hjemme || r.ude);
+  const ud = [...beholdt];
+  let tilfoejet = 0;
+  for (const f of forslag || []) {
+    if (ud.some((r) => r.dato === f.dato && parNoegle(r.hjemme, r.ude) === parNoegle(f.hjemme, f.ude))) continue;
+    ud.push({
+      noegle: naesteNoegle++, dato: f.dato, tid: f.tid || '', hjemme: f.hjemme, ude: f.ude, kilde, tidMangler: f.tidMangler === true,
+    });
+    tilfoejet += 1;
+  }
+  return tilfoejet ? { raekker: ud, tilfoejet } : { raekker, tilfoejet: 0 };
+}
+
+/**
+ * Knockout-fasen efter en GRUPPEFASE, en dato hører til — { fase, foer } —
+ * eller null. Kun dér kan stillingen krydstjekke kildens hold.
+ */
+function knockoutEfterGruppe(game, dato) {
+  const fase = faseFor(game, rundeForDato(game, dato));
+  if (!fase?.knockout) return null;
+  const i = (game.faser || []).findIndex((f) => f.navn === fase.navn);
+  const foer = i > 0 ? game.faser[i - 1] : null;
+  if (!foer || foer.knockout) return null;
+  return { fase, foer };
+}
+
+/**
+ * KRYDSTJEK (QC bør): kildens rækker i en knockout-fase efter en gruppefase
+ * holdt op mod 📊 Grupper — er begge hold blandt de `videre` første i deres
+ * gruppe? Uenigheden siges; den afgør intet (den faktiske afgørelse vinder).
+ * Ren. @returns {string[]}
+ */
+export function krydsTjek(game, kampe, raekker) {
+  const oversigt = grupperOversigt(game, kampe);
+  const ud = [];
+  for (const r of raekker) {
+    if (!r.kilde) continue;
+    const k = knockoutEfterGruppe(game, r.dato);
+    const gf = k && oversigt.find((o) => o.fase === k.foer.navn);
+    if (!gf) continue;
+    const siger = `${r.kilde} siger ${r.hjemme}–${r.ude} i ${k.fase.bestemt.toLowerCase()}`;
+    for (const hold of [r.hjemme, r.ude]) {
+      const g = gf.grupper.find((x) => x.hold.includes(hold));
+      if (!g) {
+        ud.push(`Ifølge stillingen har ${hold} ingen plads i ${(k.foer.bestemt || k.foer.navn).toLowerCase()} — ${siger}.`);
+        continue;
+      }
+      if (!g.raekker) continue;
+      const plads = g.raekker.findIndex((x) => x.teamName === hold) + 1;
+      if (plads > gf.videre) ud.push(`Ifølge stillingen er ${hold} nr. ${plads} i gruppe ${g.navn} — ${siger}.`);
+    }
+  }
+  return ud;
+}
+
+/** Krydstjekket i panelet — kamplisten hentes først, når et forslag kalder på det. */
+function KrydsTjek({ game, raekker }) {
+  const { kampe, henter, fejl } = useGameRounds(game.id);
+  if (henter) return null;
+  if (fejl) {
+    return <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', color: 'var(--c-muted)' }}>Krydstjekket mod stillingen kunne ikke køre: {fejl}</p>;
+  }
+  const adv = krydsTjek(game, kampe, raekker);
+  if (!adv.length) return null;
+  return (
+    <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.2rem', fontSize: '0.85rem' }} aria-label="Krydstjek mod stillingen">
+      {adv.map((a) => <li key={a}>⚠ {a}</li>)}
+    </ul>
+  );
+}
 
 /** Rundens datoer som liste ('YYYY-MM-DD'), første til sidste — [] uden kalender. */
 export function rundensDatoListe(game, round) {
@@ -236,8 +345,14 @@ function Panel({ game, onSkrevet }) {
   const [raekker, setRaekker] = useState([tomRaekke()]);
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [henter, setHenter] = useState(false);
+  const [hentet, setHentet] = useState(null);
   const [msg, setMsg] = useState(null);
   const [visRet, setVisRet] = useState(false);
+  const kilde = faseKampKilde(game);
+  // Rækkerne, som de står, NÅR svaret kommer — ikke som de stod ved klikket.
+  const raekkerRef = useRef(raekker);
+  raekkerRef.current = raekker;
   const hold = (Array.isArray(game.teams) ? game.teams : [])
     .map((t) => t?.name).filter((n) => typeof n === 'string').sort((a, b) => a.localeCompare(b, 'da'));
 
@@ -259,11 +374,34 @@ function Panel({ game, onSkrevet }) {
   }, [game.id]);
 
   const nulstil = () => { setPlan(null); setMsg(null); };
+  // Et rettet felt fjerner kildens mærke — så lyver «fra EHF» aldrig.
   const ret = (i, felt, v) => {
-    setRaekker((rs) => rs.map((r, j) => (j === i ? { ...r, [felt]: v } : r)));
+    setRaekker((rs) => rs.map((r, j) => {
+      if (j !== i) return r;
+      const rest = { ...r, [felt]: v };
+      delete rest.kilde;
+      delete rest.tidMangler;
+      return rest;
+    }));
     nulstil();
   };
-  const udfyldt = raekker.length > 0 && raekker.every((r) => r.dato && r.tid && r.hjemme && r.ude);
+  const komplet = (r) => r.dato && r.tid && r.hjemme && r.ude;
+  const udfyldt = raekker.length > 0 && raekker.every(komplet);
+  // QC (KAN): «Vis» er slået fra, til hver række er udfyldt — sig hvilke.
+  const begyndt = raekker.some((r) => r.tid || r.hjemme || r.ude);
+  const halve = begyndt ? raekker.map((r, i) => (komplet(r) ? null : i + 1)).filter(Boolean) : [];
+
+  async function hent() {
+    setBusy(true); setHenter(true); nulstil(); setHentet(null);
+    const res = await callHentFaseKampe({ gameId: game.id });
+    setBusy(false); setHenter(false);
+    if (!res.ok) { setMsg({ kind: 'err', text: res.error }); return; }
+    const forslag = Array.isArray(res.data?.forslag) ? res.data.forslag : [];
+    const meldinger = Array.isArray(res.data?.meldinger) ? res.data.meldinger : [];
+    const flet = fletForslag(raekkerRef.current, forslag, kilde);
+    setRaekker(flet.raekker);
+    setHentet({ forslag: forslag.length, tilfoejet: flet.tilfoejet, meldinger });
+  }
 
   async function vis() {
     setBusy(true); nulstil();
@@ -308,7 +446,7 @@ function Panel({ game, onSkrevet }) {
         </ul>
       )}
       {raekker.map((r, i) => (
-        <div key={r.noegle} className="flex items-center" style={{ gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
+        <div key={r.noegle} className="flex items-center" style={{ gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.3rem' }} data-testid={`raekke-${i + 1}`}>
           <input type="date" aria-label={`Dato, kamp ${i + 1}`} value={r.dato} onChange={(e) => ret(i, 'dato', e.target.value)} />
           <input type="time" aria-label={`Tid (dansk tid), kamp ${i + 1}`} value={r.tid} onChange={(e) => ret(i, 'tid', e.target.value)} />
           <select className="select" aria-label={`Hjemmehold, kamp ${i + 1}`} value={r.hjemme} onChange={(e) => ret(i, 'hjemme', e.target.value)}>
@@ -323,9 +461,21 @@ function Panel({ game, onSkrevet }) {
           {raekker.length > 1 && (
             <button className="btn btn--ghost btn--sm" aria-label={`Fjern kamp ${i + 1}`} onClick={() => { setRaekker((rs) => rs.filter((_, j) => j !== i)); nulstil(); }}>✕</button>
           )}
+          {r.kilde && <span className="badge" data-testid={`fra-kilde-${i + 1}`}>fra {r.kilde}</span>}
+          {r.tidMangler && <span style={{ fontSize: '0.85rem' }} data-testid={`tid-mangler-${i + 1}`}>⚠ {tidManglerTekst(r.kilde)}</span>}
         </div>
       ))}
+      {halve.length > 0 && (
+        <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem', color: 'var(--c-muted)' }} data-testid="halve-raekker">
+          {halve.length === 1 ? `Kamp ${halve[0]} er` : `Kamp ${halve.join(', ')} er`} ikke udfyldt — «Vis hvad der oprettes» kræver dato, tid og begge hold i hver række.
+        </p>
+      )}
       <div className="flex items-center" style={{ gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+        {kilde && (
+          <button className="btn btn--ghost btn--sm" onClick={hent} disabled={busy || !status}>
+            {henter ? henterTekst(kilde) : hentKnapTekst(kilde)}
+          </button>
+        )}
         <button className="btn btn--ghost btn--sm" onClick={() => { setRaekker((rs) => [...rs, tomRaekke(forudfyldDato(game, rs[rs.length - 1]?.dato))]); nulstil(); }}>
           ＋ Tilføj kamp
         </button>
@@ -338,6 +488,21 @@ function Panel({ game, onSkrevet }) {
           </button>
         )}
       </div>
+      {hentet && (
+        <div role="region" aria-label={`Fra ${kilde}`} style={{ marginTop: '0.4rem', fontSize: '0.85rem' }}>
+          {hentet.tilfoejet > 0 && <p className="badge badge--green" style={{ margin: 0 }}>{udfyldtTekst(hentet.tilfoejet, kilde)}</p>}
+          {hentet.forslag > 0 && hentet.tilfoejet === 0 && <p style={{ margin: 0 }}>{alleredeIRaekkerneTekst(kilde)}</p>}
+          {/* Den tomme tilstand KUN uden både forslag og meldinger — ellers
+              modsiger den «Semifinalerne har endnu ikke hold» lige under sig (QC). */}
+          {hentet.forslag === 0 && hentet.meldinger.length === 0 && <p style={{ margin: 0 }}>{tomHentTekst(kilde)}</p>}
+          {hentet.meldinger.length > 0 && (
+            <ul style={{ margin: '0.3rem 0 0', paddingLeft: '1.2rem' }} aria-label={`Meldinger fra ${kilde}`}>
+              {hentet.meldinger.map((m) => <li key={m}>{m}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+      {raekker.some((r) => r.kilde && knockoutEfterGruppe(game, r.dato)) && <KrydsTjek game={game} raekker={raekker} />}
       {plan && <Plan plan={plan} />}
       {msg && <p className={`badge ${msg.kind === 'ok' ? 'badge--green' : 'badge--red'}`} style={{ marginTop: '0.4rem' }}>{msg.text}</p>}
 
