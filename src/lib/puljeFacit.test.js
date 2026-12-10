@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   alleKampeSpillet, facitFase, faseHold, rundeFacit, puljeKanAfregnes, puljeKonfigFejl,
-  puljeFaseFejl, rundePuljeDato, rundePuljeTekster,
+  puljeFaseFejl, puljeSeedFejl, rundePuljeDato, rundePuljeTekster,
 } from './puljeFacit';
 import { puljeKonfig } from './superligaScoring';
 import {
@@ -347,5 +347,32 @@ describe('rundePuljeDato og den forsinkede tekst', () => {
       expect(rundePuljeTekster(HVM, K, t).afgoeres)
         .toBe('Puljen afgøres, når semifinalerne er lagt ind — de spilles fredag 29. januar.');
     }
+  });
+});
+
+// SEEDETS VAGT (scripts/seed-games.mjs afviser HELE kørslen ved én fejl).
+// Den er også bundet i scripts/games.test.mjs og functions-platform — her står
+// den lokalt ved sin egen kilde, så en mutation, der tager pladserne til
+// placeringskampe ud af vagten, er rød i src/lib alene (Test Manager kan).
+describe('puljeSeedFejl — seedets vagt', () => {
+  const SPIL = Object.freeze({ ...HVM, pulje: { ...RUNDE_PULJE, maksStartRunde: 1 } });
+
+  it('afviser en ugyldig plads til en placeringskamp — ikke kun puljens egne fejl', () => {
+    expect(puljeSeedFejl(SPIL)).toEqual([]);
+    // TEST_FASER: semifinalerne er runde 16 (én runde, antalKampe 2).
+    expect(puljeSeedFejl({ ...SPIL, placeringskampe: [{ runde: 16, placering: 5 }] })).toEqual([]);
+    expect(puljeSeedFejl({ ...SPIL, placeringskampe: [{ runde: 16, placering: 4 }] }))
+      .toEqual(['placeringskamp 1: placering skal være et ulige heltal ≥ 5 (3 er bronzen — en almindelig kamp)']);
+    expect(puljeSeedFejl({ ...SPIL, placeringskampe: { runde: 16, placering: 5 } }))
+      .toEqual(['placeringskampe skal være en liste']);
+    // Nødudvejen (docs/drift.md): en tom liste er «ingen pladser».
+    expect(puljeSeedFejl({ ...SPIL, placeringskampe: [] })).toEqual([]);
+  });
+
+  it('puljens egne fejl og pladsernes fejl står ved siden af hinanden', () => {
+    const fejl = puljeSeedFejl({ ...SPIL, pulje: RUNDE_PULJE, placeringskampe: 'x' });
+    expect(fejl).toContain('placeringskampe skal være en liste');
+    expect(fejl).toContain('maksStartRunde skal sættes eksplicit på en runde-pulje (ejerens valg — håndbold-VM: 1)');
+    expect(fejl).toHaveLength(2);
   });
 });

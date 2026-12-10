@@ -206,9 +206,11 @@ export async function callSaetFacitManuelt({
  * eksplicit `dryRun: false` opretter. Tør-kørslen svarer med kampene (dag,
  * hold, tid i dansk tid, odds), fejl pr. linje, advarsler, serverens status
  * og et aftryk, som skrive-kaldet SKAL sende med.
- * `kampe`: [{dato:'YYYY-MM-DD', tid:'HH:MM' (dansk tid), hjemme, ude}] —
- * holdnavnene fra spillets holdliste. Klienten fortolker intet; serveren
- * validerer alt.
+ * `kampe`: [{dato:'YYYY-MM-DD', tid:'HH:MM' (dansk tid), hjemme, ude,
+ * placeringskamp?: number|null}] — holdnavnene fra spillets holdliste;
+ * `placeringskamp` (fx 5) mærker kampen om 5. pladsen i semifinalernes runde
+ * (rækkens vælger), null/udeladt er en almindelig kamp. Klienten fortolker
+ * intet; serveren validerer alt (V13).
  * Timeout matcher serverens timeoutSeconds: 120.
  */
 export async function callOpretFaseKampe({ gameId, kampe = [], aftryk = null, dryRun = true } = {}) {
@@ -226,7 +228,8 @@ export async function callOpretFaseKampe({ gameId, kampe = [], aftryk = null, dr
  * skriver intet; rækkerne går gennem callOpretFaseKampe's tør-kørsel som
  * håndtastede. Kun gameId sendes — serveren vælger selv kilde, faser og id'er.
  * Svar: { kilde, faser, forslag: [{dato, tid, hjemme, ude, kampId, ehfId,
- * etiket, tidMangler}], meldinger: [tekst] }.
+ * etiket, tidMangler, placeringskamp?}], meldinger: [tekst] } —
+ * `placeringskamp` står kun på kildens placeringskamp (fx 5), fra kataloget.
  * Timeout matcher serverens timeoutSeconds: 120.
  */
 export async function callHentFaseKampe({ gameId } = {}) {

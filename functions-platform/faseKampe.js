@@ -530,7 +530,9 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
     // V13 (i): et mærke skal ramme en ledig plads i sin runde.
     const placering = k?.placeringskamp ?? null;
     if (placering != null) {
-      if (!Number.isInteger(placering)) return f('rækkens placering er ugyldig — vælg den igen i rækkens vælger');
+      // Loftet holder fejlteksten læselig («kampen om 1e+300. pladsen» blev
+      // ekkoet tilbage — Security kan); feltet var afvist i forvejen.
+      if (!Number.isInteger(placering) || placering < 1 || placering > 99) return f('rækkens placering er ugyldig — vælg den igen i rækkens vælger');
       if (!placeringerIRunde(game, runde).includes(placering)) {
         return f(`${rundeEtiket(game, runde)} har ingen plads til ${placeringTekst(placering)} — vælg «${fase.bestemt}» i rækkens vælger, eller ret datoen`);
       }

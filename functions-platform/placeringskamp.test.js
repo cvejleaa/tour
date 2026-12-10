@@ -246,6 +246,14 @@ describe('V13 — serveren afviser en umærket kamp om 5. pladsen (test 2)', () 
     // Et mærke, der ikke er et heltal.
     expect(fejlTekster(planFaseKampe(g, MR, [k('2026-12-18', '15:00', 'Rumænien', 'Tyskland', '5')], NU)))
       .toEqual(['rækkens placering er ugyldig — vælg den igen i rækkens vælger']);
+    // Et heltal uden for 1-99 ekkoes ikke tilbage som «kampen om 1e+300. pladsen»
+    // (Security kan) — og hverken 0 eller 99/100-grænsen glider over i pladsteksten.
+    for (const p of [1e300, 100, 0, -5]) {
+      expect(fejlTekster(planFaseKampe(g, MR, [k('2026-12-18', '15:00', 'Rumænien', 'Tyskland', p)], NU)), String(p))
+        .toEqual(['rækkens placering er ugyldig — vælg den igen i rækkens vælger']);
+    }
+    expect(fejlTekster(planFaseKampe(g, MR, [k('2026-12-18', '15:00', 'Rumænien', 'Tyskland', 99)], NU)))
+      .toEqual(['Semifinaler har ingen plads til kampen om 99. pladsen — vælg «Semifinalerne» i rækkens vælger, eller ret datoen']);
     // null er en almindelig kamp (klienten sender den for «En af semifinalerne»).
     expect(planFaseKampe(g, MR, [{ ...SEMI1, placeringskamp: null }, { ...SEMI2, placeringskamp: null }, FEMTE], NU).fejl).toEqual([]);
   });

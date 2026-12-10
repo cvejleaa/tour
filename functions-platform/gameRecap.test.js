@@ -997,6 +997,8 @@ describe('Runde-Botten med fasekalender', () => {
     expect(sys.split(PLACERING_FORKLARING).length).toBe(2);
     expect(PLACERING_FORKLARING).toContain('Skriv ALDRIG "gik videre", "semifinale", "finale" eller "videre i turneringen" om en kamp med "placering"');
     expect(PLACERING_FORKLARING).toContain('"vinder" bliver nr. 5');
+    // Kampen må ikke tælles som en tredje semifinale (Test Manager kan: sætningen kunne fjernes med grøn suite).
+    expect(PLACERING_FORKLARING).toContain('tæl den aldrig med blandt semifinalerne');
     // Lige efter knockout-forklaringen — dén, der ellers siger «"vinder" gik videre».
     expect(sys).toContain('fremhæv dem gerne, når listen ikke er tom.\n- "placering" (kan mangle)');
     // Alle andre spil: byte for byte som før (også med en TOM pladsliste — nødudvejen).
