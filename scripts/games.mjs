@@ -289,9 +289,12 @@ export const GAMES = [
     // semifinalerne og finaledagen er hver én runde. Kopieret ordret fra
     // `faser` i scripts/haandbold-em2026-damer-program.json (games.test.mjs
     // binder de to). Ingen kvartfinaler i dette format.
-    // KAMPEN OM 5. PLADSEN (18/12) er ikke med endnu: ejeren vil have den på
-    // finaledagen (3/12 2026), men faseKampe kan i dag hverken lægge en kamp
-    // fra 18/12 i runde 16 eller parre to treere — opfølgning før 18/12.
+    // KAMPEN OM 5. PLADSEN (18/12) er ikke med endnu. Ejeren ønskede den først
+    // på finaledagen (3/12 2026), siden i semifinalernes runde (10/12: «lad den
+    // være med i semifinalernes runde»). Med dagens kode forfalsker den i
+    // runde 15 🏆 Semifinalisterne, og serveren afviser den ikke — så ingen af
+    // delene er bygget. Separat opgave med en server-vagt, før holdene kendes
+    // 16/12. 📋 Hent fra EHF foreslår den aldrig (ehfKampe.js, udeladt).
     faser: [
       { navn: 'Indledende runde', bestemt: 'Den indledende runde', fra: 1, til: 7, start: '2026-12-03', antalKampe: 36 },
       { navn: 'Hovedrunde', bestemt: 'Hovedrunden', fra: 8, til: 14, start: '2026-12-10', antalKampe: 24 },

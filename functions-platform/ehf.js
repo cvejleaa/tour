@@ -777,7 +777,7 @@ const ehf = {
 module.exports = {
   ehf, laesTicker, facitAfTicker, liveStatusAf, iGang, klassificer, retning, kendtId, erKnockout,
   minutAf, sidsteMaalAf, sidsteMaalRaa, rentNavn, loebAf, rigtigeMaal, MAKS_KAMPUR_MIN, MAKS_NAVN,
-  hentTicker, docPar, vores, erPladsholderTid, _nulstil, _cacheStoerrelse,
+  hentTicker, docPar, vores, erPladsholderTid, _nulstil, _cacheStoerrelse, SAMTIDIGE,
   EHF_KODE, TICKER_URL, MAKS_KICKOFF_AFSTAND_MS, FOERSTE_FACIT_MIN, MAKS_ALDER_DAGE, SVAR_TTL_MS,
   OPDAG_FRA, OPDAG_TIL, OPDAG_PR_KOERSEL, OPDAG_IGEN_MS, OPDAG_FEJL_IGEN_MS,
 };

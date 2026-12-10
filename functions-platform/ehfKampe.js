@@ -121,7 +121,7 @@ const EHF_FASE_KATALOG = Object.freeze({
     udeladt: Object.freeze({
       [id(63)]: Object.freeze({
         fase: 'Semifinaler',
-        tekst: 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale og er en separat opgave. Læg den heller ikke ind som semifinale i hånden: så bliver 🏆 Semifinalisterne forkerte.',
+        tekst: 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale. Tast den ikke ind som semifinale: så bliver 🏆 Semifinalisterne forkerte. Tal med udvikleren.',
       }),
     }),
   }),

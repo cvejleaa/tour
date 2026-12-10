@@ -41,9 +41,12 @@ const { erPladsholderTid } = require('./ehf');
 const parNoegle = (a, b) => [a, b].sort().join('|');
 const antalKampe = (n) => (n === 1 ? '1 kamp' : `${n} kampe`);
 
-/** En kode fra kilden vises kun, når den ligner en landekode (aldrig rå markup). */
+/**
+ * En kode fra kilden vises kun, når den ligner en landekode (aldrig rå markup)
+ * — med artiklen, så sætningen også holder for en kode, der ikke kan vises.
+ */
 function visKode(k) {
-  return typeof k === 'string' && /^[A-Z]{2,4}$/.test(k) ? `«${k}»` : 'en ukendt kode';
+  return typeof k === 'string' && /^[A-Z]{2,4}$/.test(k) ? `koden «${k}»` : 'en kode, der ikke kan vises,';
 }
 
 /** Et fasenavn fra kilden vises kun, når det er pænt (bogstaver, tal, mellemrum, / - .). */
@@ -124,7 +127,7 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
       const ude = koder.get(r.a);
       if (!hjemme || !ude) {
         const kode = hjemme ? r.a : r.h;
-        fasensMeldinger.push(`${kilde}: koden ${visKode(kode)} står ikke i spillets holdliste — en kamp i ${lille} hentes ikke. Tast den i hånden.`);
+        fasensMeldinger.push(`${kilde}: ${visKode(kode)} står ikke i spillets holdliste — en kamp i ${lille} hentes ikke. Tast den i hånden.`);
         continue;
       }
       kandidater.push({ r, hjemme, ude });
@@ -214,7 +217,10 @@ async function hentFaseForslagCore(db, {
     throw fejl('failed-precondition', `«${game.name || gameId}» kan ikke få kampe lagt ind her: det skal være et åbent eller igangværende kampspil med en gyldig fasekalender.`);
   }
   const g = (synced || []).find((x) => x.gameId === game.id);
-  const provider = g && providers && Object.hasOwn(providers, g.provider) ? providers[g.provider] : null;
+  // Én vagt: et provider-navn, der rammer en prototype-nøgle ('constructor',
+  // '__proto__'), har ingen faseKatalog-funktion og afvises af typeof-tjekket
+  // (testen binder det) — en ekstra hasOwn-vagt kunne fjernes med grøn suite.
+  const provider = g && providers ? providers[g.provider] : null;
   const katalog = provider && typeof provider.faseKatalog === 'function' ? provider.faseKatalog(game.id) : null;
   if (!katalog || typeof provider.hentFaseKampe !== 'function') {
     throw fejl('failed-precondition', `«${game.name || gameId}» har ingen kilde, næste fases kampe kan hentes fra — læg dem ind i hånden.`);

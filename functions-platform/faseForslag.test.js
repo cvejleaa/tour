@@ -9,7 +9,7 @@
 // hold). Hovedrundens 24 par og tider nedenfor er aflæst samme morgen.
 // ---------------------------------------------------------------------------
 import {
-  describe, it, expect, beforeEach, vi,
+  describe, it, expect, beforeEach, afterAll, vi,
 } from 'vitest';
 import { createRequire } from 'module';
 import { readFileSync } from 'fs';
@@ -17,9 +17,9 @@ import { GAMES } from '../scripts/games.mjs';
 import { HAANDBOLD_EM2026_DAMER_HOLD } from '../src/data/haandboldEm2026DamerHold.js';
 
 const require = createRequire(import.meta.url);
-const { foreslaaFaseKampe, hentFaseForslagCore } = require('./faseForslag');
+const { foreslaaFaseKampe, hentFaseForslagCore, kodeOpslag } = require('./faseForslag');
 const {
-  ehf, laesTicker, _nulstil, _cacheStoerrelse, TICKER_URL,
+  ehf, laesTicker, _nulstil, _cacheStoerrelse, TICKER_URL, SAMTIDIGE,
 } = require('./ehf');
 const { EHF_KAMPE_HEM2026, EHF_FASE_KATALOG, faseKatalog } = require('./ehfKampe');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
@@ -36,7 +36,7 @@ const UKR_FRA = fx('ehf-ukr-fra-planlagt');
 
 const ID = (n) => `202612010101${String(n).padStart(3, '0')}`;
 const TOM = (id) => ({ events: [], livescores: [], IsIball: false, matchId: id });
-const UDELADT_063 = 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale og er en separat opgave. Læg den heller ikke ind som semifinale i hånden: så bliver 🏆 Semifinalisterne forkerte.';
+const UDELADT_063 = 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale. Tast den ikke ind som semifinale: så bliver 🏆 Semifinalisterne forkerte. Tal med udvikleren.';
 
 /** Det rigtige spil med holdlisten, som seedet skrev den. */
 function spil(over = {}) {
@@ -188,6 +188,22 @@ describe('ehf.hentFaseKampe — kun katalogets id\'er for de ønskede faser', ()
     await ehf.hentFaseKampe({}, f, 'hem2026-damer', ['Hovedrunde'], NU);
     expect(kaldteIds(f)).toEqual(Array.from({ length: 24 }, (_, i) => ID(37 + i)));
   });
+  it('TM: højst SAMTIDIGE (4) kald ad gangen mod tickeren — også for hovedrundens 24', async () => {
+    let i = 0;
+    let top = 0;
+    const f = vi.fn(async (url, opt) => {
+      i += 1; top = Math.max(top, i);
+      await new Promise((r) => { setTimeout(r, 5); });
+      i -= 1;
+      const id = /matchID=(\d+)/.exec(opt.body)[1];
+      return { ok: true, status: 200, text: async () => JSON.stringify(TOM(id)) };
+    });
+    await ehf.hentFaseKampe({}, f, 'hem2026-damer', ['Hovedrunde'], NU);
+    expect(f).toHaveBeenCalledTimes(24);
+    expect(SAMTIDIGE).toBe(4);
+    // Loftet nås (kaldene ER parallelle) og overskrides aldrig.
+    expect(top).toBe(SAMTIDIGE);
+  });
   it('et spil uden katalog: kaster, og INTET kald', async () => {
     const f = tickerFetch({});
     await expect(ehf.hentFaseKampe({}, f, 'hem2028-herrer', ['Semifinaler'], NU)).rejects.toThrow(/intet fase-katalog/);
@@ -260,8 +276,24 @@ describe('foreslaaFaseKampe — rækker og meldinger (ren)', () => {
     expect(ud.meldinger).toEqual(['EHF: koden «XYZ» står ikke i spillets holdliste — en kamp i semifinalerne hentes ikke. Tast den i hånden.']);
     const ond = foreslaaFaseKampe(g, mr, raa([semi(61, 'DEN', '<SCRIPT>', '2026-12-18T17:00:00Z')]), NU);
     expect(ond.forslag).toEqual([]);
-    expect(ond.meldinger).toEqual(['EHF: koden en ukendt kode står ikke i spillets holdliste — en kamp i semifinalerne hentes ikke. Tast den i hånden.']);
+    expect(ond.meldinger).toEqual(['EHF: en kode, der ikke kan vises, står ikke i spillets holdliste — en kamp i semifinalerne hentes ikke. Tast den i hånden.']);
     expect(ond.meldinger.join(' ')).not.toContain('SCRIPT');
+  });
+
+  it('TM: EHF har holdene, men INGEN dato → ingen række, og meldingen siger det', () => {
+    const udenDato = { ...semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z'), ms: null };
+    const ud = foreslaaFaseKampe(g, mr, raa([udenDato]), NU);
+    expect(ud.forslag).toEqual([]);
+    expect(ud.meldinger).toEqual(['EHF har holdene Norge–Danmark, men ingen dato — tast kampen fra kampprogrammet.']);
+  });
+
+  it('TM: en hbKode på TO hold er tvetydig → intet forslag (ikke et vilkårligt af holdene)', () => {
+    const dublet = spil({ teams: [...spil().teams, { name: 'Danmark B', hbKode: 'DEN' }] });
+    expect(kodeOpslag(dublet).has('DEN')).toBe(false);
+    expect(kodeOpslag(dublet).get('NOR')?.name).toBe('Norge');
+    const ud = foreslaaFaseKampe(dublet, mr, raa([semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z')]), NU);
+    expect(ud.forslag).toEqual([]);
+    expect(ud.meldinger).toEqual(['EHF: koden «DEN» står ikke i spillets holdliste — en kamp i semifinalerne hentes ikke. Tast den i hånden.']);
   });
 
   it('T4: en dato uden for fasen giver ingen række (lør 19/12 og tir 16/12)', () => {
@@ -414,6 +446,27 @@ describe('hentFaseForslagCore — rørføringen bag callablen', () => {
     })).rejects.toMatchObject({ kode: 'failed-precondition' });
   });
 
+  it('et provider-navn, der er en prototype-nøgle, afvises (failed-precondition), og intet hentes', async () => {
+    for (const navn of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      const f = tickerFetch({});
+      const synced = [{ gameId: 'hem2026-damer', provider: navn, sync: {} }];
+      await expect(hentFaseForslagCore(attrapDb(g, mr), {
+        gameId: 'hem2026-damer', nowMs: NU, synced, providers: PROVIDERS, fetchFn: f,
+      })).rejects.toMatchObject({ kode: 'failed-precondition', message: expect.stringMatching(/har ingen kilde/) });
+      expect(f).not.toHaveBeenCalled();
+    }
+  });
+
+  it('et spil-id med «/» er ugyldigt (invalid-argument) — Firestore spørges aldrig', async () => {
+    const db = { collection: vi.fn(() => { throw new Error('må ikke læses'); }) };
+    for (const id of ['a/b', '../users/own', 'games/hem2026-damer']) {
+      await expect(hentFaseForslagCore(db, {
+        gameId: id, nowMs: NU, synced: SYNCED_GAMES, providers: PROVIDERS, fetchFn: tickerFetch({}),
+      })).rejects.toMatchObject({ kode: 'invalid-argument', message: 'Ugyldigt spil-id.' });
+    }
+    expect(db.collection).not.toHaveBeenCalled();
+  });
+
   it('et spil, der ikke forventer fasekampe (afsluttet), afvises før kilden spørges', async () => {
     const f = tickerFetch({});
     await expect(hentFaseForslagCore(attrapDb(spil({ status: 'finished' }), mr), {
@@ -439,12 +492,12 @@ describe('index.js: hentFaseKampeFraKilde er ren rørføring bag requireAdmin', 
     .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   const krop = (kilde.split('exports.hentFaseKampeFraKilde = ')[1] || '').split('\nexports.')[0];
 
-  it('120 s og 512 MiB; requireAdmin FØR kernen; fejl oversættes; kun gameId fra klienten', () => {
+  // Admin-gaten og dens rækkefølge bindes IKKE her (en tekst-match kunne
+  // overleve `if (false) await requireAdmin(…)`) — den KØRES i describe-blokken
+  // «callablen hentFaseKampeFraKilde, kørt» nedenfor.
+  it('120 s og 512 MiB; fejl oversættes; kun gameId fra klienten', () => {
     expect(krop.length).toBeGreaterThan(200);
     expect(krop).toMatch(/^onCall\(\{ region: REGION, timeoutSeconds: 120, memory: '512MiB' \}, async \(request\) => \{/);
-    const admin = krop.indexOf('await requireAdmin(db, request);');
-    expect(admin).toBeGreaterThan(-1);
-    expect(krop.indexOf('await hentFaseForslagCore(db, {')).toBeGreaterThan(admin);
     expect(krop.match(/hentFaseForslagCore\(/g)).toHaveLength(1);
     expect(krop).toMatch(/\} catch \(err\) \{\n\s+throw facitHttpsFejl\(err, HttpsError\);/);
     // Klienten sender kun gameId — aldrig kilde-id'er, faser eller en fetch.
@@ -460,5 +513,108 @@ describe('index.js: hentFaseKampeFraKilde er ren rørføring bag requireAdmin', 
   it('klienten kalder med samme timeout (120000 ms)', () => {
     const klient = readFileSync(new URL('../src/features/admin/adminActions.js', import.meta.url), 'utf8');
     expect(klient).toContain("httpsCallable(functions, 'hentFaseKampeFraKilde', { timeout: 120000 })");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TM (blokerende): callablen KØRT — ikke læst som tekst. index.js indlæses
+// som i produktionen; Firestore-instansen (getFirestore-singletonen) får en
+// attrap-`collection`, tickeren en stub af global fetch, og fetchForSpil i
+// kildeKvote pakkes ind FØR index.js læses (den destruktureres ved require).
+//
+// BEVIST HER om rækkefølgen requireAdmin → kernen: en ikke-admin afvises, og
+// HVERKEN spillet læses (kun users), kilden spørges eller fetchForSpil kaldes.
+// Deaktiveres gaten (`if (false) await requireAdmin(…)`) eller flyttes den
+// efter kernen, læses games og tickeren spørges → rød. Reducér det ikke igen
+// til strengpositioner i kildeteksten.
+// ---------------------------------------------------------------------------
+describe('callablen hentFaseKampeFraKilde, kørt', () => {
+  const kildeKvote = require('./kildeKvote');
+  const aegteFetchForSpil = kildeKvote.fetchForSpil;
+  const fetchForSpilKald = [];
+  kildeKvote.fetchForSpil = (...a) => { fetchForSpilKald.push(a); return aegteFetchForSpil(...a); };
+  const fns = require('./index');
+  const { getFirestore } = require('firebase-admin/firestore');
+  const fs = getFirestore();
+  afterAll(() => { delete fs.collection; kildeKvote.fetchForSpil = aegteFetchForSpil; vi.unstubAllGlobals(); });
+
+  const ROLLER = {
+    own: 'owner', ga: 'globalAdmin', spl: 'player', pen: 'pending', Own: 'Owner', arr: ['owner'],
+  };
+  let laest;
+  function seed(game = spil(), matches = hovedrundeKampe()) {
+    laest = [];
+    const spilDb = attrapDb(game, matches);
+    fs.collection = (navn) => {
+      laest.push(navn);
+      if (navn === 'users') {
+        return {
+          doc: (uid) => ({
+            get: async () => (Object.hasOwn(ROLLER, uid)
+              ? { exists: true, data: () => ({ role: ROLLER[uid] }) }
+              : { exists: false, data: () => undefined }),
+          }),
+        };
+      }
+      return spilDb.collection(navn);
+    };
+  }
+  const kald = (auth, data) => fns.hentFaseKampeFraKilde.run({ auth, data, rawRequest: {} });
+
+  beforeEach(() => {
+    fetchForSpilKald.length = 0;
+    vi.spyOn(Date, 'now').mockReturnValue(NU);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('ikke-admin afvises FØR kernen: intet spil læses, ingen kilde spørges, ingen fetchForSpil', async () => {
+    const tilfaelde = [
+      [undefined, 'unauthenticated', []],
+      [{ uid: 'spl', token: {} }, 'permission-denied', ['users']],
+      [{ uid: 'pen', token: {} }, 'permission-denied', ['users']],
+      [{ uid: 'Own', token: {} }, 'permission-denied', ['users']],
+      [{ uid: 'arr', token: {} }, 'permission-denied', ['users']],
+      [{ uid: 'ingen', token: {} }, 'permission-denied', ['users']],
+      // Et token-krav tæller ikke — kun users-dokumentets rolle.
+      [{ uid: 'spl', token: { admin: true, role: 'owner' } }, 'permission-denied', ['users']],
+    ];
+    for (const [auth, kode, forventetLaest] of tilfaelde) {
+      seed();
+      const f = tickerFetch({ [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }) });
+      vi.stubGlobal('fetch', f);
+      await expect(kald(auth, { gameId: 'hem2026-damer' })).rejects.toMatchObject({ code: kode });
+      expect(laest).toEqual(forventetLaest);
+      expect(f).not.toHaveBeenCalled();
+      expect(fetchForSpilKald).toEqual([]);
+    }
+  });
+
+  it('owner og globalAdmin får forslag; klientens ekstra felter styrer intet; fetchForSpil kaldes som MANUEL kørsel', async () => {
+    for (const uid of ['own', 'ga']) {
+      seed();
+      fetchForSpilKald.length = 0;
+      const f = tickerFetch({ [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }), [ID(62)]: SF061, [ID(64)]: PM064, [ID(65)]: F065 });
+      vi.stubGlobal('fetch', f);
+      const ud = await kald({ uid, token: {} }, {
+        gameId: 'hem2026-damer', faser: ['Hovedrunde'], ids: [ID(63)], nowMs: 0, dryRun: false,
+      });
+      expect(laest).toEqual(['users', 'games']);
+      expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(64), ID(65)]);
+      expect(ud.faser).toEqual(['Semifinaler', 'Finaledag']);
+      expect(ud.forslag.map((r) => r.kampId)).toEqual(['r15-nor-den']);
+      // Rørføringen: spillets SYNCED_GAMES-post og { manuel: true } — et
+      // tryk er en manuel kørsel (tæller i kvoten som én, hvis spillet får en).
+      expect(fetchForSpilKald).toHaveLength(1);
+      expect(fetchForSpilKald[0][2]).toBe(SYNCED_GAMES.find((x) => x.gameId === 'hem2026-damer'));
+      expect(fetchForSpilKald[0][3]).toEqual({ manuel: true });
+      _nulstil();
+    }
+  });
+
+  it('kernens fejl når klienten som HttpsError med samme danske besked', async () => {
+    seed();
+    vi.stubGlobal('fetch', tickerFetch({}));
+    await expect(kald({ uid: 'own', token: {} }, { gameId: 'a/b' })).rejects.toMatchObject({ code: 'invalid-argument', message: 'Ugyldigt spil-id.' });
+    await expect(kald({ uid: 'own', token: {} }, { gameId: 'hvm2027' })).rejects.toMatchObject({ code: 'failed-precondition' });
   });
 });

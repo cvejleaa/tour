@@ -626,6 +626,9 @@ function nyVisning(n) {
 
 async function hentSpil(db, gameId) {
   if (typeof gameId !== 'string' || !gameId.trim()) throw fejl('invalid-argument', 'Mangler spil-id.');
+  // Et id med '/' er en sti, ikke et dokument-id: Firestore kaster ellers en
+  // rå fejl, som klienten kun ser som «internal».
+  if (gameId.includes('/')) throw fejl('invalid-argument', 'Ugyldigt spil-id.');
   const gameRef = db.collection('games').doc(gameId);
   const gameSnap = await gameRef.get();
   if (!gameSnap.exists) throw fejl('not-found', `Spillet "${gameId}" findes ikke.`);

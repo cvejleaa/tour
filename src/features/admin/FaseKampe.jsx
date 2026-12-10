@@ -21,7 +21,8 @@
  * som håndtastede. Serveren (functions-platform/faseForslag.js) melder i
  * stedet for at udfylde, når den ikke kan stå inde for en række (ingen hold,
  * en anden fase hos EHF, en fremmed kamp i en knockout-fase …). En række
- * fra kilden bærer mærket «fra EHF», til et felt rettes. Emojien er 📋, ikke
+ * fra kilden bærer mærket «fra EHF», til datoen eller et hold rettes (en
+ * tastet tid bevarer mærket og krydstjekket). Emojien er 📋, ikke
  * ⬇️: ⬇️ er «Synk resultater nu» på samme fane, og den SKRIVER (QC).
  * KRYDSTJEK: et forslag i en knockout-fase efter en gruppefase holdes op mod
  * 📊 Grupper (grupperOversigt) — det eneste net under en forkert id-mapning,
@@ -110,6 +111,33 @@ export function fletForslag(raekker, forslag, kilde) {
 }
 
 /**
+ * QC bør: en række, admin selv har tastet (uden kildens mærke), i en
+ * knockout-fase, hvor kilden HAR foreslået kampe, men som ikke er en af dem.
+ * Serverens fremmed-vagt ser kun OPRETTEDE kampe — en tastet, ikke oprettet
+ * 5.-plads-række i semifinalernes runde ser den ikke, og V8 siger kun «for
+ * mange kampe», ikke hvilken der er fremmed. Ren. @returns {string[]}
+ */
+export function fremmedeRaekker(game, raekker, forslag, kilde) {
+  const prFase = new Map(); // fasenavn → kildens par i fasen
+  for (const f of forslag || []) {
+    const fase = faseFor(game, rundeForDato(game, f.dato));
+    if (!fase?.knockout) continue;
+    if (!prFase.has(fase.navn)) prFase.set(fase.navn, new Set());
+    prFase.get(fase.navn).add(parNoegle(f.hjemme, f.ude));
+  }
+  const ud = [];
+  for (const r of raekker) {
+    if (r.kilde || !r.dato || !r.hjemme || !r.ude) continue;
+    const fase = faseFor(game, rundeForDato(game, r.dato));
+    const par = fase && prFase.get(fase.navn);
+    if (!par || par.has(parNoegle(r.hjemme, r.ude))) continue;
+    const lille = fase.bestemt.toLowerCase();
+    ud.push(`Rækken ${r.hjemme}–${r.ude} (${kortDato(Date.parse(`${r.dato}T12:00:00Z`))}) står i ${lille}, men er ikke en af ${kilde}'s kampe dér (er det kampen om 5. pladsen?). Fjern den, før du trykker «Vis hvad der oprettes».`);
+  }
+  return ud;
+}
+
+/**
  * Knockout-fasen efter en GRUPPEFASE, en dato hører til — { fase, foer } —
  * eller null. Kun dér kan stillingen krydstjekke kildens hold.
  */
@@ -162,7 +190,8 @@ function KrydsTjek({ game, raekker }) {
   if (!adv.length) return null;
   return (
     <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.2rem', fontSize: '0.85rem' }} aria-label="Krydstjek mod stillingen">
-      {adv.map((a) => <li key={a}>⚠ {a}</li>)}
+      {/* Indeks i nøglen: to rækker kan give samme tekst. */}
+      {adv.map((a, i) => <li key={`${i}-${a}`}>⚠ {a}</li>)}
     </ul>
   );
 }
@@ -374,13 +403,17 @@ function Panel({ game, onSkrevet }) {
   }, [game.id]);
 
   const nulstil = () => { setPlan(null); setMsg(null); };
-  // Et rettet felt fjerner kildens mærke — så lyver «fra EHF» aldrig.
+  // En rettet DATO eller et rettet HOLD fjerner kildens mærke — så lyver «fra
+  // EHF» aldrig om parret. En tastet TID fjerner kun «tid mangler»: datoen og
+  // parret er stadig kildens, så mærket og krydstjekket bliver (QC bør —
+  // ellers forsvandt advarslen «nr. 3 i gruppe I» netop i pladsholder-stien,
+  // hvor admin MÅ taste tiden).
   const ret = (i, felt, v) => {
     setRaekker((rs) => rs.map((r, j) => {
       if (j !== i) return r;
       const rest = { ...r, [felt]: v };
-      delete rest.kilde;
       delete rest.tidMangler;
+      if (felt !== 'tid') delete rest.kilde;
       return rest;
     }));
     nulstil();
@@ -400,7 +433,8 @@ function Panel({ game, onSkrevet }) {
     const meldinger = Array.isArray(res.data?.meldinger) ? res.data.meldinger : [];
     const flet = fletForslag(raekkerRef.current, forslag, kilde);
     setRaekker(flet.raekker);
-    setHentet({ forslag: forslag.length, tilfoejet: flet.tilfoejet, meldinger });
+    const fremmede = fremmedeRaekker(game, flet.raekker, forslag, kilde);
+    setHentet({ forslag: forslag.length, tilfoejet: flet.tilfoejet, meldinger: [...fremmede, ...meldinger] });
   }
 
   async function vis() {
@@ -497,7 +531,8 @@ function Panel({ game, onSkrevet }) {
           {hentet.forslag === 0 && hentet.meldinger.length === 0 && <p style={{ margin: 0 }}>{tomHentTekst(kilde)}</p>}
           {hentet.meldinger.length > 0 && (
             <ul style={{ margin: '0.3rem 0 0', paddingLeft: '1.2rem' }} aria-label={`Meldinger fra ${kilde}`}>
-              {hentet.meldinger.map((m) => <li key={m}>{m}</li>)}
+              {/* Indeks i nøglen: to fremmede koder giver samme melding. */}
+              {hentet.meldinger.map((m, i) => <li key={`${i}-${m}`}>{m}</li>)}
             </ul>
           )}
         </div>
