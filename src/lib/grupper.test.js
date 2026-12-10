@@ -19,6 +19,8 @@ import program from '../../scripts/haandbold-vm2027-program.json';
 import {
   GRUPPER, HVM27G, INDLEDENDE, medFacit, eloFacit, hovedrundeKampe, GRUPPE_A_KNAEK, A_KNAEK_ORDEN,
 } from '../test/hvm2027Grupper';
+import { hem2026Hovedrunde } from '../test/hem2026Hovedrunde';
+import { HAANDBOLD_EM2026_DAMER_HOLD } from '../data/haandboldEm2026DamerHold';
 
 const P = { sejr: 2, uafgjort: 1 };
 const k = (home, away, homeGoals, awayGoals) => ({ home, away, homeGoals, awayGoals });
@@ -415,5 +417,30 @@ describe('grupperAdvarsel: kampe og data', () => {
     expect(adv[0]).toMatch(/^Grupperne er ugyldige \(fanen 📊 Grupper vises ikke\): .*«Hovedrunden»/);
     expect(grupperAdvarsel(SL, [])).toEqual([]);
     expect(grupperAdvarsel({ ...HVM27G, grupper: undefined }, [])).toEqual([]);
+  });
+});
+
+// KAMPEN OM 5. PLADSEN i semifinalernes runde (faser.js, PLACERINGSKAMPE):
+// den mærkede kamp er IKKE en semifinale. Talt med fik hver hovedrundegruppe
+// 3 hold «videre» — så forsvandt ✓-markeringen (videreHold null), og
+// Spil-tidsplan sagde «3 hold er lagt ind i semifinalerne».
+describe('grupperne og kampen om 5. pladsen (Dame-EM)', () => {
+  const em = { ...GAMES.find((g) => g.id === 'hem2026-damer'), teams: HAANDBOLD_EM2026_DAMER_HOLD };
+  const semi = (id, home, away) => ({ id, round: 15, home, away, kickoff: Date.parse('2026-12-18T17:00:00Z') });
+  // Stillingen (hjemmeholdet vandt alle): I = Ungarn, Montenegro, Danmark …; II = Kroatien, Holland, Tyskland …
+  const kampe = [
+    ...hem2026Hovedrunde(),
+    semi('r15-hun-ned', 'Ungarn', 'Holland'), semi('r15-cro-mne', 'Kroatien', 'Montenegro'),
+    { ...semi('r15-den-ger', 'Danmark', 'Tyskland'), placeringskamp: 5 },
+  ];
+  it('videreHold er de 2 semifinalister pr. gruppe — 5.-plads-holdene er ikke «videre»', () => {
+    const o = grupperOversigt(em, kampe);
+    expect(o[1].grupper.map((g) => [g.navn, g.videreHold])).toEqual([['I', ['Ungarn', 'Montenegro']], ['II', ['Kroatien', 'Holland']]]);
+    expect(grupperAdvarsel(em, kampe)).toEqual([]);
+  });
+  it('UDEN mærket tæller kampen som semifinale — og advarslen siger 3 hold (det, filteret forhindrer)', () => {
+    const umaerket = kampe.map((m) => ({ ...m, placeringskamp: undefined }));
+    expect(grupperOversigt(em, umaerket)[1].grupper.map((g) => g.videreHold)).toEqual([null, null]);
+    expect(grupperAdvarsel(em, umaerket)).toContain('Gruppe I: 3 hold er lagt ind i semifinalerne (Ungarn, Montenegro, Danmark), men kun 2 går videre. Tjek semifinalernes kampe.');
   });
 });

@@ -82,10 +82,17 @@ const EHF_KAMPE_HEM2026 = Object.freeze({
 //
 // FASENAVNET ER PINNET PR. ID (QC, blokerende): datoen kan ikke skille
 // kampen om 5. pladsen fra semifinalerne — alle tre ligger fre 18/12 i runde
-// 15 — og serveren godtager blandingen (planen §0). Svarer EHF med et andet
-// `lineup.comp.phase.name` end det pinnede, giver id'et INTET forslag, kun en
-// melding (fail-closed): har EHF nummereret om, foreslås kampen om 5. pladsen
-// aldrig som en semifinale.
+// 15. Svarer EHF med et andet `lineup.comp.phase.name` end det pinnede, giver
+// id'et INTET forslag, kun en melding (fail-closed): har EHF nummereret om,
+// foreslås kampen om 5. pladsen aldrig som en semifinale.
+//
+// KAMPEN OM 5. PLADSEN (063, «Placement Match 5/6») hentes MED MÆRKET (ejeren
+// 3/12 2026: «lad den være med i den runde»). Den står under Semifinaler,
+// fordi den ligger i semifinalernes runde, og bærer placeringen som tredje
+// felt — forslaget får `placeringskamp: 5`, og serveren skriver mærket på
+// kampen (faseKampe.js V13), så 🏆 Semifinalisterne ser bort fra den. Med
+// 📋 kommer mærket fra kilden, ikke fra et menneske: det bedste net mod et
+// forkert mærke.
 //
 // Efterprøvet mod tickeren 10/12 2026 kl. 07 dansk tid (beskårne svar i
 // fixtures/ehf-037-hovedrunde.json, -061-semifinale, -063-femteplads,
@@ -98,12 +105,17 @@ const EHF_KAMPE_HEM2026 = Object.freeze({
 
 const id = (n) => `202612010101${String(n).padStart(3, '0')}`;
 
-/** id → [spillets fase (games.mjs faser[].navn), EHF's fasenavn (lineup.comp.phase.name)]. */
+/**
+ * id → [spillets fase (games.mjs faser[].navn), EHF's fasenavn
+ * (lineup.comp.phase.name), placering?] — placeringen KUN på en placeringskamp
+ * i en knockout-runde (games.mjs placeringskampe).
+ */
 function faseKampe() {
   const ud = {};
   for (let n = 37; n <= 60; n += 1) ud[id(n)] = Object.freeze(['Hovedrunde', 'Main Round']);
   ud[id(61)] = Object.freeze(['Semifinaler', 'Semi-finals']);
   ud[id(62)] = Object.freeze(['Semifinaler', 'Semi-finals']);
+  ud[id(63)] = Object.freeze(['Semifinaler', 'Placement Match 5/6', 5]);
   ud[id(64)] = Object.freeze(['Finaledag', 'Placement Match 3/4']);
   ud[id(65)] = Object.freeze(['Finaledag', 'Final']);
   return Object.freeze(ud);
@@ -114,16 +126,11 @@ const EHF_FASE_KATALOG = Object.freeze({
   'hem2026-damer': Object.freeze({
     kilde: 'EHF',
     kampe: faseKampe(),
-    // Id'er, der med vilje ALDRIG hentes — med meldingen, panelet viser,
-    // når fasen hentes. 063 er kampen om 5. pladsen (fre 18/12, samme dag
-    // som semifinalerne): den hører ikke til semifinalerne, og at lægge den
-    // i runde 15 forfalsker 🏆 Semifinalisterne (planen §0). Separat opgave.
-    udeladt: Object.freeze({
-      [id(63)]: Object.freeze({
-        fase: 'Semifinaler',
-        tekst: 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale. Tast den ikke ind som semifinale: så bliver 🏆 Semifinalisterne forkerte. Tal med udvikleren.',
-      }),
-    }),
+    // Id'er, der med vilje ALDRIG hentes — { [id]: { fase, tekst } }, og
+    // teksten vises i panelet, når fasen hentes. Tom siden 063 (kampen om 5.
+    // pladsen) hentes med mærket; mekanismen bliver til et id, der skal
+    // holdes ude.
+    udeladt: Object.freeze({}),
   }),
 });
 

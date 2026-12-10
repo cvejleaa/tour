@@ -18,7 +18,9 @@
 //   (c) at en fase kommer, selv om dens kampe ikke findes endnu
 //                                 → ventendeRunde, naesteKalenderRunde, naesteFase
 //   (d) om en runde er knockout   → erKnockout
-// En kamp får INTET fase- eller knockout-felt: det udledes af `round`.
+// En kamp får INTET fase- eller knockout-felt: det udledes af `round`. ÉN
+// undtagelse: en placeringskamp i en knockout-runde bærer `placeringskamp`
+// (se PLACERINGSKAMPE nederst) — runden kan ikke skelne den fra fasens kampe.
 //
 // FORMEN (seedes fra scripts/games.mjs):
 //   faser: [{ navn, bestemt?, fra, til, start, sidsteDato?, knockout?, antalKampe? }, …]
@@ -446,8 +448,111 @@ function naesteFase(game, nowMs) {
   return f ? faseFor(game, f.fra) : null;
 }
 
+// ---------------------------------------------------------------------------
+// PLACERINGSKAMPE (Dame-EM 2026, ejeren 3/12 2026: «hvis 5. plads kampen ligger
+// samtidig med semifinalerne, så lad den være med i den runde»).
+//
+// En placeringskamp spilles samme dag som en knockout-fase og ligger derfor i
+// fasens RUNDE (én tipdag), men den hører IKKE til fasen: dens hold er ikke
+// semifinalister, og ingen går videre fra den. Runden kan ikke skelne den fra
+// fasens kampe, så kampen bærer et MÆRKE — `placeringskamp: 5` — som kun
+// serveren skriver (functions-platform/faseKampe.js). Det er den ene
+// undtagelse fra kontrakten øverst («en kamp får INTET fasefelt»).
+//
+// TO FELTER, TO OPGAVER:
+//   kampen   `placeringskamp: <placering>` — hvad kampen ER. Alle læsere, der
+//            tæller fasens kampe (puljeFacit.faseKampeKomplette/puljeFaseFejl,
+//            faseKampe.forrigeFaseGrundlag/-Venter, grupper.fasensKampe), ser
+//            bort fra en mærket kamp — og spørger KUN mærket (erPlaceringskamp),
+//            aldrig konfigurationen. Falder mærket af, ligger der 3 kampe i en
+//            fase med antalKampe 2, og så afregnes intet (fail-closed).
+//   spillet  `placeringskampe: [{ runde, placering }]` — hvor der ER en plads.
+//            Ved SIDEN AF `faser`, ikke i dem: faseKalenderFejl afviser ukendte
+//            nøgler, og en ny fasenøgle, der seedes før klient og server kender
+//            den, ville slå hele kalenderen ihjel. `antalKampe` forbliver
+//            fasens eget antal (2): puljeKonfigFejl binder poolSize = 2 ×
+//            antalKampe. Serveren kræver, at en runde med pladser lægges ind
+//            i ÉN omgang med alle pladser fyldt (faseKampe.js, V13), så en glemt
+//            markering ikke kan gøre fasen «hel» med forkerte hold.
+//   `placeringskampe: []` betyder «ingen pladser» — nødudvejen (docs/drift.md):
+//   seedGames merger og fjerner aldrig et felt, så en tom liste er den eneste
+//   måde at tage pladsen af et spil igen.
+// ---------------------------------------------------------------------------
+
+const PLACERING_NOEGLER = ['runde', 'placering'];
+
+/** Er kampen en placeringskamp? Spørger KUN mærket på kampen (fail-closed). */
+function erPlaceringskamp(m) {
+  return m?.placeringskamp != null;
+}
+
+/**
+ * Hvad er der galt med spillets `placeringskampe`? Tom liste = intet — også
+ * uden feltet og med en tom liste («ingen pladser»). Bruges af seedets
+ * afvisning (puljeFacit.puljeSeedFejl), af Spil-tidsplan og af
+ * harPlaceringskampe (ved hver læsning).
+ * @returns {string[]}
+ */
+function placeringsKampeFejl(game) {
+  const p = game?.placeringskampe;
+  if (p == null) return [];
+  if (!Array.isArray(p)) return ['placeringskampe skal være en liste'];
+  if (p.length === 0) return [];
+  if (!harFaseKalender(game)) return ['placeringskampe kræver en gyldig fasekalender'];
+  const fejl = [];
+  const set = new Set();
+  p.forEach((x, i) => {
+    const hvor = `placeringskamp ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) {
+      fejl.push(`${hvor}: ikke et objekt`);
+      return;
+    }
+    for (const k of Object.keys(x)) {
+      if (!PLACERING_NOEGLER.includes(k)) fejl.push(`${hvor}: ukendt nøgle "${k}"`);
+    }
+    const f = Number.isInteger(x.runde) ? faseFor(game, x.runde) : null;
+    if (!f) {
+      fejl.push(`${hvor}: runde skal være en runde i kalenderen`);
+    } else if (!f.knockout || f.fra !== f.til || !f.antalKampe) {
+      fejl.push(`${hvor}: runde ${x.runde} («${f.navn}») skal være en knockout-fase med én runde og antalKampe`);
+    }
+    if (!(Number.isInteger(x.placering) && x.placering >= 5 && x.placering % 2 === 1)) {
+      fejl.push(`${hvor}: placering skal være et ulige heltal ≥ 5 (3 er bronzen — en almindelig kamp)`);
+    } else if (set.has(x.placering)) {
+      fejl.push(`${hvor}: placering ${x.placering} står to gange`);
+    } else {
+      set.add(x.placering);
+    }
+  });
+  return fejl;
+}
+
+/** EVNEN: har spillet gyldige pladser til placeringskampe? */
+function harPlaceringskampe(game) {
+  return Array.isArray(game?.placeringskampe) && game.placeringskampe.length > 0
+    && placeringsKampeFejl(game).length === 0;
+}
+
+/**
+ * Placeringerne, der har en plads i runden (stigende) — [] uden (gyldig)
+ * konfiguration. En ugyldig konfiguration giver INGEN pladser: så forventer
+ * dagen ikke 3 kampe på en forkert dag uden et ord (fejlen står under
+ * Spil-tidsplan), og et mærke afvises af serveren.
+ * @returns {number[]}
+ */
+function placeringerIRunde(game, runde) {
+  if (!Number.isInteger(runde) || !harPlaceringskampe(game)) return [];
+  return game.placeringskampe.filter((x) => x.runde === runde).map((x) => x.placering).sort((a, b) => a - b);
+}
+
+/** «kampen om 5. pladsen» — ÉN formulering til panelet, kortet og botten. */
+function placeringTekst(n) {
+  return Number.isInteger(n) ? `kampen om ${n}. pladsen` : 'en placeringskamp';
+}
+
 module.exports = {
   faseKalenderFejl, harFaseKalender, faseKalenderAdvarsel, sidsteKalenderRunde, faseFor, rundeDatoer, rundeForDato, erKnockout,
   rundeNavneord, rundeFlertal, rundeKort, rundeOrd, rundeKolonne, rundeOrdene, harKnockout, kortDato, kbhDato, fmtFaseStart, rundeEtiket, dagTaeller,
   naesteKalenderRunde, ventendeRunde, ventetekst, naesteFase,
+  erPlaceringskamp, placeringsKampeFejl, harPlaceringskampe, placeringerIRunde, placeringTekst,
 };

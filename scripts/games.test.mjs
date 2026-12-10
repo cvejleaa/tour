@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { GAMES } from './games.mjs';
 import { SPORT_PROFILER, ukendtSport } from '../src/lib/superligaScoring.js';
-import { faseKalenderFejl } from '../src/lib/faser.js';
+import { faseKalenderFejl, placeringsKampeFejl, placeringerIRunde } from '../src/lib/faser.js';
 import { puljeSeedFejl } from '../src/lib/puljeFacit.js';
 import { HAANDBOLD_SPIL } from '../src/test/faseKalender.js';
 import { ADMIN_OWNED } from './seed-payload.mjs';
@@ -347,6 +347,22 @@ describe('faser på spillene', () => {
     expect(em.sync.knockoutFraRunde).toBe(em.faser.find((f) => f.knockout).fra);
   });
 
+  // KAMPEN OM 5. PLADSEN (ejeren 3/12 2026) har en plads i semifinalernes
+  // runde. Pinnet: uden pladsen godtager serveren en umærket 5.-plads-kamp
+  // ved siden af én semi, og 🏆 Semifinalisterne afregnes med forkerte hold.
+  // Og pladsen er GYLDIG (placeringsKampeFejl) — ellers giver
+  // placeringerIRunde [] uden et ord, og vagten (V13) er slukket.
+  it('Dame-EM: kampen om 5. pladsen har en gyldig plads i semifinalernes runde (15)', () => {
+    const em = GAMES.find((g) => g.id === 'hem2026-damer');
+    expect(em.placeringskampe).toEqual([{ runde: 15, placering: 5 }]);
+    expect(placeringsKampeFejl(em)).toEqual([]);
+    expect(placeringerIRunde(em, 15)).toEqual([5]);
+    expect(em.faser.find((f) => f.fra === 15)).toMatchObject({ navn: 'Semifinaler', knockout: true, antalKampe: 2 });
+    // Ingen andre spil har pladser — og ingen har en ugyldig konfiguration.
+    expect(GAMES.filter((g) => g.placeringskampe !== undefined).map((g) => g.id)).toEqual(['hem2026-damer']);
+    for (const g of GAMES) expect(placeringsKampeFejl(g), g.id).toEqual([]);
+  });
+
   // Ejerens valg 3/12 2026: puljen «Semifinalisterne» som herre-VM — kun
   // ligaer fra første spilledag, deadline ved runde 1 (sættes i hånden under
   // Spil-tidsplan, da spillet åbner samme dag). Pinnet (TM: '2' og
@@ -506,6 +522,16 @@ describe('runde-puljer på spillene', () => {
     expect(puljeSeedFejl({ ...TILSIGTET, pulje: { ...TILSIGTET.pulje, poolSize: 8 } })).toHaveLength(1);
     // SL/PL-formen kræver ingen grænse — standarden er deres.
     expect(puljeSeedFejl({ pulje: { poolSize: 6 } })).toEqual([]);
+    // QC bør 3: en ugyldig plads til en placeringskamp afviser OGSÅ seedet
+    // (puljeSeedFejl — den vagt, seed-games.mjs kører før første skrivning).
+    // (Testkalenderen: semifinalerne er runde 16, kvartfinalerne 14-15.)
+    expect(puljeSeedFejl({ ...TILSIGTET, placeringskampe: [{ runde: 16, placering: 5 }] })).toEqual([]);
+    expect(puljeSeedFejl({ ...TILSIGTET, placeringskampe: [{ runde: 14, placering: 5 }] }))
+      .toEqual(['placeringskamp 1: runde 14 («Kvartfinaler») skal være en knockout-fase med én runde og antalKampe']);
+    expect(puljeSeedFejl({ ...TILSIGTET, placeringskampe: [{ runde: 16, placering: 3 }] }))
+      .toEqual(['placeringskamp 1: placering skal være et ulige heltal ≥ 5 (3 er bronzen — en almindelig kamp)']);
+    // Nødudvejen (docs/drift.md): en TOM liste er «ingen pladser», ikke en fejl.
+    expect(puljeSeedFejl({ ...TILSIGTET, placeringskampe: [] })).toEqual([]);
   });
 
   // seed-games.mjs kan ikke importeres (firebase-admin initialiseres på

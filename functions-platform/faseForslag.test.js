@@ -24,7 +24,7 @@ const {
 const { EHF_KAMPE_HEM2026, EHF_FASE_KATALOG, faseKatalog } = require('./ehfKampe');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
 const { kbhTilMs, planFaseKampe } = require('./faseKampe');
-const { faseFor } = require('./faser');
+const { faseFor, placeringerIRunde } = require('./faser');
 
 const fx = (navn) => JSON.parse(readFileSync(new URL(`./fixtures/${navn}.json`, import.meta.url)));
 const MR037 = fx('ehf-037-hovedrunde');
@@ -36,7 +36,6 @@ const UKR_FRA = fx('ehf-ukr-fra-planlagt');
 
 const ID = (n) => `202612010101${String(n).padStart(3, '0')}`;
 const TOM = (id) => ({ events: [], livescores: [], IsIball: false, matchId: id });
-const UDELADT_063 = 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale. Tast den ikke ind som semifinale: så bliver 🏆 Semifinalisterne forkerte. Tal med udvikleren.';
 
 /** Det rigtige spil med holdlisten, som seedet skrev den. */
 function spil(over = {}) {
@@ -115,9 +114,9 @@ beforeEach(() => { _nulstil(); vi.restoreAllMocks(); vi.spyOn(console, 'warn').m
 describe('kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne', () => {
   const kat = EHF_FASE_KATALOG['hem2026-damer'];
   const g = spil();
-  it('T13: antal id\'er pr. fase = fasens antalKampe i games.mjs (24/2/2), og navnene findes i kalenderen', () => {
+  it('T13: almindelige id\'er pr. fase = fasens antalKampe i games.mjs (24/2/2), og navnene findes i kalenderen', () => {
     const tal = {};
-    for (const [fase] of Object.values(kat.kampe)) tal[fase] = (tal[fase] || 0) + 1;
+    for (const [fase, , placering] of Object.values(kat.kampe)) if (placering == null) tal[fase] = (tal[fase] || 0) + 1;
     expect(tal).toEqual({ Hovedrunde: 24, Semifinaler: 2, Finaledag: 2 });
     for (const [navn, n] of Object.entries(tal)) {
       const f = g.faser.find((x) => x.navn === navn);
@@ -125,22 +124,31 @@ describe('kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne'
       expect(f.antalKampe).toBe(n);
     }
   });
-  it('T13: ingen overlap med den indledende runde, ét præfiks, og 063 er i INGEN fase — kun udeladt', () => {
+  // VENDT BEVIDST (kampen om 5. pladsen, ejeren 3/12 2026): før stod 063 i
+  // INGEN fase og kun i `udeladt`. Nu hentes den MED mærket — og mærket skal
+  // ramme en plads, spillet har (games.mjs placeringskampe), ellers afviser
+  // serveren forslaget (V13 i).
+  it('T13: ingen overlap med den indledende runde, ét præfiks — og 063 er kampen om 5. pladsen MED mærket', () => {
     for (const id of Object.keys(kat.kampe)) {
       expect(EHF_KAMPE_HEM2026[id], id).toBeUndefined();
       expect(id).toMatch(/^202612010101\d{3}$/);
     }
-    expect(kat.kampe[ID(63)]).toBeUndefined();
-    expect(Object.keys(kat.udeladt)).toEqual([ID(63)]);
-    expect(kat.udeladt[ID(63)]).toEqual({ fase: 'Semifinaler', tekst: UDELADT_063 });
-    expect(Object.keys(kat.kampe).sort()).toEqual([...Array.from({ length: 24 }, (_, i) => ID(37 + i)), ID(61), ID(62), ID(64), ID(65)].sort());
+    expect(kat.kampe[ID(63)]).toEqual(['Semifinaler', 'Placement Match 5/6', 5]);
+    expect(kat.udeladt).toEqual({});
+    expect(Object.keys(kat.kampe).sort()).toEqual([...Array.from({ length: 24 }, (_, i) => ID(37 + i)), ID(61), ID(62), ID(63), ID(64), ID(65)].sort());
+    // Hver mærket post rammer en plads i sin fases runde — og kun 063 er mærket.
+    const maerkede = Object.entries(kat.kampe).filter(([, [, , p]]) => p != null);
+    expect(maerkede.map(([id]) => id)).toEqual([ID(63)]);
+    for (const [id, [fase, , p]] of maerkede) {
+      expect(placeringerIRunde(g, g.faser.find((f) => f.navn === fase).fra), id).toContain(p);
+    }
   });
   it('det pinnede fasenavn er PRÆCIS tickerens for de gemte svar — og 063 er en anden fase', () => {
     expect(laesTicker(MR037).faseNavn).toBe(kat.kampe[ID(37)][1]);
     expect(laesTicker(SF061).faseNavn).toBe(kat.kampe[ID(61)][1]);
     expect(laesTicker(PM064).faseNavn).toBe(kat.kampe[ID(64)][1]);
     expect(laesTicker(F065).faseNavn).toBe(kat.kampe[ID(65)][1]);
-    expect(laesTicker(PM063).faseNavn).toBe('Placement Match 5/6');
+    expect(laesTicker(PM063).faseNavn).toBe(kat.kampe[ID(63)][1]);
     expect(laesTicker(PM063).faseNavn).not.toBe(kat.kampe[ID(61)][1]);
     expect(laesTicker(UKR_FRA).faseNavn).toBe('Preliminary Round');
   });
@@ -163,16 +171,25 @@ describe('kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne'
 });
 
 describe('ehf.hentFaseKampe — kun katalogets id\'er for de ønskede faser', () => {
-  it('T10 + T11: med hovedrunden komplet går der PRÆCIS 4 kald (061, 062, 064, 065) — aldrig 063', async () => {
+  // VENDT BEVIDST (kampen om 5. pladsen): før PRÆCIS 4 kald og «aldrig 063».
+  it('T10 + T11: med hovedrunden komplet går der PRÆCIS 5 kald (061-065) — og 063 bærer mærket', async () => {
     const f = tickerFetch({ [ID(61)]: SF061, [ID(62)]: SF061, [ID(63)]: PM063, [ID(64)]: PM064, [ID(65)]: F065 });
     const ud = await ehf.hentFaseKampe({}, f, 'hem2026-damer', ['Semifinaler', 'Finaledag'], NU);
-    expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(64), ID(65)]);
+    expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(63), ID(64), ID(65)]);
     expect(ud.kilde).toBe('EHF');
-    expect(ud.udeladt).toEqual([UDELADT_063]);
-    expect(ud.kampe.map((k) => [k.ehfId, k.fase, k.ehfFase])).toEqual([
-      [ID(61), 'Semifinaler', 'Semi-finals'], [ID(62), 'Semifinaler', 'Semi-finals'],
-      [ID(64), 'Finaledag', 'Placement Match 3/4'], [ID(65), 'Finaledag', 'Final'],
+    expect(ud.udeladt).toEqual([]);
+    expect(ud.kampe.map((k) => [k.ehfId, k.fase, k.ehfFase, k.placeringskamp])).toEqual([
+      [ID(61), 'Semifinaler', 'Semi-finals', undefined], [ID(62), 'Semifinaler', 'Semi-finals', undefined],
+      [ID(63), 'Semifinaler', 'Placement Match 5/6', 5],
+      [ID(64), 'Finaledag', 'Placement Match 3/4', undefined], [ID(65), 'Finaledag', 'Final', undefined],
     ]);
+    // Mærket følger med på ALLE svarformer — også et tomt og et fejlet svar.
+    _nulstil();
+    const tom = await ehf.hentFaseKampe({}, tickerFetch({ [ID(61)]: SF061 }), 'hem2026-damer', ['Semifinaler'], NU);
+    expect(tom.kampe.find((k) => k.ehfId === ID(63))).toEqual({ ehfId: ID(63), fase: 'Semifinaler', ehfFase: 'Placement Match 5/6', placeringskamp: 5, tom: true });
+    _nulstil();
+    const fejl = await ehf.hentFaseKampe({}, tickerFetch({ [ID(61)]: SF061, [ID(63)]: 500 }), 'hem2026-damer', ['Semifinaler'], NU);
+    expect(fejl.kampe.find((k) => k.ehfId === ID(63))).toMatchObject({ placeringskamp: 5, fejl: expect.stringMatching(/svarede 500/) });
     // Svarene smides ud efter læsning (nowMs står stille hele kaldet).
     expect(_cacheStoerrelse()).toBe(0);
   });
@@ -322,19 +339,34 @@ describe('foreslaaFaseKampe — rækker og meldinger (ren)', () => {
     expect(ud.meldinger).toEqual(['Semifinalerne: 1 kamp fra EHF er allerede lagt ind.']);
   });
 
-  // QC (blokerende): ejerens ønskede håndvej — kampen om 5. pladsen tastet i
-  // runde 15 — må ikke ende med, at Hent foreslår semifinalerne oven i, så V8
-  // beder admin fjerne én, og 🏆 Semifinalisterne skrives forkert.
+  // QC (blokerende): en kamp om 5. pladsen, der står UMÆRKET i runde 15,
+  // må ikke ende med, at Hent foreslår semifinalerne oven i, så
+  // 🏆 Semifinalisterne skrives forkert.
+  const femte063 = (h, a) => ({
+    ehfId: ID(63), fase: 'Semifinaler', ehfFase: 'Placement Match 5/6', faseNavn: 'Placement Match 5/6', ms: Date.parse('2026-12-18T14:00:00Z'), h, a, placeringskamp: 5,
+  });
+  const FREMMED_HALE = 'som ikke er en af EHF\'s kampe i semifinalerne — eller er markeret anderledes end hos EHF (semifinale eller placeringskamp). Læg ingen kampe ind i semifinalerne, før det er rettet — tal med udvikleren.';
   it('QC: en FREMMED kamp i en knockout-fase → nul forslag i fasen, og meldingen nævner kampen', () => {
     const femte = { id: 'r15-rou-ger', round: 15, home: 'Rumænien', away: 'Tyskland', kickoff: Date.parse('2026-12-18T14:00:00Z') };
-    const ud = foreslaaFaseKampe(g, [...mr, femte], raa([semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z'), semi(62, 'FRA', 'SWE', '2026-12-18T19:30:00Z')], [UDELADT_063]), NU);
+    const ud = foreslaaFaseKampe(g, [...mr, femte], raa([semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z'), semi(62, 'FRA', 'SWE', '2026-12-18T19:30:00Z')]), NU);
     expect(ud.forslag).toEqual([]);
-    expect(ud.meldinger).toEqual([
-      'Semifinalerne indeholder allerede Rumænien–Tyskland, som ikke er en af EHF\'s kampe i semifinalerne (er det kampen om 5. pladsen?). Læg ingen kampe ind i semifinalerne, før det er rettet — tal med udvikleren.',
-      UDELADT_063,
-    ]);
+    expect(ud.meldinger).toEqual([`Semifinalerne indeholder allerede Rumænien–Tyskland, ${FREMMED_HALE}`]);
     // Også når EHF endnu ikke har semifinalernes hold.
     const ingen = foreslaaFaseKampe(g, [...mr, femte], raa([semi(61, null, null, '2026-12-18T00:00:00Z')]), NU);
+    // QC B1c: SAMME par som kildens 063, men UMÆRKET — stadig fremmed (mærket
+    // sammenlignes), så den umærkede 5.-plads-kamp kan ikke gemme sig.
+    const sammePar = foreslaaFaseKampe(g, [...mr, femte], raa([femte063('ROU', 'GER'), semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z')]), NU);
+    expect(sammePar.forslag).toEqual([]);
+    expect(sammePar.meldinger).toEqual([`Semifinalerne indeholder allerede Rumænien–Tyskland, ${FREMMED_HALE}`]);
+    // …og en SEMI, der er mærket som 5.-pladsen, er også fremmed.
+    const semiMaerket = { id: 'r15-nor-den', round: 15, home: 'Norge', away: 'Danmark', placeringskamp: 5, kickoff: Date.parse('2026-12-18T17:00:00Z') };
+    const forkert = foreslaaFaseKampe(g, [...mr, semiMaerket], raa([semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z')]), NU);
+    expect(forkert.forslag).toEqual([]);
+    expect(forkert.meldinger).toEqual([`Semifinalerne indeholder allerede Norge–Danmark (kampen om 5. pladsen), ${FREMMED_HALE}`]);
+    // Den RIGTIGT mærkede 063 er kildens: ingen spærring, og de to semier foreslås.
+    const rigtig = foreslaaFaseKampe(g, [...mr, { ...femte, placeringskamp: 5 }], raa([femte063('ROU', 'GER'), semi(61, 'NOR', 'DEN', '2026-12-18T17:00:00Z'), semi(62, 'FRA', 'SWE', '2026-12-18T19:30:00Z')]), NU);
+    expect(rigtig.forslag.map((r) => r.kampId)).toEqual(['r15-nor-den', 'r15-fra-swe']);
+    expect(rigtig.meldinger).toEqual(['Semifinalerne: 1 kamp fra EHF er allerede lagt ind.']);
     expect(ingen.meldinger[0]).toMatch(/^Semifinalerne indeholder allerede Rumænien–Tyskland/);
     // Konflikt (samme hold mod en anden) er også fremmed — fasen spærres.
     const konflikt = foreslaaFaseKampe(g, [...mr, { id: 'r15-den-fra', round: 15, home: 'Danmark', away: 'Frankrig', kickoff: Date.parse('2026-12-18T17:00:00Z') }],
@@ -374,11 +406,25 @@ describe('foreslaaFaseKampe — rækker og meldinger (ren)', () => {
 
   // Det, forslaget er til: rækkerne går gennem den RIGTIGE tør-kørsel uden
   // fejl — formatet er præcis det, gyldigDato/gyldigTid og V1-V12 kræver.
-  it('forslagene består serverens tør-kørsel (planFaseKampe) uændret', () => {
-    const ud = foreslaaFaseKampe(g, mr, raa([semi(61, 'DEN', 'GER', '2026-12-18T17:00:00Z'), semi(62, 'HUN', 'NED', '2026-12-18T14:00:00Z')]), NU);
-    const plan = planFaseKampe(g, mr, ud.forslag.map(({ dato, tid, hjemme, ude }) => ({ dato, tid, hjemme, ude })), NU);
+  // VENDT BEVIDST (kampen om 5. pladsen): før bestod de TO semifinaler alene.
+  // Nu har runde 15 en plads, og serveren kræver semierne og kampen om 5.
+  // pladsen i én omgang — forslagene, MED kildens mærke, består tør-kørslen.
+  it('forslagene — med 063 og mærket — består serverens tør-kørsel (planFaseKampe) uændret', () => {
+    const ud = foreslaaFaseKampe(g, mr, raa([semi(61, 'DEN', 'GER', '2026-12-18T17:00:00Z'), semi(62, 'HUN', 'NED', '2026-12-18T19:30:00Z'), femte063('ROU', 'FRA')]), NU);
+    expect(ud.meldinger).toEqual([]);
+    expect(ud.forslag.map((r) => [r.kampId, r.tid, r.placeringskamp])).toEqual([
+      ['r15-rou-fra', '15:00', 5], ['r15-den-ger', '18:00', undefined], ['r15-hun-ned', '20:30', undefined],
+    ]);
+    const tilServer = ud.forslag.map(({
+      dato, tid, hjemme, ude, placeringskamp,
+    }) => ({ dato, tid, hjemme, ude, placeringskamp }));
+    const plan = planFaseKampe(g, mr, tilServer, NU);
     expect(plan.fejl).toEqual([]);
     expect(plan.nye.map((n) => n.id)).toEqual(ud.forslag.map((r) => r.kampId));
+    expect(plan.nye.map((n) => n.placeringskamp)).toEqual([5, undefined, undefined]);
+    // Uden mærket (en klient, der tabte det) afviser serveren HELE kaldet.
+    const udenMaerke = planFaseKampe(g, mr, tilServer.map((r) => ({ dato: r.dato, tid: r.tid, hjemme: r.hjemme, ude: r.ude })), NU);
+    expect(udenMaerke.fejl.map((f) => f.tekst).join(' ')).toMatch(/kalenderen siger 2\. Er en af dem kampen om 5\. pladsen, så vælg den i rækkens vælger\./);
   });
 });
 
@@ -386,26 +432,45 @@ describe('hentFaseForslagCore — rørføringen bag callablen', () => {
   const g = spil();
   const mr = hovedrundeKampe();
 
+  // VENDT BEVIDST (kampen om 5. pladsen): 063 spørges nu, og meldingen om
+  // manglende hold skiller den fra semifinalerne (QC kan: aldrig «2 kampe»
+  // om en semi + kampen om 5. pladsen).
   it('T14: læser, henter og foreslår — og SKRIVER INTET (db-attrappens skrive-metoder kaster)', async () => {
-    const f = tickerFetch({ [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }), [ID(62)]: SF061, [ID(64)]: PM064, [ID(65)]: F065 });
+    const f = tickerFetch({
+      [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }), [ID(62)]: SF061, [ID(63)]: PM063, [ID(64)]: PM064, [ID(65)]: F065,
+    });
     const ud = await hentFaseForslagCore(attrapDb(g, mr), {
       gameId: 'hem2026-damer', nowMs: NU, synced: SYNCED_GAMES, providers: PROVIDERS, fetchFn: f,
     });
-    expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(64), ID(65)]);
+    expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(63), ID(64), ID(65)]);
     expect(ud.faser).toEqual(['Semifinaler', 'Finaledag']);
     expect(ud.kilde).toBe('EHF');
     expect(ud.forslag.map((r) => r.kampId)).toEqual(['r15-nor-den']);
     expect(ud.meldinger).toEqual([
-      'Semifinalerne har endnu ikke hold hos EHF (1 kamp).',
+      'Semifinalerne har endnu ikke hold hos EHF (1 kamp + kampen om 5. pladsen).',
       'Finaledagen: EHF har tiderne (søn 20/12 kl. 15.15 og søn 20/12 kl. 18.00), men endnu ikke holdene (2 kampe).',
-      UDELADT_063,
     ]);
+    // Kun kampen om 5. pladsen mangler hold — og kun den svarer tomt.
+    _nulstil();
+    const kun063 = await hentFaseForslagCore(attrapDb(g, mr), {
+      gameId: 'hem2026-damer', nowMs: NU, synced: SYNCED_GAMES, providers: PROVIDERS,
+      fetchFn: tickerFetch({ [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }), [ID(62)]: SEMI({ h: 'FRA', a: 'SWE', utc: '2026-12-18T19:30:00Z' }), [ID(63)]: PM063 }),
+    });
+    expect(kun063.meldinger[0]).toBe('Semifinalerne: EHF har tiderne (fre 18/12 kl. 15.00), men endnu ikke holdene (kampen om 5. pladsen).');
+    _nulstil();
+    const tom063 = await hentFaseForslagCore(attrapDb(g, mr), {
+      gameId: 'hem2026-damer', nowMs: NU, synced: SYNCED_GAMES, providers: PROVIDERS,
+      fetchFn: tickerFetch({ [ID(61)]: SEMI({ h: 'NOR', a: 'DEN', utc: '2026-12-18T17:00:00Z' }), [ID(62)]: SEMI({ h: 'FRA', a: 'SWE', utc: '2026-12-18T19:30:00Z' }) }),
+    });
+    expect(tom063.meldinger).toContain('Semifinalerne: kampen om 5. pladsen findes endnu ikke hos EHF (tomt svar).');
   });
 
+  // Semifinalernes runde er HEL med 2 semier + kampen om 5. pladsen (mærket).
   it('kun faser, der MANGLER kampe: hele semifinaler (stadig åbne) spørges ikke — kun finaledagen', async () => {
     const semier = [
       { id: 'r15-nor-den', round: 15, home: 'Norge', away: 'Danmark', kickoff: Date.parse('2026-12-18T17:00:00Z') },
-      { id: 'r15-fra-hun', round: 15, home: 'Frankrig', away: 'Ungarn', kickoff: Date.parse('2026-12-18T14:00:00Z') },
+      { id: 'r15-fra-hun', round: 15, home: 'Frankrig', away: 'Ungarn', kickoff: Date.parse('2026-12-18T19:30:00Z') },
+      { id: 'r15-rou-ger', round: 15, home: 'Rumænien', away: 'Tyskland', placeringskamp: 5, kickoff: Date.parse('2026-12-18T14:00:00Z') },
     ];
     const f = tickerFetch({ [ID(64)]: PM064, [ID(65)]: F065 });
     const ud = await hentFaseForslagCore(attrapDb(g, [...mr, ...semier]), {
@@ -413,6 +478,14 @@ describe('hentFaseForslagCore — rørføringen bag callablen', () => {
     });
     expect(ud.faser).toEqual(['Finaledag']);
     expect(kaldteIds(f)).toEqual([ID(64), ID(65)]);
+    // To semier UDEN kampen om 5. pladsen: dagen er ikke hel (2 af 3), så
+    // semifinalerne spørges stadig — 063 mangler.
+    _nulstil();
+    const f2 = tickerFetch({ [ID(64)]: PM064, [ID(65)]: F065 });
+    const halv = await hentFaseForslagCore(attrapDb(g, [...mr, ...semier.slice(0, 2)]), {
+      gameId: 'hem2026-damer', nowMs: NU, synced: SYNCED_GAMES, providers: PROVIDERS, fetchFn: f2,
+    });
+    expect(halv.faser).toEqual(['Semifinaler', 'Finaledag']);
   });
 
   it('kun ÅBNE faser, der mangler kampe: ingen åbne dage → intet kald og en melding', async () => {
@@ -599,7 +672,8 @@ describe('callablen hentFaseKampeFraKilde, kørt', () => {
         gameId: 'hem2026-damer', faser: ['Hovedrunde'], ids: [ID(63)], nowMs: 0, dryRun: false,
       });
       expect(laest).toEqual(['users', 'games']);
-      expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(64), ID(65)]);
+      // 063 (kampen om 5. pladsen) spørges også — vendt bevidst.
+      expect(kaldteIds(f)).toEqual([ID(61), ID(62), ID(63), ID(64), ID(65)]);
       expect(ud.faser).toEqual(['Semifinaler', 'Finaledag']);
       expect(ud.forslag.map((r) => r.kampId)).toEqual(['r15-nor-den']);
       // Rørføringen: spillets SYNCED_GAMES-post og { manuel: true } — et

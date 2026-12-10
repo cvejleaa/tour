@@ -26,7 +26,16 @@
  * ⬇️: ⬇️ er «Synk resultater nu» på samme fane, og den SKRIVER (QC).
  * KRYDSTJEK: et forslag i en knockout-fase efter en gruppefase holdes op mod
  * 📊 Grupper (grupperOversigt) — det eneste net under en forkert id-mapning,
- * som hverken datoen eller serverens V9 kan se.
+ * som hverken datoen eller serverens V9 kan se. På en dag med en
+ * placeringskamp tjekkes OGSÅ de håndtastede rækker (QC B1a).
+ *
+ * KAMPEN OM 5. PLADSEN (dame-EM, ejeren 3/12 2026) ligger i semifinalernes
+ * runde. På en dag med en plads til en placeringskamp (faser.placeringerIRunde)
+ * får hver række en VÆLGER: «En af semifinalerne» / «Kampen om 5. pladsen».
+ * Den starter UDEN valg, og «Vis» venter på et (QC kan). Mærket sendes som
+ * `placeringskamp`, og serveren (faseKampe.js V13) afgør resten. En
+ * kilde-række bevarer «fra EHF», når vælgeren ændres — og afviger valget fra
+ * kildens mærke, siges det ved rækken (QC B1b).
  *
  * FORMULAREN (ejerens valg 3/11): dato, tid i DANSK tid og to rullelister fra
  * spillets egen holdliste. Klienten fortolker intet: den sender felterne, og
@@ -55,7 +64,7 @@ import { fmtDec } from '../../lib/daNum';
 import { formatKickoff } from '../../lib/daDate';
 import { harKickoffSynk, faseKampKilde } from '../games/spilEvner';
 import {
-  rundeEtiket, rundeDatoer, rundeForDato, kbhDato, kortDato, faseFor,
+  rundeEtiket, rundeDatoer, rundeForDato, kbhDato, kortDato, faseFor, placeringerIRunde, placeringTekst,
 } from '../../lib/faser';
 import { grupperOversigt } from '../../lib/grupper';
 
@@ -77,22 +86,47 @@ export const udfyldtTekst = (n, kilde) => `${n} ${n === 1 ? 'kamp' : 'kampe'} ud
 export const alleredeIRaekkerneTekst = (kilde) => `${kilde}'s kampe står allerede i rækkerne — intet er oprettet.`;
 export const tomHentTekst = (kilde) => `${kilde} har ingen kampe, der mangler at blive lagt ind.`;
 export const tidManglerTekst = (kilde) => `tid mangler hos ${kilde} — tast den fra kampprogrammet`;
+// QC B1b: vælgeren på en kilde-række afviger fra kildens mærke.
+export const maerkeAfvigelseTekst = (kilde, kildens, valgt) => `${kilde} siger, at kampen er ${kildens} — du har valgt ${valgt}. Tjek kampprogrammet, før du trykker «Vis hvad der oprettes».`;
 
 // Hver række får sin egen nøgle, så React ikke flytter indtastningen, når en
 // række fjernes. Nøglen sendes ikke til serveren (se kampeTilServer) — og
 // heller ikke en forslagsrækkes `kilde`/`tidMangler`.
 let naesteNoegle = 1;
-const tomRaekke = (dato = '') => ({ noegle: naesteNoegle++, dato, tid: '', hjemme: '', ude: '' });
+// `placering`: vælgerens værdi — '' (intet valg endnu), '0' (en almindelig
+// kamp i fasen) eller pladsen ('5'). Kun læst på en dag med en plads.
+const tomRaekke = (dato = '') => ({ noegle: naesteNoegle++, dato, tid: '', hjemme: '', ude: '', placering: '' });
 
 const parNoegle = (a, b) => [a, b].sort().join('|');
+
+/** Pladserne til placeringskampe på datoens dag (faser.placeringerIRunde) — [] for alle andre. */
+export function pladserForDato(game, dato) {
+  return placeringerIRunde(game, rundeForDato(game, dato));
+}
+
+/** Rækkens mærke som tal: pladsen (5) eller 0 for en almindelig kamp (også uden valg). */
+const raekkeMaerke = (r) => Number(r?.placering) || 0;
+
+/** Med stort: «Kampen om 5. pladsen». */
+const stort = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** «en af semifinalerne» / «kampen om 5. pladsen» — hvad et mærke betyder på datoens dag. */
+function artTekst(game, dato, maerke) {
+  if (maerke) return placeringTekst(maerke);
+  const fase = faseFor(game, rundeForDato(game, dato));
+  return `en af ${(fase?.bestemt || 'fasens kampe').toLowerCase()}`;
+}
 
 /**
  * Flet kildens forslag ind i formularens rækker. Ren.
  *   - en TOM række (ingen tid og ingen hold — datoen tæller ikke, den er
  *     forudfyldt) erstattes;
  *   - en række, admin har tastet i, bevares uændret;
- *   - et forslag, hvis dato og par (i vilkårlig retning) allerede står i en
- *     række, tilføjes ikke.
+ *   - et forslag, hvis dato, par (i vilkårlig retning) OG mærke allerede står
+ *     i en række, tilføjes ikke (QC B1c: en håndrække med samme par og et
+ *     andet mærke må ikke stå i stedet for kildens).
+ * En kilde-række får vælgeren sat til kildens mærke (`placering`) og husker
+ * det (`kildeMaerke`), så en afvigelse kan siges.
  * Tilføjes intet, står rækkerne urørt.
  * @returns {{raekker: Array<object>, tilfoejet: number}}
  */
@@ -101,9 +135,18 @@ export function fletForslag(raekker, forslag, kilde) {
   const ud = [...beholdt];
   let tilfoejet = 0;
   for (const f of forslag || []) {
-    if (ud.some((r) => r.dato === f.dato && parNoegle(r.hjemme, r.ude) === parNoegle(f.hjemme, f.ude))) continue;
+    const maerke = Number(f.placeringskamp) || 0;
+    if (ud.some((r) => r.dato === f.dato && parNoegle(r.hjemme, r.ude) === parNoegle(f.hjemme, f.ude) && raekkeMaerke(r) === maerke)) continue;
     ud.push({
-      noegle: naesteNoegle++, dato: f.dato, tid: f.tid || '', hjemme: f.hjemme, ude: f.ude, kilde, tidMangler: f.tidMangler === true,
+      noegle: naesteNoegle++,
+      dato: f.dato,
+      tid: f.tid || '',
+      hjemme: f.hjemme,
+      ude: f.ude,
+      placering: String(maerke),
+      kilde,
+      kildeMaerke: maerke,
+      tidMangler: f.tidMangler === true,
     });
     tilfoejet += 1;
   }
@@ -112,27 +155,34 @@ export function fletForslag(raekker, forslag, kilde) {
 
 /**
  * QC bør: en række, admin selv har tastet (uden kildens mærke), i en
- * knockout-fase, hvor kilden HAR foreslået kampe, men som ikke er en af dem.
- * Serverens fremmed-vagt ser kun OPRETTEDE kampe — en tastet, ikke oprettet
- * 5.-plads-række i semifinalernes runde ser den ikke, og V8 siger kun «for
- * mange kampe», ikke hvilken der er fremmed. Ren. @returns {string[]}
+ * knockout-fase, hvor kilden HAR foreslået kampe, men som ikke er en af dem
+ * — eller har samme par, men et andet valg i vælgeren end kildens (QC B1c:
+ * en semi valgt som kampen om 5. pladsen eller omvendt). Serverens
+ * fremmed-vagt ser kun OPRETTEDE kampe. Ren. @returns {string[]}
  */
 export function fremmedeRaekker(game, raekker, forslag, kilde) {
-  const prFase = new Map(); // fasenavn → kildens par i fasen
+  const prFase = new Map(); // fasenavn → Map(kildens par → mærke)
   for (const f of forslag || []) {
     const fase = faseFor(game, rundeForDato(game, f.dato));
     if (!fase?.knockout) continue;
-    if (!prFase.has(fase.navn)) prFase.set(fase.navn, new Set());
-    prFase.get(fase.navn).add(parNoegle(f.hjemme, f.ude));
+    if (!prFase.has(fase.navn)) prFase.set(fase.navn, new Map());
+    prFase.get(fase.navn).set(parNoegle(f.hjemme, f.ude), Number(f.placeringskamp) || 0);
   }
   const ud = [];
   for (const r of raekker) {
     if (r.kilde || !r.dato || !r.hjemme || !r.ude) continue;
     const fase = faseFor(game, rundeForDato(game, r.dato));
     const par = fase && prFase.get(fase.navn);
-    if (!par || par.has(parNoegle(r.hjemme, r.ude))) continue;
-    const lille = fase.bestemt.toLowerCase();
-    ud.push(`Rækken ${r.hjemme}–${r.ude} (${kortDato(Date.parse(`${r.dato}T12:00:00Z`))}) står i ${lille}, men er ikke en af ${kilde}'s kampe dér (er det kampen om 5. pladsen?). Fjern den, før du trykker «Vis hvad der oprettes».`);
+    if (!par) continue;
+    const dag = kortDato(Date.parse(`${r.dato}T12:00:00Z`));
+    const noegle = parNoegle(r.hjemme, r.ude);
+    if (!par.has(noegle)) {
+      ud.push(`Rækken ${r.hjemme}–${r.ude} (${dag}) står i ${fase.bestemt.toLowerCase()}, men er ikke en af ${kilde}'s kampe dér. Fjern eller ret den, før du trykker «Vis hvad der oprettes».`);
+      continue;
+    }
+    // Vælgeren findes kun på en dag med en plads — ellers er der intet at afvige fra.
+    if (!pladserForDato(game, r.dato).length || par.get(noegle) === raekkeMaerke(r)) continue;
+    ud.push(`Rækken ${r.hjemme}–${r.ude} (${dag}) er valgt som ${artTekst(game, r.dato, raekkeMaerke(r))}, men hos ${kilde} er den ${artTekst(game, r.dato, par.get(noegle))}. Ret rækkens vælger, før du trykker «Vis hvad der oprettes».`);
   }
   return ud;
 }
@@ -151,20 +201,37 @@ function knockoutEfterGruppe(game, dato) {
 }
 
 /**
- * KRYDSTJEK (QC bør): kildens rækker i en knockout-fase efter en gruppefase
- * holdt op mod 📊 Grupper — er begge hold blandt de `videre` første i deres
- * gruppe? Uenigheden siges; den afgør intet (den faktiske afgørelse vinder).
- * Ren. @returns {string[]}
+ * Skal rækken krydstjekkes? Kildens rækker altid (QC bør) — og på en dag med
+ * en placeringskamp ALLE hele rækker, også de håndtastede (QC B1a: et menneske
+ * kan forveksle, hvilken kamp der er 5.-pladsen, og serveren kan ikke se det).
+ */
+const skalKrydstjekkes = (game, r) => Boolean(r.hjemme && r.ude && (r.kilde || pladserForDato(game, r.dato).length));
+
+/**
+ * KRYDSTJEK (QC bør): rækker i en knockout-fase efter en gruppefase holdt op
+ * mod 📊 Grupper. En almindelig kamp skal have begge hold blandt de `videre`
+ * første i deres gruppe. Kampen om p. pladsen skal have to hold, der er nr.
+ * (p+1)/2 — kampen om 5. pladsen spilles af de to treere. Den regel ANTAGER
+ * to grupper i fasen før (dame-EM: hovedrundegruppe I og II); med et andet
+ * antal tjekkes en placeringsrække ikke. Uenigheden siges; den afgør intet
+ * (den faktiske afgørelse vinder). Ren. @returns {string[]}
  */
 export function krydsTjek(game, kampe, raekker) {
   const oversigt = grupperOversigt(game, kampe);
   const ud = [];
   for (const r of raekker) {
-    if (!r.kilde) continue;
+    if (!skalKrydstjekkes(game, r)) continue;
     const k = knockoutEfterGruppe(game, r.dato);
     const gf = k && oversigt.find((o) => o.fase === k.foer.navn);
     if (!gf) continue;
-    const siger = `${r.kilde} siger ${r.hjemme}–${r.ude} i ${k.fase.bestemt.toLowerCase()}`;
+    const maerke = pladserForDato(game, r.dato).length ? raekkeMaerke(r) : 0;
+    if (maerke && gf.grupper.length !== 2) continue;
+    const forventet = maerke ? (maerke + 1) / 2 : null;
+    const hvem = r.kilde ? `${r.kilde} siger` : 'rækken har';
+    let siger = r.kilde
+      ? `${r.kilde} siger ${r.hjemme}–${r.ude} i ${k.fase.bestemt.toLowerCase()}`
+      : `rækken ${r.hjemme}–${r.ude} står i ${k.fase.bestemt.toLowerCase()}`;
+    if (maerke) siger = `${hvem} ${r.hjemme}–${r.ude} som ${placeringTekst(maerke)}, som spilles af nr. ${forventet} fra hver gruppe`;
     for (const hold of [r.hjemme, r.ude]) {
       const g = gf.grupper.find((x) => x.hold.includes(hold));
       if (!g) {
@@ -173,7 +240,7 @@ export function krydsTjek(game, kampe, raekker) {
       }
       if (!g.raekker) continue;
       const plads = g.raekker.findIndex((x) => x.teamName === hold) + 1;
-      if (plads > gf.videre) ud.push(`Ifølge stillingen er ${hold} nr. ${plads} i gruppe ${g.navn} — ${siger}.`);
+      if (maerke ? plads !== forventet : plads > gf.videre) ud.push(`Ifølge stillingen er ${hold} nr. ${plads} i gruppe ${g.navn} — ${siger}.`);
     }
   }
   return ud;
@@ -217,8 +284,16 @@ export function forudfyldDato(game, dato) {
   if (!dato) return '';
   return rundensDatoListe(game, rundeForDato(game, dato)).length > 1 ? '' : dato;
 }
-/** Kun de felter, serveren læser. */
-const kampeTilServer = (rs) => rs.map(({ dato, tid, hjemme, ude }) => ({ dato, tid, hjemme, ude }));
+/**
+ * Kun de felter, serveren læser — og `placeringskamp` KUN på en række, der er
+ * valgt som placeringskamp på en dag med en plads. Ren.
+ */
+export const kampeTilServer = (game, rs) => rs.map((r) => {
+  const maerke = pladserForDato(game, r.dato).length ? raekkeMaerke(r) : 0;
+  return {
+    dato: r.dato, tid: r.tid, hjemme: r.hjemme, ude: r.ude, ...(maerke ? { placeringskamp: maerke } : {}),
+  };
+});
 
 function toMs(v) {
   if (v == null) return null;
@@ -255,7 +330,10 @@ function Plan({ plan }) {
               {plan.nye.map((n) => (
                 <tr key={n.id} style={{ borderTop: '1px solid var(--c-border, #eee)' }}>
                   <td style={{ padding: '0.15rem 0.4rem' }}>{n.etiket}</td>
-                  <td style={{ padding: '0.15rem 0.4rem' }}>{n.home} – {n.away}</td>
+                  <td style={{ padding: '0.15rem 0.4rem' }}>
+                    {n.home} – {n.away}
+                    {n.placering && <> <span className="badge" data-testid={`plan-placering-${n.id}`}>{stort(n.placering)}</span></>}
+                  </td>
                   <td style={{ padding: '0.15rem 0.4rem' }}><strong>{n.tid}</strong></td>
                   <td style={{ padding: '0.15rem 0.4rem' }}>
                     {fmtDec(n.odds['1'], 2)} / {fmtDec(n.odds.X, 2)} / {fmtDec(n.odds['2'], 2)}
@@ -407,18 +485,22 @@ function Panel({ game, onSkrevet }) {
   // EHF» aldrig om parret. En tastet TID fjerner kun «tid mangler»: datoen og
   // parret er stadig kildens, så mærket og krydstjekket bliver (QC bør —
   // ellers forsvandt advarslen «nr. 3 i gruppe I» netop i pladsholder-stien,
-  // hvor admin MÅ taste tiden).
+  // hvor admin MÅ taste tiden). VÆLGEREN (semifinale/5.-plads) bevarer også
+  // «fra EHF» — parret er stadig kildens — og en afvigelse fra kildens valg
+  // siges ved rækken (QC B1b); ellers forsvandt krydstjekket med mærket.
   const ret = (i, felt, v) => {
     setRaekker((rs) => rs.map((r, j) => {
       if (j !== i) return r;
       const rest = { ...r, [felt]: v };
       delete rest.tidMangler;
-      if (felt !== 'tid') delete rest.kilde;
+      if (felt !== 'tid' && felt !== 'placering') { delete rest.kilde; delete rest.kildeMaerke; }
       return rest;
     }));
     nulstil();
   };
-  const komplet = (r) => r.dato && r.tid && r.hjemme && r.ude;
+  // På en dag med en plads kræver rækken et valg i vælgeren (den starter uden).
+  const manglerValg = (r) => pladserForDato(game, r.dato).length > 0 && !r.placering;
+  const komplet = (r) => r.dato && r.tid && r.hjemme && r.ude && !manglerValg(r);
   const udfyldt = raekker.length > 0 && raekker.every(komplet);
   // QC (KAN): «Vis» er slået fra, til hver række er udfyldt — sig hvilke.
   const begyndt = raekker.some((r) => r.tid || r.hjemme || r.ude);
@@ -439,7 +521,7 @@ function Panel({ game, onSkrevet }) {
 
   async function vis() {
     setBusy(true); nulstil();
-    const res = await callOpretFaseKampe({ gameId: game.id, kampe: kampeTilServer(raekker), dryRun: true });
+    const res = await callOpretFaseKampe({ gameId: game.id, kampe: kampeTilServer(game, raekker), dryRun: true });
     setBusy(false);
     if (!res.ok) { setMsg({ kind: 'err', text: res.error }); return; }
     setPlan({ ...res.data, raekker });
@@ -448,13 +530,13 @@ function Panel({ game, onSkrevet }) {
   async function opret() {
     if (!window.confirm(
       `Opret ${plan.nye.length} ${plan.nye.length === 1 ? 'kamp' : 'kampe'} i "${game.name}"?\n\n`
-      + `${plan.nye.map((n) => `${n.etiket}: ${n.home} – ${n.away}, ${n.tid}`).join('\n')}\n\n`
+      + `${plan.nye.map((n) => `${n.etiket}: ${n.home} – ${n.away}${n.placering ? ` (${n.placering})` : ''}, ${n.tid}`).join('\n')}\n\n`
       + `${plan.advarsler.length ? `${plan.advarsler.join('\n')}\n\n` : ''}${ADVARSEL_FORTRYD}`,
     )) return;
     setBusy(true); setMsg(null);
     // PLANEN oprettes — de rækker, tør-kørslen så — med dens aftryk.
     const res = await callOpretFaseKampe({
-      gameId: game.id, kampe: kampeTilServer(plan.raekker), aftryk: plan.aftryk, dryRun: false,
+      gameId: game.id, kampe: kampeTilServer(game, plan.raekker), aftryk: plan.aftryk, dryRun: false,
     });
     setBusy(false);
     if (!res.ok) { setPlan(null); setMsg({ kind: 'err', text: res.error }); return; }
@@ -492,16 +574,28 @@ function Panel({ game, onSkrevet }) {
             <option value="">– Ude –</option>
             {hold.map((h) => <option key={h} value={h}>{h}</option>)}
           </select>
+          {pladserForDato(game, r.dato).length > 0 && (
+            <select className="select" aria-label={`Kampens art, kamp ${i + 1}`} value={r.placering || ''} onChange={(e) => ret(i, 'placering', e.target.value)}>
+              <option value="">– Vælg kampens art –</option>
+              <option value="0">{stort(artTekst(game, r.dato, 0))}</option>
+              {pladserForDato(game, r.dato).map((p) => <option key={p} value={String(p)}>{stort(placeringTekst(p))}</option>)}
+            </select>
+          )}
           {raekker.length > 1 && (
             <button className="btn btn--ghost btn--sm" aria-label={`Fjern kamp ${i + 1}`} onClick={() => { setRaekker((rs) => rs.filter((_, j) => j !== i)); nulstil(); }}>✕</button>
           )}
           {r.kilde && <span className="badge" data-testid={`fra-kilde-${i + 1}`}>fra {r.kilde}</span>}
           {r.tidMangler && <span style={{ fontSize: '0.85rem' }} data-testid={`tid-mangler-${i + 1}`}>⚠ {tidManglerTekst(r.kilde)}</span>}
+          {r.kilde && r.kildeMaerke != null && r.placering && pladserForDato(game, r.dato).length > 0 && raekkeMaerke(r) !== r.kildeMaerke && (
+            <span style={{ fontSize: '0.85rem' }} data-testid={`maerke-afvigelse-${i + 1}`}>
+              ⚠ {maerkeAfvigelseTekst(r.kilde, artTekst(game, r.dato, r.kildeMaerke), artTekst(game, r.dato, raekkeMaerke(r)))}
+            </span>
+          )}
         </div>
       ))}
       {halve.length > 0 && (
         <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem', color: 'var(--c-muted)' }} data-testid="halve-raekker">
-          {halve.length === 1 ? `Kamp ${halve[0]} er` : `Kamp ${halve.join(', ')} er`} ikke udfyldt — «Vis hvad der oprettes» kræver dato, tid og begge hold i hver række.
+          {halve.length === 1 ? `Kamp ${halve[0]} er` : `Kamp ${halve.join(', ')} er`} ikke udfyldt — «Vis hvad der oprettes» kræver dato, tid og begge hold i hver række{raekker.some(manglerValg) ? ' — og et valg i «Kampens art» på en dag med en placeringskamp' : ''}.
         </p>
       )}
       <div className="flex items-center" style={{ gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
@@ -537,7 +631,7 @@ function Panel({ game, onSkrevet }) {
           )}
         </div>
       )}
-      {raekker.some((r) => r.kilde && knockoutEfterGruppe(game, r.dato)) && <KrydsTjek game={game} raekker={raekker} />}
+      {raekker.some((r) => skalKrydstjekkes(game, r) && knockoutEfterGruppe(game, r.dato)) && <KrydsTjek game={game} raekker={raekker} />}
       {plan && <Plan plan={plan} />}
       {msg && <p className={`badge ${msg.kind === 'ok' ? 'badge--green' : 'badge--red'}`} style={{ marginTop: '0.4rem' }}>{msg.text}</p>}
 

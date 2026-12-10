@@ -2588,5 +2588,29 @@ describe('FootballTip — gruppemærket', () => {
     expect(container.querySelectorAll('.match-card').length).toBeGreaterThan(0);
     expect(container.textContent).not.toMatch(/Gruppe/);
     expect(screen.queryByTestId('kamp-gruppe')).toBeNull();
+    expect(screen.queryByTestId('kamp-placering')).toBeNull();
+  });
+
+  // KAMPEN OM 5. PLADSEN i semifinalernes runde (Spilførerens krav): under
+  // overskriften «Semifinaler» skal kortet sige, at den IKKE er en semifinale.
+  // Gaten er kampens eget mærke — semierne ved siden af får intet.
+  it('kampen om 5. pladsen: mærket «Kampen om 5. pladsen» KUN på den mærkede kamp', () => {
+    const dag = [
+      ...INDLEDENDE,
+      { id: 'r15-ger-den', round: 15, home: 'Tyskland', away: 'Danmark', kickoff: new Date('2027-01-29T16:30:00Z') },
+      { id: 'r15-swe-esp', round: 15, home: 'Sverige', away: 'Spanien', kickoff: new Date('2027-01-29T19:30:00Z') },
+      { id: 'r15-nor-fra', round: 15, home: 'Norge', away: 'Frankrig', placeringskamp: 5, kickoff: new Date('2027-01-29T14:00:00Z') },
+    ];
+    const { container } = setup(hvm(), '/spil/hvm2027?runde=15', dag);
+    const maerker = screen.getAllByTestId('kamp-placering');
+    expect(maerker).toHaveLength(1);
+    expect(maerker[0].textContent).toBe('Kampen om 5. pladsen');
+    expect(container.querySelector('#kamp-r15-nor-fra [data-testid="kamp-placering"]')).toBe(maerker[0]);
+    for (const id of ['r15-ger-den', 'r15-swe-esp']) {
+      expect(container.querySelector(`#kamp-${id}`).textContent, id).not.toMatch(/pladsen/);
+    }
+    // Mærket ombryder som gruppen (krymper aldrig ud af kortet på 360 px).
+    expect(maerker[0].parentElement.style.flexWrap).toBe('wrap');
+    expect(maerker[0]).toHaveClass('match-card__venue--gruppe');
   });
 });

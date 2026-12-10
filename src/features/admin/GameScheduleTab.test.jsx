@@ -1422,6 +1422,25 @@ describe('pulje i en turnering', () => {
       + 'Pulje-tippene bliver aldrig afregnet, før det er rettet. Ret pulje (og faser) i scripts/games.mjs og kør Deploy platform med seedGames — først som tør-kørsel, så med seedGamesSkriv.');
   });
 
+  // QC bør 3: en ugyldig plads til kampen om 5. pladsen giver INGEN pladser
+  // (serveren afviser mærket, og vagten mod en umærket er slukket) — det står
+  // her, ved spillet, og ikke kun i seedets afvisning.
+  it('ugyldige pladser til placeringskampe siges højt ved spillet — gyldige og tomme siges ikke', () => {
+    mockGames.mockReturnValue({ games: [{ ...HVM, placeringskampe: [{ runde: 1, placering: 5 }] }], loading: false });
+    render(<GameScheduleTab />);
+    expect(screen.getByTestId('placeringskampe-ugyldige').textContent).toBe('⚠️ Pladserne til placeringskampe er ugyldige: '
+      + 'placeringskamp 1: runde 1 («Kvartfinaler») skal være en knockout-fase med én runde og antalKampe. '
+      + 'Indtil det er rettet, har spillet INGEN plads til kampen om 5. pladsen: serveren afviser den, og semifinalerne kan lægges ind uden den. '
+      + 'Ret placeringskampe i scripts/games.mjs og kør Deploy platform med seedGames — først som tør-kørsel, så med seedGamesSkriv.');
+    cleanup();
+    mockGames.mockReturnValue({
+      games: [{ ...HVM, placeringskampe: [{ runde: 3, placering: 5 }] }, { ...HVM, id: 'hvm2', placeringskampe: [] }],
+      loading: false,
+    });
+    render(<GameScheduleTab />);
+    expect(screen.queryByTestId('placeringskampe-ugyldige')).toBeNull();
+  });
+
   it('ingen pulje-linje for en gyldig runde-pulje, for Superligaen eller for et spil uden pulje', () => {
     mockGames.mockReturnValue({
       games: [HVM, { id: 'sl', name: 'SL', type: 'football', pulje: { poolSize: 6 } }, { id: 'x', name: 'X', type: 'football' }],

@@ -15,6 +15,7 @@ const { rensTekst } = require('./rensTekst');
 const { outcomePoints, sportOrd, SPORT_ORD } = require('./superligaScoring');
 const {
   harFaseKalender, harKnockout, faseKalenderAdvarsel, rundeEtiket, naesteKalenderRunde, faseFor, fmtFaseStart,
+  erPlaceringskamp, placeringTekst, harPlaceringskampe,
 } = require('./faser');
 const { kampSlut, kampVinder, AFGJORT_NAVN } = require('./facit');
 const { gatedeKampe, startRundeFor } = require('./startGate');
@@ -165,6 +166,14 @@ function knockoutForklaring(ord) {
   return `${KNOCKOUT_ANKER} Har en kamp feltet "slut", var den uafgjort efter ordinær tid (${ord.ordinaerTid}) og blev afgjort bagefter: "score" er stillingen efter ${ord.ordinaerTid} — den, der tippes på, så X var det rigtige tip — og "slut" er slutresultatet, "afgjort" siger hvordan (fx efter forlænget spilletid), og "vinder" gik videre. Kald ALDRIG "score" en sejr, og skriv aldrig, at et X-tip tabte, fordi nogen vandt bagefter. "ramteX" er dem i ligaen, der tippede X i netop den kamp: de fik ret, mens alle så nogen vinde — fremhæv dem gerne, når listen ikke er tom.`;
 }
 
+// PLACERINGSKAMPE (kampen om 5. pladsen i semifinalernes runde — faser.js,
+// PLACERINGSKAMPE). Spilførerens krav: botten må ALDRIG sige «gik videre»
+// eller «semifinale» om den — knockout-forklaringen ovenfor siger ellers
+// «"vinder" gik videre» om hver kamp med "slut". Hægtes på efter den, og KUN
+// for et spil med pladser (evnen harPlaceringskampe), så alle andre prompts
+// er byte for byte de samme.
+const PLACERING_FORKLARING = '- "placering" (kan mangle): kampen er en PLACERINGSKAMP (fx "kampen om 5. pladsen") mellem to hold, der IKKE nåede semifinalerne. Den spilles på samme dag som semifinalerne og giver point som alle andre kampe, men ingen går videre fra den: "vinder" bliver nr. 5 (skriv fx "Norge tog 5. pladsen"). Skriv ALDRIG "gik videre", "semifinale", "finale" eller "videre i turneringen" om en kamp med "placering", og tæl den aldrig med blandt semifinalerne.';
+
 /**
  * System-prompten for ÉT spil. Uden fasekalender og med fodboldens ord er
  * den RECAP_SYSTEM byte for byte — Superligaen og Premier League får præcis
@@ -191,6 +200,9 @@ function recapSystem(game) {
   // ville botten kalde 30-30 uafgjort om en kamp, alle så Danmark vinde, eller
   // — værre — kalde vinderen i forlængelsen for rundens rigtige tip.
   if (harKnockout(game)) s = erstat(s, KNOCKOUT_ANKER, knockoutForklaring(ord));
+  if (harKnockout(game) && harPlaceringskampe(game)) {
+    s = erstat(s, knockoutForklaring(ord), `${knockoutForklaring(ord)}\n${PLACERING_FORKLARING}`);
+  }
   if (kalender && puljeKonfig(game)?.facitKilde === 'runde') {
     s = erstat(s, PULJE_UDE_ANKER, `${PULJE_UDE_ANKER}\n${PULJE_UDE_FORKLARING}`);
   }
@@ -348,6 +360,9 @@ function buildRoundRecapFacts({
           vinder: kampVinder(m),
           ramteX,
         } : {}),
+        // Kampen om 5. pladsen: ikke en semifinale (Spilførerens krav). KUN
+        // på en mærket kamp — alle andre kampe får ikke én ny nøgle.
+        ...(erPlaceringskamp(m) ? { placering: placeringTekst(m.placeringskamp) } : {}),
       };
     }),
     // De udsatte kampe SKAL med som eget felt. Uden dem får botten fire kampe,
@@ -738,5 +753,5 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
 module.exports = {
   RECAP_SYSTEM, sanitizeName, isSurprise, buildRoundRecapFacts, generateRecapText, runGameRoundRecap,
   recapSystem, kalenderFakta, KALENDER_UDSKIFTNING, KNOCKOUT_ANKER,
-  PULJE_UDE_ANKER, PULJE_UDE_FORKLARING, puljeUdeOvergang, puljeUdeFakta, ENEGAENGER_MINIMUM,
+  PULJE_UDE_ANKER, PULJE_UDE_FORKLARING, puljeUdeOvergang, puljeUdeFakta, ENEGAENGER_MINIMUM, PLACERING_FORKLARING,
 };

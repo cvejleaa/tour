@@ -46,6 +46,7 @@ export default defineConfig({
       'puljeRykMail.test.js',
       'faseKampe.test.js',
       'faseForslag.test.js',
+      'placeringskamp.test.js',
       'highlightly.test.js',
       'ehf.test.js',
       'kildeKvote.test.js',

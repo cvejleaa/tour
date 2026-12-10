@@ -718,11 +718,13 @@ const ehf = {
    * tør-kørsel og alle V-regler gælder stadig).
    *
    * Spørger KUN om katalogets id'er for de givne faser — aldrig om et udeladt
-   * id (063, kampen om 5. pladsen). Hvert id giver ét af:
+   * id. Hvert id giver ét af:
    *   { ehfId, fase, ehfFase, faseNavn, ms, h, a }   et svar (h/a null = EHF
    *                                                  har ikke holdene endnu)
    *   { ehfId, fase, ehfFase, tom: true }            id'et svarer tomt
    *   { ehfId, fase, ehfFase, fejl: 'tekst' }        kaldet fejlede
+   * — og `placeringskamp` (fx 5) på hver af dem, når id'et er en
+   * placeringskamp i kataloget (063, kampen om 5. pladsen).
    * Fejlisoleret som hentKickoffs: én fejl er en melding; fejler ALLE, kastes
    * der. Svaret smides ud af cachen efter læsning (som opdag): callablen
    * holder nowMs fast, så TTL-udsmidningen rammer aldrig inden for kaldet, og
@@ -744,7 +746,8 @@ const ehf = {
     if (ids.length === 0) return { kilde: katalog.kilde, kampe: [], udeladt };
     let fejlede = 0;
     let foersteFejl = null;
-    const kampe = await medLoft(ids, SAMTIDIGE, async ([ehfId, [fase, ehfFase]]) => {
+    const kampe = await medLoft(ids, SAMTIDIGE, async ([ehfId, [fase, ehfFase, placering]]) => {
+      const id = { ehfId, fase, ehfFase, ...(placering != null ? { placeringskamp: placering } : {}) };
       let d;
       try {
         d = await hentTicker(fetchFn, ehfId, nowMs);
@@ -752,12 +755,12 @@ const ehf = {
         fejlede += 1;
         foersteFejl = foersteFejl || e;
         console.warn(`ehf: hentFaseKampe ${ehfId} fejlede: ${e?.message || e}`);
-        return { ehfId, fase, ehfFase, fejl: String(e?.message || e).slice(0, 200) };
+        return { ...id, fejl: String(e?.message || e).slice(0, 200) };
       }
       svarCache.delete(ehfId);
-      if (!d.lineup || typeof d.lineup !== 'object') return { ehfId, fase, ehfFase, tom: true };
+      if (!d.lineup || typeof d.lineup !== 'object') return { ...id, tom: true };
       const t = laesTicker(d);
-      return { ehfId, fase, ehfFase, faseNavn: t.faseNavn, ms: t.ms, h: t.h, a: t.a };
+      return { ...id, faseNavn: t.faseNavn, ms: t.ms, h: t.h, a: t.a };
     });
     if (fejlede === ids.length) throw foersteFejl;
     return { kilde: katalog.kilde, kampe, udeladt };

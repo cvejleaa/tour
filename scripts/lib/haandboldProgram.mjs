@@ -8,7 +8,9 @@
 //
 // EJERENS BESLUTNINGER (planen §11.4 og §12.10), som koden her bærer:
 //   - Presidents Cup og placeringskampene (31.-25. plads, 5.-8. plads) er IKKE
-//     med. Bronzekampen ER med (på finaledagen).
+//     med i programmet. Bronzekampen ER med (på finaledagen). Dame-EM's kamp
+//     om 5. pladsen kommer IKKE herfra — den lægges ind i semifinalernes runde
+//     med 📥/📋 og et mærke (src/lib/faser.js, PLACERINGSKAMPE).
 //   - En runde er en SPILLEDAG MED MINDST ÉN KAMP, DER ER MED. En dag med kun
 //     Presidents Cup eller placering er ikke en runde — ellers står der en tom
 //     runde midt i kalenderen, og «Dag 7 af 16» passer ikke. Kalenderen
@@ -78,11 +80,11 @@ export const VM2027_FORMAT = {
 // DAME-EM 2026 (24 hold, 6 grupper à 4 → 2 hovedrundegrupper à 6 → semi-
 // finaler). Ingen kvartfinaler. Samme regler som VM 2027 ellers — det er
 // samme maskineri, og hver konstant efterprøves mod siden på samme måde.
-// Placeringskampen om 5. pladsen (18/12) er IKKE med i programmet:
-// ejeren vil have den med på finaledagen (3/12 2026), men faseKampe
-// (functions-platform/faseKampe.js V4 og V9) kan i dag hverken lægge en kamp
-// fra 18/12 i finaledagens runde eller parre to treere fra hovedrunden. Det
-// er en opfølgning før 18/12 — ikke noget, programmet må gætte sig til.
+// Placeringskampen om 5. pladsen (18/12) er IKKE med i programmet — den
+// findes først, når hovedrunden er spillet. Ejeren (3/12 2026): «lad den være
+// med i den runde» — den lægges ind i SEMIFINALERNES runde (15) med 📥/📋 og
+// mærket `placeringskamp: 5` (functions-platform/faseKampe.js V13; pladsen
+// står i `placeringskampe` på spillet i scripts/games.mjs, ikke i faserne).
 export const EM2026_DAMER_FASER = VM_FASER.filter((f) => f.noegle !== 'kvart');
 export const EM2026_DAMER_FORMAT = {
   antalHold: 24,

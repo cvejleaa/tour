@@ -399,7 +399,9 @@ describe('V9 — knockout: semifinalerne kan kun bestå af kvartfinalernes vinde
     const p = planFaseKampe(g, KV, [k('2027-01-29', '17:30', 'Tyskland', 'Danmark'), k('2027-01-29', '20:30', 'Sverige', 'Spanien')], NU_KO);
     expect(p.fejl).toEqual([]);
     expect(p.puljeAfgoeres).toBe(true);
-    expect(p.advarsler).toContain('Når du opretter disse, afgøres 🏆 Semifinalisterne, og bonussen skrives på stillingen med det samme.');
+    // QC B1 (placeringskampe): holdene står ved navn i tør-kørslen — det
+    // eneste sted, admin ser facit, før det skrives.
+    expect(p.advarsler).toContain('Når du opretter disse, afgøres 🏆 Semifinalisterne, og bonussen skrives på stillingen med det samme. 🏆 Semifinalisterne bliver Tyskland, Danmark, Sverige, Spanien.');
     // Kun den ene semifinale: ikke afgjort endnu.
     expect(planFaseKampe(g, KV, [k('2027-01-29', '17:30', 'Tyskland', 'Danmark')], NU_KO).puljeAfgoeres).toBe(false);
   });
