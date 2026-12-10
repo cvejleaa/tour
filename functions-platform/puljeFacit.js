@@ -25,7 +25,7 @@
 //   med `antalKampe`, og at netop så mange kampe ligger i fasens runder med
 //   begge hold kendt. En halvt lagt fase giver intet facit.
 
-const { harFaseKalender, faseFor, fmtFaseStart, kbhDato, rundeDatoer } = require('./faser');
+const { harFaseKalender, faseFor, fmtFaseStart, kbhDato, rundeDatoer, erPlaceringskamp, placeringsKampeFejl } = require('./faser');
 const { puljeKonfig } = require('./superligaScoring');
 
 /** Har HVER kamp mål? Liga-puljens kriterium (og kun dens). */
@@ -80,9 +80,13 @@ function holdNavn(v) {
 function faseKampeKomplette(matches, fase, { hverHoldEnGang = false } = {}) {
   const ud = { hold: null, fejl: null };
   if (!fase || !fase.antalKampe) return ud;
+  // En PLACERINGSKAMP (kampen om 5. pladsen i semifinalernes runde) hører
+  // ikke til fasen — dens hold er ikke semifinalister (faser.js,
+  // PLACERINGSKAMPE). Kun mærket afgør det: uden mærke tæller kampen med, og
+  // så er der 3 kampe i en fase med 2, og intet afregnes.
   const kampe = (matches || []).filter((m) => {
     const r = Number(m?.round);
-    return Number.isInteger(r) && r >= fase.fra && r <= fase.til;
+    return Number.isInteger(r) && r >= fase.fra && r <= fase.til && !erPlaceringskamp(m);
   });
   if (kampe.length !== fase.antalKampe) return ud;
   const antal = new Map();
@@ -262,7 +266,11 @@ function puljeKonfigFejl(game) {
  * @returns {string[]}
  */
 function puljeSeedFejl(game) {
-  const fejl = puljeKonfigFejl(game);
+  // Pladserne til placeringskampe (faser.js) afvises samme sted: de er det,
+  // der holder kampen om 5. pladsen ude af puljens facit-fase, og en ugyldig
+  // konfiguration giver ingen pladser — så skulle semifinalerne og kampen om
+  // 5. pladsen lægges ind uden serverens vagt (QC bør 3).
+  const fejl = [...puljeKonfigFejl(game), ...placeringsKampeFejl(game)];
   const v = game?.pulje?.maksStartRunde;
   if (game?.pulje?.facitKilde === 'runde' && !(Number.isInteger(v) && v >= 1)) {
     fejl.push('maksStartRunde skal sættes eksplicit på en runde-pulje (ejerens valg — håndbold-VM: 1)');
@@ -297,9 +305,11 @@ function puljeFaseFejl(game, matches, nowMs) {
   if (konfig?.facitKilde !== 'runde' || puljeKonfigFejl(game).length) return null;
   const fase = facitFase(game, konfig.facitFase);
   const navn = `«${fase.navn}»`;
+  // Placeringskampen ses bort fra, som i faseKampeKomplette — ellers meldte
+  // alarmen «har 3 kampe, men kalenderen siger 2» om en rigtigt lagt runde.
   const kampe = (matches || []).filter((m) => {
     const r = Number(m?.round);
-    return Number.isInteger(r) && r >= fase.fra && r <= fase.til;
+    return Number.isInteger(r) && r >= fase.fra && r <= fase.til && !erPlaceringskamp(m);
   });
   if (kampe.length > fase.antalKampe) {
     return `${navn} har ${kampe.length} kampe, men kalenderen siger ${fase.antalKampe}`;

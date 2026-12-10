@@ -31,7 +31,7 @@ import {
 import { fraStartRunde, startRundeFor } from '../../../lib/startGate';
 import {
   harFaseKalender, rundeEtiket, rundeKort, rundeOrd, rundeNavneord, dagTaeller, ventetekst,
-  erKnockout, rundeOrdene,
+  erKnockout, rundeOrdene, erPlaceringskamp, placeringTekst,
 } from '../../../lib/faser';
 import {
   OUTCOME, OUTCOMES, round1, hitPoints, TRAEF_BONUS, COMBI,
@@ -924,7 +924,14 @@ export default function FootballTip({ game, me, matches }) {
         // Fasen står allerede i rundens overskrift, så kortet gentager den ikke.
         // Gaten er evnen (kampGruppe → harGrupper); knockout giver null.
         const gruppe = kampGruppe(game, m);
+        // KAMPEN OM 5. PLADSEN ligger i semifinalernes runde under
+        // overskriften «Semifinaler» — uden mærket tror spillerne, der er tre
+        // semifinaler (Spilførerens krav). Står i gruppens plads (en
+        // knockout-kamp har ingen gruppe) og ombryder som den. Gaten er
+        // kampens eget mærke (erPlaceringskamp), ikke spillet eller runden.
+        const placering = erPlaceringskamp(m) ? placeringTekst(m.placeringskamp) : null;
         const sted = [gruppe && `Gruppe ${gruppe}`, h.venue].filter(Boolean).join(' · ');
+        const ombryd = Boolean(gruppe || placering);
         return (
           <div
             className={`card match-card mb-2 ${isChance ? 'match-card--chance' : ''}`
@@ -956,7 +963,12 @@ export default function FootballTip({ game, me, matches }) {
                   ombrydning får mærket sin fulde bredde, og det krymper aldrig
                   (`--gruppe`). Uden gruppe er rækken præcis som før, så et
                   langt stadionnavn stadig får sin ellipse. */}
-              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.5rem', minWidth: 0, ...(gruppe ? { flexWrap: 'wrap' } : {}) }}>
+              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.5rem', minWidth: 0, ...(ombryd ? { flexWrap: 'wrap' } : {}) }}>
+                {placering && (
+                  <span className="badge match-card__venue--gruppe" data-testid="kamp-placering">
+                    {placering.charAt(0).toUpperCase() + placering.slice(1)}
+                  </span>
+                )}
                 {sted && (
                   <span
                     className={`match-card__venue${gruppe ? ' match-card__venue--gruppe' : ''}`}

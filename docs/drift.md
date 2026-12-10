@@ -215,8 +215,9 @@ node scripts/haandbold-program.mjs --skriv                         # skriv filer
 em2026d --skriv`): `scripts/haandbold-em2026-damer-program.json` (36 kampe) og
 fixturen `scripts/testdata/wiki-em2026-damer.wikitext`. Holdene står i
 `src/data/haandboldEm2026DamerHold.js`, formatet i `EM2026_DAMER_FORMAT`
-(`scripts/lib/haandboldProgram.mjs`). Kampen om 5. pladsen er IKKE med endnu
-(se formatets kommentar).
+(`scripts/lib/haandboldProgram.mjs`). Kampen om 5. pladsen er IKKE med i
+programmet — den lægges ind i semifinalernes runde med 📥/📋 (se *Kampen om
+5. pladsen* nedenfor).
 
 `--skriv` skriver `scripts/haandbold-vm2027-program.json` (48 kampe med
 kickoff i UTC, dansk holdnavn, gruppe og id `r{dag}-{hjemmekode}-{udekode}`,
@@ -442,17 +443,41 @@ melder den, og facit sættes med ✍️. Når hovedrundens id'er er synlige
 
 **📋 Hent fra EHF** (📥-panelet, 10/12 2026) bruger sit EGET katalog i
 `ehfKampe.js` (`EHF_FASE_KATALOG`, nøglet på spillet): 037-060 hovedrunden,
-061-062 semifinalerne, 064-065 finaledagen — og **063 (kampen om 5. pladsen)
-spørges aldrig**. Hvert id har sit EHF-fasenavn pinnet («Main Round»,
-«Semi-finals», «Placement Match 3/4», «Final»); svarer EHF med et andet, giver
-id'et ingen række, kun en melding (fail-closed — har EHF nummereret om, kan
-5.-plads-kampen aldrig blive foreslået som semifinale). Callablen
-`hentFaseKampeFraKilde` skriver intet. **Pris pr. tryk:** kun faser med åbne
-dage, der mangler kampe: normalt 4 kald (semifinaler + finaledag), op til 24,
+061-062 semifinalerne, **063 kampen om 5. pladsen (med mærket
+`placeringskamp: 5`)**, 064-065 finaledagen. Hvert id har sit EHF-fasenavn
+pinnet («Main Round», «Semi-finals», «Placement Match 5/6», «Placement Match
+3/4», «Final»); svarer EHF med et andet, giver id'et ingen række, kun en
+melding (fail-closed — har EHF nummereret om, kan 5.-plads-kampen aldrig blive
+foreslået som semifinale). Callablen `hentFaseKampeFraKilde` skriver intet.
+**Pris pr. tryk:** kun faser med åbne dage, der mangler kampe: normalt 5 kald
+(semifinaler + 5.-pladsen + finaledag), op til 24,
 hvis bare én hovedrundedag mangler (hele hovedrunden spørges), 4 ad gangen og
 10 s timeout hver. **Fejl** står i panelet (rødt mærke eller en melding pr.
 id) og i Cloud-loggen (`hentFaseKampeFraKilde`, `ehf: hentFaseKampe … fejlede`).
 Intet skemalagt maskineri, så intet Drift-kort — knappen er selv udløseren.
+
+**Kampen om 5. pladsen** (fre 18/12, EHF 063) ligger i semifinalernes runde
+(15) som en almindelig tipkamp — ejerens ønske 3/12 2026. Den bærer mærket
+`placeringskamp: 5` på kamp-dokumentet (skrevet af serveren, aldrig i hånden),
+og spillet har pladsen i `placeringskampe: [{ runde: 15, placering: 5 }]`
+(`scripts/games.mjs`). Alt, der tæller semifinalerne (🏆 Semifinalisterne,
+«stadig med», finaledagens vinder/taber-krav, 📊 Grupper), ser bort fra en
+mærket kamp. Serveren (`faseKampe.js` V13) kræver, at **semifinalerne og
+kampen om 5. pladsen lægges ind i ÉN omgang**, og afviser en umærket
+5.-plads-kamp. Spil-tidsplan siger «Semifinaler: 0 af 2 kampe er lagt ind, og
+kampen om 5. pladsen mangler».
+- **EHF har ikke holdene på 063, når semierne er klar:** tast kampen selv i
+  📥 (vælg «Kampen om 5. pladsen» i rækkens vælger) i samme kald som 📋's
+  semifinaler.
+- **NØDUDVEJ** (EHF flytter kampen væk fra 18/12, eller den aflyses): sæt
+  `placeringskampe: []` på `hem2026-damer` i `scripts/games.mjs` og kør
+  seedGames — tør-kørsel, ejerens ja, så `seedGamesSkriv`. En TOM liste er
+  nødvendig: seedGames merger og fjerner aldrig et felt, så at slette linjen
+  ændrer intet. Bagefter godtager serveren semierne alene og afviser et mærke.
+- **Forkert mærke** (en semi lagt ind som 5.-pladsen eller omvendt): kan ikke
+  rettes i appen — det kræver et engangsscript (tør-kørsel, ejerens ja). Tør-
+  kørslen siger derfor holdene højt, før puljen afregnes: «🏆 Semifinalisterne
+  bliver A, B, C, D; kampen om 5. pladsen: E–F».
 
 **Facit.** Gruppe- og hovedrundekampe: slutstillingen («Match ended»).
 Knockout: stillingen efter 60 min («2nd half ended»); afviger slutstillingen,

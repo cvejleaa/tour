@@ -17,10 +17,12 @@
 //   - en landekode, spillet ikke har (vist kun, hvis den ligner en kode),
 //   - en dato uden for fasen, eller en dag, der er gået i gang,
 //   - en knockout-fase, der allerede rummer en kamp, som ikke er en af EHF's
-//     (QC, blokerende): så foreslås INTET i fasen. Ejerens ønskede håndvej —
-//     kampen om 5. pladsen tastet i runde 15 — ville ellers ende med, at V8
-//     bad admin fjerne én semifinale, og 🏆 Semifinalisterne blev skrevet med
-//     to forkerte hold (planen §0).
+//     MED SAMME MÆRKE (QC, blokerende; QC B1c): så foreslås INTET i fasen.
+//     En kamp om 5. pladsen, der er lagt ind UMÆRKET (eller en semifinale
+//     mærket som 5.-pladsen), ville ellers stå i fasen med kildens kampe oven
+//     i, og 🏆 Semifinalisterne blive skrevet med forkerte hold.
+// KAMPEN OM 5. PLADSEN (063) foreslås MED MÆRKET (`placeringskamp: 5` på
+// rækken) — kildens mærke, ikke et menneskes (ehfKampe.js).
 // En PLADSHOLDERTID (00:00, ehf.erPladsholderTid) giver en række med holdene
 // og TOM tid (QC bør): «Vis» er slået fra, til tiden er tastet, og serveren
 // afviser en tom tid (gyldigTid).
@@ -31,7 +33,7 @@
 
 const { forventerFaseKampe } = require('./facit');
 const {
-  faseFor, rundeForDato, kbhDato, kortDato, rundeEtiket,
+  faseFor, rundeForDato, kbhDato, kortDato, rundeEtiket, erPlaceringskamp, placeringTekst,
 } = require('./faser');
 const {
   dageStatus, kampId, kbhKlokke, visTid, hentSpil, fejl,
@@ -39,7 +41,25 @@ const {
 const { erPladsholderTid } = require('./ehf');
 
 const parNoegle = (a, b) => [a, b].sort().join('|');
+/** Parret OG mærket: en kamp er kildens, når begge passer (QC B1c). */
+const kampNoegle = (a, b, placering) => `${parNoegle(a, b)}#${placering ?? ''}`;
 const antalKampe = (n) => (n === 1 ? '1 kamp' : `${n} kampe`);
+
+/**
+ * «2 kampe» — eller «2 kampe + kampen om 5. pladsen», når rækkerne rummer en
+ * placeringskamp (QC kan: aldrig «3 kampe» om semifinalernes runde).
+ */
+function antalRaekker(raekker) {
+  const pladser = raekker.filter((r) => r.placeringskamp != null).map((r) => placeringTekst(r.placeringskamp));
+  const n = raekker.length - pladser.length;
+  if (!pladser.length) return antalKampe(n);
+  return [...(n ? [antalKampe(n)] : []), ...pladser].join(' + ');
+}
+
+/** «Rumænien–Tyskland» — med «(kampen om 5. pladsen)», når kampen er mærket. */
+function visKamp(home, away, placering) {
+  return `${home}–${away}${placering != null ? ` (${placeringTekst(placering)})` : ''}`;
+}
 
 /**
  * En kode fra kilden vises kun, når den ligner en landekode (aldrig rå markup)
@@ -78,7 +98,8 @@ function kodeOpslag(game) {
  * @param {{kilde:string, kampe:Array<object>, udeladt?:string[]}} raa  provider.hentFaseKampe
  * @param {number} nowMs
  * @returns {{kilde:string, forslag:Array<{dato:string, tid:string, hjemme:string, ude:string,
- *   kampId:string, ehfId:string, etiket:string, tidMangler:boolean}>, meldinger:string[]}}
+ *   kampId:string, ehfId:string, etiket:string, tidMangler:boolean, placeringskamp?:number}>,
+ *   meldinger:string[]}}
  */
 function foreslaaFaseKampe(game, matches, raa, nowMs) {
   const kilde = typeof raa?.kilde === 'string' ? raa.kilde : 'kilden';
@@ -108,7 +129,7 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
     const eksisterende = alle.filter((m) => Number(m.round) >= fase.fra && Number(m.round) <= fase.til);
     const fasensMeldinger = [];
     const mangler = [];
-    let tomme = 0;
+    const tomme = [];
     const kandidater = [];
 
     for (const r of raekker) {
@@ -116,7 +137,7 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
         fasensMeldinger.push(`${kilde} svarede ikke for kamp-id ${r.ehfId} (${r.fejl}). Prøv igen om lidt, eller tast kampen i hånden.`);
         continue;
       }
-      if (r.tom) { tomme += 1; continue; }
+      if (r.tom) { tomme.push(r); continue; }
       // Id'ets ANDEN vagt: fasenavnet er pinnet pr. id. Fail-closed.
       if (r.faseNavn !== r.ehfFase) {
         fasensMeldinger.push(`Kamp-id ${r.ehfId} er hos ${kilde} ${visFaseNavn(r.faseNavn)}, ikke «${r.ehfFase}» — den hentes ikke (${kilde} kan have nummereret om). Tal med udvikleren.`);
@@ -134,13 +155,14 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
     }
 
     // QC (blokerende): en knockout-fase med en kamp, der ikke er en af
-    // kildens, får INGEN forslag. Ellers ender en 5.-plads-kamp i runde 15
-    // med at forfalske 🏆 Semifinalisterne (planen §0).
+    // kildens — par OG mærke (QC B1c) — får INGEN forslag. En umærket
+    // 5.-plads-kamp (eller en semi mærket som 5.-pladsen) ville ellers
+    // forfalske 🏆 Semifinalisterne.
     if (fase.knockout) {
-      const kildensPar = new Set(kandidater.map((k) => parNoegle(k.hjemme.name, k.ude.name)));
-      const fremmede = eksisterende.filter((m) => !kildensPar.has(parNoegle(m.home, m.away)));
+      const kildens = new Set(kandidater.map((k) => kampNoegle(k.hjemme.name, k.ude.name, k.r.placeringskamp)));
+      const fremmede = eksisterende.filter((m) => !kildens.has(kampNoegle(m.home, m.away, m.placeringskamp)));
       if (fremmede.length) {
-        meldinger.push(`${bestemt} indeholder allerede ${fremmede.map((m) => `${m.home}–${m.away}`).join(' og ')}, som ikke er en af ${kilde}'s kampe i ${lille} (er det kampen om 5. pladsen?). Læg ingen kampe ind i ${lille}, før det er rettet — tal med udvikleren.`);
+        meldinger.push(`${bestemt} indeholder allerede ${fremmede.map((m) => visKamp(m.home, m.away, erPlaceringskamp(m) ? m.placeringskamp : null)).join(' og ')}, som ikke er en af ${kilde}'s kampe i ${lille} — eller er markeret anderledes end hos ${kilde} (semifinale eller placeringskamp). Læg ingen kampe ind i ${lille}, før det er rettet — tal med udvikleren.`);
         continue;
       }
     }
@@ -148,14 +170,14 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
     if (mangler.length) {
       const tider = mangler.filter((r) => Number.isFinite(r.ms) && !erPladsholderTid(r.ms));
       fasensMeldinger.push(tider.length === mangler.length
-        ? `${bestemt}: ${kilde} har tiderne (${tider.map((r) => visTid(r.ms)).join(' og ')}), men endnu ikke holdene (${antalKampe(mangler.length)}).`
-        : `${bestemt} har endnu ikke hold hos ${kilde} (${antalKampe(mangler.length)}).`);
+        ? `${bestemt}: ${kilde} har tiderne (${tider.map((r) => visTid(r.ms)).join(' og ')}), men endnu ikke holdene (${antalRaekker(mangler)}).`
+        : `${bestemt} har endnu ikke hold hos ${kilde} (${antalRaekker(mangler)}).`);
     }
-    if (tomme) fasensMeldinger.push(`${bestemt}: ${antalKampe(tomme)} findes endnu ikke hos ${kilde} (tomt svar).`);
+    if (tomme.length) fasensMeldinger.push(`${bestemt}: ${antalRaekker(tomme)} findes endnu ikke hos ${kilde} (tomt svar).`);
 
     let allerede = 0;
     for (const { r, hjemme, ude } of kandidater) {
-      const par = `${hjemme.name}–${ude.name}`;
+      const par = visKamp(hjemme.name, ude.name, r.placeringskamp);
       if (eksisterende.some((m) => parNoegle(m.home, m.away) === parNoegle(hjemme.name, ude.name))) {
         allerede += 1;
         continue;
@@ -187,6 +209,8 @@ function foreslaaFaseKampe(game, matches, raa, nowMs) {
         ehfId: r.ehfId,
         etiket: rundeEtiket(game, runde),
         tidMangler: pladsholder,
+        // Kildens mærke — kun på en placeringskamp (serveren validerer det, V13).
+        ...(r.placeringskamp != null ? { placeringskamp: r.placeringskamp } : {}),
       });
     }
     if (allerede) fasensMeldinger.push(`${bestemt}: ${antalKampe(allerede)} fra ${kilde} er allerede lagt ind.`);

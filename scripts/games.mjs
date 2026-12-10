@@ -289,18 +289,27 @@ export const GAMES = [
     // semifinalerne og finaledagen er hver én runde. Kopieret ordret fra
     // `faser` i scripts/haandbold-em2026-damer-program.json (games.test.mjs
     // binder de to). Ingen kvartfinaler i dette format.
-    // KAMPEN OM 5. PLADSEN (18/12) er ikke med endnu. Ejeren ønskede den først
-    // på finaledagen (3/12 2026), siden i semifinalernes runde (10/12: «lad den
-    // være med i semifinalernes runde»). Med dagens kode forfalsker den i
-    // runde 15 🏆 Semifinalisterne, og serveren afviser den ikke — så ingen af
-    // delene er bygget. Separat opgave med en server-vagt, før holdene kendes
-    // 16/12. 📋 Hent fra EHF foreslår den aldrig (ehfKampe.js, udeladt).
+    // KAMPEN OM 5. PLADSEN (fre 18/12) ligger i semifinalernes runde (15) —
+    // se `placeringskampe` nedenfor.
     faser: [
       { navn: 'Indledende runde', bestemt: 'Den indledende runde', fra: 1, til: 7, start: '2026-12-03', antalKampe: 36 },
       { navn: 'Hovedrunde', bestemt: 'Hovedrunden', fra: 8, til: 14, start: '2026-12-10', antalKampe: 24 },
       { navn: 'Semifinaler', bestemt: 'Semifinalerne', fra: 15, til: 15, start: '2026-12-18', antalKampe: 2, knockout: true },
       { navn: 'Finaledag', bestemt: 'Finaledagen', fra: 16, til: 16, start: '2026-12-20', antalKampe: 2, knockout: true },
     ],
+    // PLADSERNE TIL PLACERINGSKAMPE (src/lib/faser.js, PLACERINGSKAMPE).
+    // Ejeren 3/12 2026: «hvis 5. plads kampen ligger samtidig med
+    // semifinalerne, så lad den være med i den runde». Kampen om 5. pladsen
+    // (fre 18/12 kl. 15 dansk, EHF 063) er derfor en almindelig tipkamp i
+    // runde 15 — men den bærer mærket `placeringskamp: 5`, så 🏆
+    // Semifinalisterne (2 kampe = 4 hold) ser bort fra den. Serveren kræver,
+    // at semifinalerne og kampen om 5. pladsen lægges ind i ÉN omgang
+    // (faseKampe.js V13), og 📋 Hent fra EHF henter 063 med mærket.
+    // Et felt VED SIDEN AF `faser`, ikke en fasenøgle: faseKalenderFejl
+    // afviser ukendte nøgler, og antalKampe skal blive 2 (puljeKonfigFejl).
+    // NØDUDVEJ: `placeringskampe: []` fjerner pladsen (seedGames merger og
+    // fjerner aldrig et felt) — docs/drift.md.
+    placeringskampe: [{ runde: 15, placering: 5 }],
     // GRUPPERNE — kopieret ordret fra `grupper` i programfilen (som VM 2027).
     grupper: {
       point: { sejr: 2, uafgjort: 1 },

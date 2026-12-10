@@ -75,7 +75,7 @@
 // conceded». Det er præcis, hvad gruppeStilling gør, når den får begge fasers
 // kampe: den tæller kun kampe, hvor BEGGE hold er i gruppen.
 
-import { harFaseKalender, faseFor, rundeEtiket } from './faser';
+import { harFaseKalender, faseFor, rundeEtiket, erPlaceringskamp } from './faser';
 
 /**
  * Kriterierne ud over point, navngivet. `indbyrdes` regnes på kampene mellem
@@ -344,9 +344,14 @@ function naesteKalenderFase(game, navn) {
   return i >= 0 && i + 1 < game.faser.length ? game.faser[i + 1] : null;
 }
 
-/** Kampene i en kalenderfase (på navn). */
+/**
+ * Kampene i en kalenderfase (på navn). En PLACERINGSKAMP (kampen om 5.
+ * pladsen i semifinalernes runde — faser.js) hører ikke til fasen: dens hold
+ * gik ikke videre, og talt med ville «videre»-markeringen forsvinde (3 hold
+ * fra en gruppe i semifinalerne), og Spil-tidsplan sige «3 hold er lagt ind».
+ */
 function fasensKampe(game, matches, navn) {
-  return (matches || []).filter((m) => faseFor(game, m?.round)?.navn === navn);
+  return (matches || []).filter((m) => faseFor(game, m?.round)?.navn === navn && !erPlaceringskamp(m));
 }
 
 /** Holdene med kamp i en liste af kampe. */

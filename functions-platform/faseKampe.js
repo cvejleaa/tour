@@ -61,12 +61,29 @@
 //       nye kampe med småforskelle (planen §1; en afvigelse fra §11.6, sagt
 //       til ejeren).
 //   V12 kernen skriver KUN matches/{id} med {round, home, away, kickoff,
-//       eloHome, eloAway, odds, updatedAt}. Spil-dokumentet røres ikke.
+//       eloHome, eloAway, odds, updatedAt} — plus `placeringskamp` på en
+//       placeringskamp (V13). Spil-dokumentet røres ikke.
 //       ÉN NAVNGIVEN UNDTAGELSE (QC B3): fuldender oprettelsen runde-puljens
 //       facit-fase (semifinalerne), kaldes settlePuljeBets straks bagefter.
 //       Ellers viste puljekortet «afgjort» i op til 40 timer, mens stillingen
 //       manglede bonussen — at oprette en kamp udløser ingen trigger
 //       (index.js: recomputeGameMatch springer over, når result er uændret).
+//   V13 PLACERINGSKAMPE (kampen om 5. pladsen i semifinalernes runde —
+//       faser.js, PLACERINGSKAMPE). En række kan bære `placeringskamp`
+//       (pladsen, fx 5); serveren skriver mærket på kampen, og fasens læsere
+//       ser bort fra den. Kampen er ellers en almindelig kamp: V2-V7, V9-V11
+//       gælder (V3 TÆLLER den med — et hold kan ikke stå i både en semi og
+//       5.-pladsen), og V8 tæller kun de UMÆRKEDE mod antalKampe — det er
+//       reglen «højst antalKampe almindelige kampe» (QC bør 1: ingen egen
+//       V13-dublet af den). Selv:
+//         (i)   et mærke skal ramme en LEDIG plads i sin runde
+//               (game.placeringskampe) — ellers en linjefejl;
+//         (iii) rummer kaldet en UMÆRKET række i en runde med pladser, skal
+//               runden efter kaldet have præcis antalKampe umærkede og alle
+//               pladser fyldt: semifinalerne og kampen om 5. pladsen lægges
+//               ind i ÉN omgang. Ellers gjorde «5.-pladsen umærket + én semi»
+//               fasen hel med forkerte hold, og puljen blev afregnet (V12).
+//       Et rent mærket kald er altid tilladt (det kan ikke flytte puljen).
 //
 // RET KICKOFF (QC B1). Kickoff er tip-låsen. En tastefejl (20:30 for 18:00)
 // eller en tid, IHF flytter, ville ellers kun kunne rettes i konsollen. Samme
@@ -84,6 +101,7 @@ const { createHash } = require('node:crypto');
 const { forventerFaseKampe, kampVinder } = require('./facit');
 const {
   harFaseKalender, faseFor, kbhDato, kortDato, rundeEtiket, rundeDatoer, rundeForDato,
+  erPlaceringskamp, placeringerIRunde, placeringTekst,
 } = require('./faser');
 const {
   sportProfil, ukendtSport, visSport, outcomeOdds, oddsParametre, sportOrd, puljeKonfig,
@@ -93,7 +111,7 @@ const {
 } = require('./gameScoring');
 const { kickoffMs: kampKickoffMs, matchOutcome } = require('./pointOpdeling');
 const { kampAftryk, stabil } = require('./manuelFacit');
-const { faseKampeKomplette } = require('./puljeFacit');
+const { faseKampeKomplette, rundeFacit, facitFase } = require('./puljeFacit');
 
 /** Højst så mange kampe pr. kald — en fase er højst 36, og batchen tager 500. */
 const MAKS_KAMPE = 48;
@@ -242,12 +260,16 @@ function dagAaben(sidsteDato, kampeIDagen, nowMs) {
  * resten af fasens antal, så en fase uden et tal pr. dag stadig bliver hel.
  * dato/sidsteDato: rundens første og sidste dato (rundeDatoer) — ens, undtagen
  * for en runde over flere datoer.
+ * pladser: placeringerne med plads i runden (faser.placeringerIRunde) — de
+ * lægges oven i `forventet` (semifinalernes dag: 2 + kampen om 5. pladsen =
+ * 3), og `harFast`/`harPladser` skiller de almindelige kampe fra de mærkede.
  * hardFristMs (QC B1): kun for en runde over flere datoer — kl. 12 på dens
  * FØRSTE dato. Fra da venter alarmen ikke længere på fasen før: V7 lukker
  * runden ved første kamp, og mangler de senere datoers kampe, blokerer V9
  * også de næste faser. Ellers null.
  * @returns {Array<{runde:number, fase:object, dato:string, sidsteDato:string, etiket:string,
- *   har:number, forventet:number, aaben:boolean, alarmFraMs:number, hardFristMs:number|null}>}
+ *   har:number, forventet:number, pladser:number[], harFast:number, harPladser:number[],
+ *   aaben:boolean, alarmFraMs:number, hardFristMs:number|null}>}
  */
 function dageStatus(game, matches, nowMs) {
   if (!harFaseKalender(game)) return [];
@@ -260,8 +282,10 @@ function dageStatus(game, matches, nowMs) {
     for (let r = fase.fra; r <= fase.til; r += 1) {
       const kampe = pr.get(r) || [];
       const sidste = r === fase.til;
+      const pladser = placeringerIRunde(game, r);
       let forventet = fast ?? 1;
       if (fast == null && sidste && fase.antalKampe) forventet = Math.max(1, fase.antalKampe - foerSidste);
+      forventet += pladser.length;
       foerSidste += kampe.length;
       const { foerste: dato, sidste: sidsteDato } = rundeDatoer(game, r);
       ud.push({
@@ -272,6 +296,9 @@ function dageStatus(game, matches, nowMs) {
         etiket: rundeEtiket(game, r),
         har: kampe.length,
         forventet,
+        pladser,
+        harFast: kampe.filter((m) => !erPlaceringskamp(m)).length,
+        harPladser: pladser.filter((p) => kampe.some((m) => m.placeringskamp === p)),
         aaben: dagAaben(sidsteDato, kampe, nowMs),
         alarmFraMs: kbhTilMs(plusDage(dato, -1), '12:00'),
         // Antagelse: rundens første kickoff ligger efter kl. 12 (kvartfinalerne
@@ -301,7 +328,9 @@ function forrigeFaseVenter(game, fase, pr) {
   const foer = forrigeFase(game, fase);
   if (!foer) return null;
   const kampe = [];
-  for (let r = foer.fra; r <= foer.til; r += 1) kampe.push(...(pr.get(r) || []));
+  // Placeringskampen afgør ingen af næste fases hold — finaledagen venter
+  // ikke på kampen om 5. pladsen.
+  for (let r = foer.fra; r <= foer.til; r += 1) kampe.push(...(pr.get(r) || []).filter((m) => !erPlaceringskamp(m)));
   const uden = kampe.filter((m) => (foer.knockout ? kampVinder(m) == null : !harFacit(m)));
   if (!uden.length) return null;
   return { fase: foer.bestemt.toLowerCase(), uden: uden.length };
@@ -318,6 +347,18 @@ function dagTekst(d) {
 }
 
 /**
+ * «2 af 3» — dagens antal. En dag med pladser til placeringskampe siger dem
+ * for sig (QC kan): «0 af 2 + kampen om 5. pladsen (mangler)», så den ikke
+ * læses som tre semifinaler. `kampe` sætter ordet «kampe» efter de almindelige.
+ */
+function dagAntal(d, kampe = false) {
+  const ord = kampe ? ' kampe' : '';
+  if (!d.pladser?.length) return `${d.har} af ${d.forventet}${ord}`;
+  const pladser = d.pladser.map((p) => `${placeringTekst(p)} (${d.harPladser.includes(p) ? 'lagt ind' : 'mangler'})`);
+  return `${d.harFast} af ${d.forventet - d.pladser.length}${ord} + ${pladser.join(' + ')}`;
+}
+
+/**
  * Status til fladen (serveren tæller — klienten tæller ikke selv):
  *   faser      pr. fase: har / antalKampe
  *   aabneDage  de dage, der MANGLER kampe og stadig kan få dem (QC B7)
@@ -326,18 +367,26 @@ function dagTekst(d) {
 function faseStatus(game, matches, nowMs) {
   const dage = dageStatus(game, matches, nowMs);
   const faser = [];
+  // `har` tæller fasens EGNE kampe mod antalKampe; placeringskampene står for
+  // sig (pladser pr. fase), så panelet aldrig siger «3 af 2» (QC kan).
+  const pladser = new Map(); // fasenavn → [{ p, lagt }]
   for (const d of dage) {
     let f = faser.find((x) => x.navn === d.fase.navn);
     if (!f) { f = { navn: d.fase.navn, har: 0, antalKampe: d.fase.antalKampe }; faser.push(f); }
-    f.har += d.har;
+    f.har += d.harFast;
+    for (const p of d.pladser) {
+      pladser.set(f.navn, [...(pladser.get(f.navn) || []), { p, lagt: d.harPladser.includes(p) }]);
+    }
   }
-  const aabneDage = dage.filter((d) => d.aaben && d.har < d.forventet)
+  const aabne = dage.filter((d) => d.aaben && d.har < d.forventet);
+  const aabneDage = aabne
     .map((d) => ({ runde: d.runde, etiket: dagTekst(d), dato: d.dato, har: d.har, forventet: d.forventet }));
   const linjer = faser
-    .filter((f) => f.antalKampe && f.har < f.antalKampe)
-    .map((f) => `${f.navn}: ${f.har} af ${f.antalKampe} kampe er lagt ind.`);
+    .filter((f) => f.antalKampe && (f.har < f.antalKampe || (pladser.get(f.navn) || []).some((x) => !x.lagt)))
+    .map((f) => `${f.navn}: ${f.har} af ${f.antalKampe} kampe er lagt ind${(pladser.get(f.navn) || [])
+      .map((x) => `, og ${placeringTekst(x.p)} ${x.lagt ? 'er også lagt ind' : 'mangler'}`).join('')}.`);
   if (aabneDage.length) {
-    linjer.push(`Dage, der mangler kampe og stadig kan få dem: ${aabneDage.map((d) => `${d.etiket} ${d.har} af ${d.forventet}`).join('; ')}.`);
+    linjer.push(`Dage, der mangler kampe og stadig kan få dem: ${aabne.map((d) => `${dagTekst(d)} ${dagAntal(d)}`).join('; ')}.`);
   } else if (!linjer.length) {
     linjer.push('Alle kalenderens kampe er lagt ind.');
   }
@@ -402,7 +451,10 @@ function forrigeFaseGrundlag(game, fase, pr) {
   const foer = forrigeFase(game, fase);
   if (!foer) return null;
   const kampe = [];
-  for (let r = foer.fra; r <= foer.til; r += 1) kampe.push(...(pr.get(r) || []));
+  // Placeringskampen er ikke en del af fasen før (QC/arkitekt: ellers låste
+  // finaledagen sig selv — 3 kampe i en semifinalerunde med antalKampe 2).
+  // Dens hold har heller ingen plads i næste fase (V9 nedenfor).
+  for (let r = foer.fra; r <= foer.til; r += 1) kampe.push(...(pr.get(r) || []).filter((m) => !erPlaceringskamp(m)));
   const hold = new Set();
   for (const m of kampe) { hold.add(m.home); hold.add(m.away); }
   const g = { foer, hold, vindere: null, tabere: null, blokeret: null };
@@ -433,9 +485,10 @@ function forrigeFaseGrundlag(game, fase, pr) {
  *
  * @param {object} game  spil-dokumentet (med id)
  * @param {Array<object>} eksisterende  alle spillets kampe (med id)
- * @param {Array<{dato:string, tid:string, hjemme:string, ude:string}>} kampe
+ * @param {Array<{dato:string, tid:string, hjemme:string, ude:string, placeringskamp?:number|null}>} kampe
  *   dato 'YYYY-MM-DD' og tid 'HH:MM' i DANSK tid; hjemme/ude = holdnavnet fra
- *   spillets holdliste (formularens rullelister).
+ *   spillets holdliste (formularens rullelister); placeringskamp = pladsen,
+ *   når rækken er en placeringskamp (V13) — null/udeladt for en almindelig.
  * @param {number} nowMs
  * @returns {{nye:Array<object>, fejl:Array<{linje:number, tekst:string}>, advarsler:string[],
  *   status:object, aftryk:string, puljeAfgoeres:boolean}}
@@ -474,6 +527,20 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
     const runde = rundeForDato(game, dato);
     if (runde == null) return f(`${dato} er ikke en spilledag i kalenderen`);
     const fase = faseFor(game, runde);
+    // V13 (i): et mærke skal ramme en ledig plads i sin runde.
+    const placering = k?.placeringskamp ?? null;
+    if (placering != null) {
+      // Loftet holder fejlteksten læselig («kampen om 1e+300. pladsen» blev
+      // ekkoet tilbage — Security kan); feltet var afvist i forvejen.
+      if (!Number.isInteger(placering) || placering < 1 || placering > 99) return f('rækkens placering er ugyldig — vælg den igen i rækkens vælger');
+      if (!placeringerIRunde(game, runde).includes(placering)) {
+        return f(`${rundeEtiket(game, runde)} har ingen plads til ${placeringTekst(placering)} — vælg «${fase.bestemt}» i rækkens vælger, eller ret datoen`);
+      }
+      const lagt = (pr.get(runde) || []).find((m) => m.placeringskamp === placering);
+      if (lagt) return f(`${placeringTekst(placering)} er allerede lagt ind (${lagt.home}–${lagt.away})`);
+      const raekke = (nyePrRunde.get(runde) || []).find((m) => m.placeringskamp === placering);
+      if (raekke) return f(`${placeringTekst(placering)} står allerede i en anden række (${raekke.home}–${raekke.away})`);
+    }
     // V2
     for (const navn of [k?.hjemme, k?.ude]) {
       const t = fejlFor(navn);
@@ -535,6 +602,8 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
     const ny = {
       id, round: runde, home: hjemme.name, away: ude.name, kickoff, eloHome, eloAway, odds,
       etiket: rundeEtiket(game, runde), tid: visTid(kickoff),
+      // Kun på en placeringskamp — en almindelig kamp er byte for byte som før.
+      ...(placering != null ? { placeringskamp: placering } : {}),
     };
     if (!nyePrRunde.has(runde)) nyePrRunde.set(runde, []);
     nyePrRunde.get(runde).push(ny);
@@ -542,23 +611,53 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
     return undefined;
   });
 
-  // V8 — pr. fase, efter alle linjerne.
+  // V8 — pr. fase, efter alle linjerne. Kun de UMÆRKEDE tæller mod
+  // antalKampe (placeringskampe har deres egne pladser, V13).
   const iFase = new Map();
   for (const n of nye) {
     const fase = faseFor(game, n.round);
     iFase.set(fase.navn, [...(iFase.get(fase.navn) || []), n]);
   }
-  for (const [navn, liste] of iFase) {
-    const fase = faseFor(game, liste[0].round);
-    if (!fase.antalKampe) continue;
+  for (const [navn, alleNye] of iFase) {
+    const fase = faseFor(game, alleNye[0].round);
+    const liste = alleNye.filter((n) => !erPlaceringskamp(n));
+    if (!fase.antalKampe || !liste.length) continue;
     let har = 0;
-    for (let r = fase.fra; r <= fase.til; r += 1) har += (pr.get(r) || []).length;
+    for (let r = fase.fra; r <= fase.til; r += 1) har += (pr.get(r) || []).filter((m) => !erPlaceringskamp(m)).length;
     if (har + liste.length > fase.antalKampe) {
-      fejlListe.push({ linje: 0, tekst: `${navn} har ${har} kampe, og ${liste.length} til giver ${har + liste.length} — kalenderen siger ${fase.antalKampe}` });
+      // QC bør 4: i en runde med pladser er den ekstra kamp sandsynligvis
+      // placeringskampen — teksten peger på vælgeren.
+      const pladser = placeringerIRunde(game, fase.fra);
+      const vaelger = pladser.length
+        ? ` Er en af dem ${pladser.map(placeringTekst).join(' eller ')}, så vælg den i rækkens vælger.` : '';
+      fejlListe.push({ linje: 0, tekst: `${navn} har ${har} kampe, og ${liste.length} til giver ${har + liste.length} — kalenderen siger ${fase.antalKampe}${vaelger ? `.${vaelger}` : ''}` });
     } else if (har + liste.length === fase.antalKampe) {
       const { fejl: skaev } = faseKampeKomplette([...alle, ...liste], fase);
       if (skaev) fejlListe.push({ linje: 0, tekst: `${skaev}. Ret tastningen — en oprettet kamp kan ikke slettes i appen.` });
     }
+  }
+
+  // V13 (iii) — en runde med pladser lægges ind i ÉN omgang, når kaldet
+  // rummer en almindelig kamp i den. (Pladserne findes kun i en fase med én
+  // runde — placeringsKampeFejl — så runden er fasens.)
+  for (const [runde, liste] of nyePrRunde) {
+    const pladser = placeringerIRunde(game, runde);
+    if (!pladser.length || !liste.some((n) => !erPlaceringskamp(n))) continue;
+    const fase = faseFor(game, runde);
+    const efterRunde = [...(pr.get(runde) || []), ...liste];
+    const umaerkede = efterRunde.filter((m) => !erPlaceringskamp(m)).length;
+    const mangler = pladser.filter((p) => !efterRunde.some((m) => m.placeringskamp === p));
+    if (umaerkede >= fase.antalKampe && !mangler.length) continue;
+    const dag = langDato(rundeDatoer(game, runde).foerste);
+    const hvad = `${fase.antalKampe} ${fase.navn.toLowerCase()} + ${pladser.map(placeringTekst).join(' + ')}`;
+    const status = `${umaerkede} af ${fase.antalKampe} ${fase.navn.toLowerCase()}${mangler.length
+      ? `, og ${mangler.map(placeringTekst).join(' og ')} mangler` : ''}`;
+    fejlListe.push({
+      linje: 0,
+      tekst: `${fase.bestemt} ${dag} lægges ind i ÉN omgang: ${hvad}. Efter dette kald er der ${status}. `
+        + `Er en af rækkerne ${pladser.map(placeringTekst).join(' eller ')}, så vælg den i rækkens vælger; mangler den, så tilføj den som en ny række. `
+        + `Ellers kan ${puljeKonfig(game)?.labels?.overskrift || 'puljen'} blive afregnet med forkerte hold.`,
+    });
   }
 
   // Det, ejeren skal vide, FØR han trykker (Spilfører på D9).
@@ -576,10 +675,10 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
       if (d.sidsteDato > d.dato) {
         // Flere omgange er i orden (parrene kendes på hver sin dag) — men
         // fristen er rundens første kamp, også for de senere datoer.
-        advarsler.push(`${dagTekst(d)}: ${d.har} af ${d.forventet} kampe efter denne oprettelse. ${fristTekst(d)}: runden lukker for nye kampe, når dens første kamp går i gang.`);
+        advarsler.push(`${dagTekst(d)}: ${dagAntal(d, true)} efter denne oprettelse. ${fristTekst(d)}: runden lukker for nye kampe, når dens første kamp går i gang.`);
         continue;
       }
-      advarsler.push(`${dagTekst(d)}: ${d.har} af ${d.forventet} kampe efter denne oprettelse. Læg helst hele dagen ind ad gangen — Tip-siden ser færdig ud med en halv dag.`);
+      advarsler.push(`${dagTekst(d)}: ${dagAntal(d, true)} efter denne oprettelse. Læg helst hele dagen ind ad gangen — Tip-siden ser færdig ud med en halv dag.`);
     }
     // Pulsen og Runde-Botten fortæller først om udskilte hold, når en fase er
     // HEL (QC på pulsen, B3a). Kun for en runde-pulje.
@@ -601,13 +700,27 @@ function planFaseKampe(game, eksisterende, kampe, nowMs) {
   const efterTilstand = rundePuljeTilstand(game, efter, nowMs);
   const puljeAfgoeres = Boolean(nye.length && foerTilstand && !foerTilstand.kan && efterTilstand?.kan);
   if (puljeAfgoeres) {
-    advarsler.push(`Når du opretter disse, afgøres ${puljeKonfig(game).labels.overskrift}, og bonussen skrives på stillingen med det samme.`);
+    // QC B1 (server-supplement): sig HOLDENE ved navn — det er det eneste
+    // sted, admin ser facit, før det er skrevet. Og placeringskampene i
+    // facit-fasens runder for sig, så en ombytning kan ses.
+    const konfig = puljeKonfig(game);
+    const hold = rundeFacit(konfig, game, efter) || [];
+    const fase = facitFase(game, konfig.facitFase);
+    const placeringer = efter.filter((m) => erPlaceringskamp(m)
+      && Number(m.round) >= fase.fra && Number(m.round) <= fase.til)
+      .map((m) => `; ${placeringTekst(m.placeringskamp)}: ${m.home}–${m.away}`).join('');
+    advarsler.push(`Når du opretter disse, afgøres ${konfig.labels.overskrift}, og bonussen skrives på stillingen med det samme. `
+      + `${konfig.labels.overskrift} bliver ${hold.join(', ')}${placeringer}.`);
   }
 
   const aftryk = createHash('sha256').update(stabil({
+    // Mærket er med i aftrykket: ellers kunne skrive-kaldet bære et andet
+    // mærke end tør-kørslen viste. Kun når det er sat — så er aftrykket for
+    // en almindelig kamp det samme som før.
     nye: nye.map((n) => ({
       id: n.id, round: n.round, home: n.home, away: n.away, kickoff: n.kickoff,
       odds: n.odds, eloHome: n.eloHome, eloAway: n.eloAway,
+      ...(n.placeringskamp != null ? { placeringskamp: n.placeringskamp } : {}),
     })),
   })).digest('hex').slice(0, 32);
 
@@ -621,6 +734,7 @@ function nyVisning(n) {
   return {
     id: n.id, round: n.round, etiket: n.etiket, home: n.home, away: n.away,
     kickoff: n.kickoff, tid: n.tid, odds: n.odds,
+    ...(n.placeringskamp != null ? { placeringskamp: n.placeringskamp, placering: placeringTekst(n.placeringskamp) } : {}),
   };
 }
 
@@ -683,6 +797,7 @@ async function opretFaseKampeCore(db, FieldValue, {
       eloHome: n.eloHome,
       eloAway: n.eloAway,
       odds: n.odds,
+      ...(n.placeringskamp != null ? { placeringskamp: n.placeringskamp } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
   }
@@ -861,7 +976,7 @@ function faseVagtTilstand(game, matches, nowMs) {
       const hvad = d.sidsteDato > d.dato ? fristTekst(d) : 'Læg resten ind før dagens første kamp';
       alarmer.push({
         kampId: `r${d.runde}`,
-        besked: `«${navn}» · ${dagTekst(d)}: ${d.har} af ${d.forventet} kampe er lagt ind. `
+        besked: `«${navn}» · ${dagTekst(d)}: ${dagAntal(d, true)} er lagt ind. `
           + `${hvad}: Admin → 🗓️ Spil-tidsplan → 📥 Læg næste fases kampe ind (tør-kørsel først). `
           + 'Uden kampene kan dagen ikke tippes.',
       });

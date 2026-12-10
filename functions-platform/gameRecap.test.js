@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const {
   sanitizeName, isSurprise, buildRoundRecapFacts, runGameRoundRecap, RECAP_SYSTEM,
   recapSystem, KALENDER_UDSKIFTNING, KNOCKOUT_ANKER, PULJE_UDE_FORKLARING, ENEGAENGER_MINIMUM, kalenderFakta,
+  PLACERING_FORKLARING,
 } = require('./gameRecap');
 // Stillingens egen vej til combi. Botten og stillingen SKAL sige samme tal.
 const { opdelPoint, buildRoundContext } = require('./pointOpdeling');
@@ -976,6 +977,34 @@ describe('Runde-Botten med fasekalender', () => {
     const sys = recapSystem({ ...HAANDBOLD_SPIL, sport: undefined });
     expect(sys).toContain('var den uafgjort efter ordinær tid (90 min) og blev afgjort bagefter: "score" er stillingen efter 90 min');
     expect(sys).not.toContain('60 min');
+  });
+
+  // KAMPEN OM 5. PLADSEN (Spilførerens krav): botten må ALDRIG sige «gik
+  // videre» eller «semifinale» om den. Fakta får nøglen `placering` KUN på
+  // den mærkede kamp, og prompten forklarer den KUN for et spil med pladser.
+  it('placeringskamp: "placering" kun på den mærkede kamp — og prompten forbyder «gik videre»', () => {
+    const kampe = [
+      { id: 'r15-rou-ger', round: 15, home: 'Rumænien', away: 'Tyskland', homeGoals: 29, awayGoals: 29, result: 'X',
+        slut: { home: 33, away: 31, afgjort: 'forlaenget' }, placeringskamp: 5, odds: { 1: 2, X: 7, 2: 2.2 } },
+      { id: 'r15-nor-den', round: 15, home: 'Norge', away: 'Danmark', homeGoals: 30, awayGoals: 27, result: '1', odds: { 1: 1.6, X: 8, 2: 3 } },
+    ];
+    const f = buildRoundRecapFacts({ round: 15, roundMatches: kampe, players: [], betsByUid: new Map() });
+    expect(f.matches[0]).toMatchObject({ home: 'Rumænien', placering: 'kampen om 5. pladsen', vinder: 'Rumænien' });
+    expect(Object.keys(f.matches[1]).sort()).toEqual(['away', 'home', 'score', 'surprise']);
+
+    const em = { ...HAANDBOLD_SPIL, faser: TEST_FASER, placeringskampe: [{ runde: 16, placering: 5 }] };
+    const sys = recapSystem(em);
+    expect(sys.split(PLACERING_FORKLARING).length).toBe(2);
+    expect(PLACERING_FORKLARING).toContain('Skriv ALDRIG "gik videre", "semifinale", "finale" eller "videre i turneringen" om en kamp med "placering"');
+    expect(PLACERING_FORKLARING).toContain('"vinder" bliver nr. 5');
+    // Kampen må ikke tælles som en tredje semifinale (Test Manager kan: sætningen kunne fjernes med grøn suite).
+    expect(PLACERING_FORKLARING).toContain('tæl den aldrig med blandt semifinalerne');
+    // Lige efter knockout-forklaringen — dén, der ellers siger «"vinder" gik videre».
+    expect(sys).toContain('fremhæv dem gerne, når listen ikke er tom.\n- "placering" (kan mangle)');
+    // Alle andre spil: byte for byte som før (også med en TOM pladsliste — nødudvejen).
+    expect(recapSystem(HAANDBOLD_SPIL)).not.toContain('"placering"');
+    expect(recapSystem({ ...em, placeringskampe: [] })).toBe(recapSystem(HAANDBOLD_SPIL));
+    expect(recapSystem({ ...em, placeringskampe: [{ runde: 3, placering: 5 }] })).toBe(recapSystem(HAANDBOLD_SPIL));
   });
 
   it('kalender UDEN knockout-faser: ingen knockout-forklaring', () => {

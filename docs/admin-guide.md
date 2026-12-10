@@ -471,16 +471,26 @@ efter ✍️, på en turnering med fasekalender, så længe den er **Åben** ell
      så foreslås **ingen** kampe i fasen. Tal med udvikleren;
    - «Rækken X–Y (fre 18/12) står i semifinalerne, men er ikke en af EHF's
      kampe dér …» — en række, du selv har tastet, men endnu ikke oprettet.
-     Fjern den, før du trykker Vis. (Serveren ser kun oprettede kampe; her er
-     panelet det eneste, der siger det.)
-   **Kampen om 5. pladsen (fre 18/12) hentes aldrig** — den er ikke en
-   semifinale. Læg den heller ikke ind som semifinale i hånden: semifinalernes
-   runde har plads til præcis to kampe, og den 5.-plads-kamp + én semifinale
-   gør fasen «hel», så 🏆 Semifinalisterne skrives med to forkerte hold på
-   stillingen. Står en semifinale-række fra EHF med et hold, der ifølge 📊
-   Grupper er nr. 3 eller lavere i sin hovedrundegruppe, står det som en
-   advarsel under rækkerne («Ifølge stillingen er X nr. 3 i gruppe I — EHF
-   siger …»); tjek det, før du trykker Vis.
+     Fjern eller ret den, før du trykker Vis. «… er valgt som en af
+     semifinalerne, men hos EHF er den kampen om 5. pladsen» betyder, at
+     vælgeren står forkert — ret den. (Serveren ser kun oprettede kampe; her
+     er panelet det eneste, der siger det.)
+   **Kampen om 5. pladsen (fre 18/12)** hører til semifinalernes dag og
+   hentes MED: rækken står med **Kampens art: Kampen om 5. pladsen**. På den
+   dag har hver række en vælger, **Kampens art** («En af semifinalerne» /
+   «Kampen om 5. pladsen»); den starter uden valg, og **Vis** venter, til
+   den har et. Serveren kræver, at **begge semifinaler og kampen om 5.
+   pladsen lægges ind i samme omgang** — ellers kunne en 5.-plads-kamp, der
+   blev lagt ind som semifinale, gøre 🏆 Semifinalisterne forkerte. Ændrer du
+   vælgeren på en række fra EHF, står der «EHF siger, at kampen er …». Har EHF
+   ikke holdene til kampen om 5. pladsen endnu, så tast den selv i en ny række
+   og vælg «Kampen om 5. pladsen». Står et hold på semifinalernes dag forkert
+   ifølge 📊 Grupper — en semifinalist, der er nr. 3 eller lavere, eller en
+   5.-plads-kamp med andre end de to treere — står det som en advarsel under
+   rækkerne («Ifølge stillingen er X nr. 2 i gruppe I — …»), også for rækker,
+   du selv har tastet; tjek det, før du trykker Vis. Tør-kørslen nævner til
+   sidst holdene: «🏆 Semifinalisterne bliver A, B, C, D; kampen om 5. pladsen:
+   E–F» — dét er facit, der skrives på stillingen, når du opretter.
 2. Tast hver kamp: **dato**, **tid i dansk tid** og de to hold fra spillets
    holdliste. **＋ Tilføj kamp** giver en række til (med samme dato). I en
    runde over flere datoer (kvartfinalerne: tir 26/1 og ons 27/1) står datoen

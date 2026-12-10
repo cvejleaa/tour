@@ -19,7 +19,9 @@ import { erKampspil, forventerFaseKampe, uenigTekst } from '../../lib/facit';
 import ManuelFacit from './ManuelFacit';
 import FaseKampe from './FaseKampe';
 import { formatKickoff, formatDateRange } from '../../lib/daDate';
-import { rundeEtiket, rundeFlertal, rundeOrd, rundeOrdene, harFaseKalender, faseKalenderAdvarsel } from '../../lib/faser';
+import {
+  rundeEtiket, rundeFlertal, rundeOrd, rundeOrdene, harFaseKalender, faseKalenderAdvarsel, placeringsKampeFejl,
+} from '../../lib/faser';
 import { puljeKonfigFejl } from '../../lib/puljeFacit';
 import { grupperAdvarsel, harGrupper } from '../../lib/grupper';
 import { fmtDec, fmtPoints } from '../../lib/daNum';
@@ -252,6 +254,11 @@ function GameRow({ game }) {
   // En runde-pulje ("hvem når semifinalerne?"), der aldrig kan afgøres, er en
   // tavs fejl indtil semifinalerne — derfor står den her, ved spillet.
   const puljeFejl = harPulje ? puljeKonfigFejl(game) : [];
+  // Pladserne til placeringskampe (kampen om 5. pladsen i semifinalernes
+  // runde). En ugyldig konfiguration giver INGEN pladser — så afviser
+  // serveren kampen om 5. pladsen, og vagten mod en umærket er slukket. Det
+  // må ikke være tavst (QC bør 3): fejlen står her, ved spillet.
+  const placeringFejl = placeringsKampeFejl(game);
   // AFREGN PULJEN MED VILJE — kun for en RUNDE-pulje. Liga-puljen afgøres af
   // sæsonens sidste kamp, og den kamps facit starter selv afregningen. En
   // runde-pulje afgøres af, at en fase LÆGGES IND; rettes en fejl i fasen
@@ -655,6 +662,13 @@ function GameRow({ game }) {
         <p className="badge badge--red" data-testid="pulje-ugyldig" role="alert"
           style={{ display: 'block', whiteSpace: 'normal', marginTop: '0.5rem' }}>
           {`⚠️ Puljen kan ikke afgøres: ${puljeFejl.join('; ')}. Pulje-tippene bliver aldrig afregnet, før det er rettet. Ret pulje (og faser) i scripts/games.mjs og kør Deploy platform med seedGames — først som tør-kørsel, så med seedGamesSkriv.`}
+        </p>
+      )}
+
+      {placeringFejl.length > 0 && (
+        <p className="badge badge--red" data-testid="placeringskampe-ugyldige" role="alert"
+          style={{ display: 'block', whiteSpace: 'normal', marginTop: '0.5rem' }}>
+          {`⚠️ Pladserne til placeringskampe er ugyldige: ${placeringFejl.join('; ')}. Indtil det er rettet, har spillet INGEN plads til kampen om 5. pladsen: serveren afviser den, og semifinalerne kan lægges ind uden den. Ret placeringskampe i scripts/games.mjs og kør Deploy platform med seedGames — først som tør-kørsel, så med seedGamesSkriv.`}
         </p>
       )}
 
