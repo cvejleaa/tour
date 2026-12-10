@@ -1,0 +1,30 @@
+{
+ "matchId": "202612010101064",
+ "lineup": {
+  "matchID": "202612010101064",
+  "venue": {
+   "date": {
+    "utc": "2026-12-20T14:15:00Z",
+    "local": "2026-12-20T15:15:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Placement Match 3/4",
+    "shortName": "PM3"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "name": "L.M61"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "name": "L.M62"
+   }
+  }
+ },
+ "livescores": [],
+ "events": []
+}

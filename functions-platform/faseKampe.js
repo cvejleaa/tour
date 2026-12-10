@@ -880,5 +880,5 @@ function faseVagtTilstand(game, matches, nowMs) {
 module.exports = {
   MAKS_KAMPE, kbhTilMs, kbhKlokke, visTid, rundeForDato, kampePrDag, dageStatus, faseStatus,
   holdOpslag, naestePaamindelseMs, kampId, planFaseKampe, opretFaseKampeCore, retKickoffCore,
-  faseVagtTilstand,
+  faseVagtTilstand, hentSpil, fejl,
 };

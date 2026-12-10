@@ -70,4 +70,67 @@ const EHF_KAMPE_HEM2026 = Object.freeze({
   '202612010101036': ['SVK-GER', '2026-12-08T17:00:00Z'],
 });
 
-module.exports = { EHF_KAMPE_HEM2026 };
+// ---------------------------------------------------------------------------
+// FASE-KATALOGET — hvilke id'er «📋 Hent fra EHF» (📥-panelet) spørger om,
+// pr. SPIL og pr. fase i spillets kalender (scripts/games.mjs: faser).
+//
+// NØGLET PÅ SPILLET, ikke på provideren (QC på planen, 10/12 2026): id'erne
+// og præfikset 202612010101 gælder kun dame-EM 2026. Et kommende EHF-spil
+// (herre-EM) må ikke arve knappen og spørge om dame-EM's id'er — det er
+// proxy-fælden. Klientens gate (spilEvner.js FASEKAMP_KILDE_SPIL) er
+// paritetstestet mod nøglerne her.
+//
+// FASENAVNET ER PINNET PR. ID (QC, blokerende): datoen kan ikke skille
+// kampen om 5. pladsen fra semifinalerne — alle tre ligger fre 18/12 i runde
+// 15 — og serveren godtager blandingen (planen §0). Svarer EHF med et andet
+// `lineup.comp.phase.name` end det pinnede, giver id'et INTET forslag, kun en
+// melding (fail-closed): har EHF nummereret om, foreslås kampen om 5. pladsen
+// aldrig som en semifinale.
+//
+// Efterprøvet mod tickeren 10/12 2026 kl. 07 dansk tid (beskårne svar i
+// fixtures/ehf-037-hovedrunde.json, -061-semifinale, -063-femteplads,
+// -064-bronze, -065-finale): 037-060 «Main Round» (gruppe I 037-048, II
+// 049-060, med hold og tid), 061-062 «Semi-finals» (hold «MR 1. I»/«MR 2. II»
+// uden landekode, tid 00:00Z), 063 «Placement Match 5/6» (18/12 14:00Z),
+// 064 «Placement Match 3/4» (20/12 14:15Z), 065 «Final» (20/12 17:00Z) — de
+// tre sidste uden landekode. 066 svarer tomt.
+// ---------------------------------------------------------------------------
+
+const id = (n) => `202612010101${String(n).padStart(3, '0')}`;
+
+/** id → [spillets fase (games.mjs faser[].navn), EHF's fasenavn (lineup.comp.phase.name)]. */
+function faseKampe() {
+  const ud = {};
+  for (let n = 37; n <= 60; n += 1) ud[id(n)] = Object.freeze(['Hovedrunde', 'Main Round']);
+  ud[id(61)] = Object.freeze(['Semifinaler', 'Semi-finals']);
+  ud[id(62)] = Object.freeze(['Semifinaler', 'Semi-finals']);
+  ud[id(64)] = Object.freeze(['Finaledag', 'Placement Match 3/4']);
+  ud[id(65)] = Object.freeze(['Finaledag', 'Final']);
+  return Object.freeze(ud);
+}
+
+/** gameId → { kilde (visningsnavn), kampe, udeladt }. */
+const EHF_FASE_KATALOG = Object.freeze({
+  'hem2026-damer': Object.freeze({
+    kilde: 'EHF',
+    kampe: faseKampe(),
+    // Id'er, der med vilje ALDRIG hentes — med meldingen, panelet viser,
+    // når fasen hentes. 063 er kampen om 5. pladsen (fre 18/12, samme dag
+    // som semifinalerne): den hører ikke til semifinalerne, og at lægge den
+    // i runde 15 forfalsker 🏆 Semifinalisterne (planen §0). Separat opgave.
+    udeladt: Object.freeze({
+      [id(63)]: Object.freeze({
+        fase: 'Semifinaler',
+        tekst: 'Kampen om 5. pladsen (fre 18/12) hentes ikke — den er ikke en semifinale og er en separat opgave. Læg den heller ikke ind som semifinale i hånden: så bliver 🏆 Semifinalisterne forkerte.',
+      }),
+    }),
+  }),
+});
+
+/** Spillets fase-katalog, eller null (spillet har ingen kilde til næste fases kampe). */
+function faseKatalog(gameId) {
+  return typeof gameId === 'string' && Object.prototype.hasOwnProperty.call(EHF_FASE_KATALOG, gameId)
+    ? EHF_FASE_KATALOG[gameId] : null;
+}
+
+module.exports = { EHF_KAMPE_HEM2026, EHF_FASE_KATALOG, faseKatalog };

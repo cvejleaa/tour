@@ -222,6 +222,29 @@ export async function callOpretFaseKampe({ gameId, kampe = [], aftryk = null, dr
 }
 
 /**
+ * 📋 HENT FRA KILDEN (dame-EM: EHF) — FORSLAG til 📥-panelets rækker. Serveren
+ * skriver intet; rækkerne går gennem callOpretFaseKampe's tør-kørsel som
+ * håndtastede. Kun gameId sendes — serveren vælger selv kilde, faser og id'er.
+ * Svar: { kilde, faser, forslag: [{dato, tid, hjemme, ude, kampId, ehfId,
+ * etiket, tidMangler}], meldinger: [tekst] }.
+ * Timeout matcher serverens timeoutSeconds: 120.
+ */
+export async function callHentFaseKampe({ gameId } = {}) {
+  try {
+    const fn = httpsCallable(functions, 'hentFaseKampeFraKilde', { timeout: 120000 });
+    const res = await fn({ gameId });
+    return { ok: true, data: res.data };
+  } catch (err) {
+    // Hosting udrulles før functions (deploy-platform.yml): i minutterne
+    // imellem siger knappen det i stedet for en rå «not-found».
+    const msg = err?.code === 'functions/not-found'
+      ? 'Cloud Function "hentFaseKampeFraKilde" er ikke udrullet endnu.'
+      : err?.message || 'Kunne ikke hente fra kilden.';
+    return { ok: false, error: msg };
+  }
+}
+
+/**
  * Ret kickoff på én kamp (kun uden facit, før den er gået i gang, samme runde).
  * `tid`: 'HH:MM' i dansk tid. dryRun er DEFAULT SAND; skrive-kaldet kræver
  * tør-kørslens aftryk. Timeout matcher serverens timeoutSeconds: 120.

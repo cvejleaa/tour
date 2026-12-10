@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 import {
   KICKOFF_PROVIDERE, RESULTAT_PROVIDERE, XG_PROVIDERE, KAMPDETALJE_SPIL, LIVE_PROVIDERE, KVOTE_SPIL,
   KORT_FACIT_VINDUE_PROVIDERE, harKortFacitVindue, LIVE_KAMPUR_PROVIDERE, harLiveKampur,
-  LIVEUR_PROVIDERE, harLiveUr,
+  LIVEUR_PROVIDERE, harLiveUr, FASEKAMP_KILDE_SPIL, faseKampKilde,
   harKickoffSynk, harDagskvote, harXg, harResultatSynk, harKampdetaljer, harLiveStilling, forventerPaamindelser,
 } from './spilEvner';
 import { GAMES } from '../../../scripts/games.mjs';
@@ -79,6 +79,28 @@ describe('harLiveStilling', () => {
   });
   it('præcis Superligaen, PL og dame-EM i games.mjs', () => {
     expect(GAMES.filter((g) => harLiveStilling(g)).map((g) => g.id).sort()).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
+  });
+});
+
+// HENT NÆSTE FASES KAMPE (📥-panelets «📋 Hent fra …»). Nøglet på SPILLET
+// (QC på planen, 10/12 2026): spejles mod serverens fase-katalog — de spil i
+// SYNCED_GAMES, hvis provider har et katalog for netop deres id — og mod
+// kildens navn på knappen.
+describe('faseKampKilde', () => {
+  it('mængden er præcis de spil, serveren har et fase-katalog for — med samme kildenavn', () => {
+    const server = SYNCED_GAMES
+      .filter((g) => typeof PROVIDERS[g.provider]?.hentFaseKampe === 'function' && PROVIDERS[g.provider].faseKatalog?.(g.gameId))
+      .map((g) => [g.gameId, PROVIDERS[g.provider].faseKatalog(g.gameId).kilde]);
+    expect([...FASEKAMP_KILDE_SPIL].sort()).toEqual(server.sort());
+    expect([...FASEKAMP_KILDE_SPIL]).toEqual([['hem2026-damer', 'EHF']]);
+  });
+  it('gaten sidder på spillet, ikke på provideren — et andet EHF-spil får ingen knap', () => {
+    expect(faseKampKilde({ id: 'hem2026-damer', sync: { provider: 'ehf' } })).toBe('EHF');
+    expect(faseKampKilde({ id: 'hem2028-herrer', sync: { provider: 'ehf' } })).toBeNull();
+    expect(faseKampKilde({ id: 'hvm2027' })).toBeNull();
+    expect(faseKampKilde({})).toBeNull();
+    expect(faseKampKilde(null)).toBeNull();
+    expect(GAMES.filter((g) => faseKampKilde(g)).map((g) => g.id)).toEqual(['hem2026-damer']);
   });
 });
 
@@ -261,6 +283,8 @@ describe('spejling mod scripts/games.mjs', () => {
     for (const evne of [harResultatSynk, harKickoffSynk, harXg, harLiveStilling, harKampdetaljer]) {
       expect(evne(hvm), evne.name).toBe(false);
     }
+    // Heller ingen «📋 Hent fra …» i 📥-panelet: kampene tastes i hånden.
+    expect(faseKampKilde(hvm)).toBeNull();
     expect(forventerPaamindelser(hvm)).toBe(true);
   });
 });

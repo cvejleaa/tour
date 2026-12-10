@@ -47,6 +47,7 @@ import {
   callSaetFacitManuelt,
   callOpretFaseKampe,
   callRetFaseKampKickoff,
+  callHentFaseKampe,
   callFrigivFacitTilSynk,
   callSyncGameKampdetaljer,
   callSyncGameKickoffs,
@@ -334,6 +335,35 @@ describe('adminActions', () => {
       const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
       expect(kilde).toMatch(/^exports\.opretFaseKampe = onCall\(\{ region: REGION, timeoutSeconds: 120 \}/m);
       expect(kilde).toMatch(/^exports\.retFaseKampKickoff = onCall\(\{ region: REGION, timeoutSeconds: 120 \}/m);
+    });
+  });
+
+  // 📋 Hent fra EHF: navnet = serverens export, timeout = dens 120 s, og KUN
+  // gameId sendes (serveren vælger selv kilde, faser og kamp-id'er).
+  describe('callHentFaseKampe', () => {
+    it('kalder hentFaseKampeFraKilde med 120 s timeout og kun gameId', async () => {
+      const mockFn = vi.fn().mockResolvedValue({ data: { forslag: [], meldinger: [] } });
+      mockHttpsCallable.mockReturnValue(mockFn);
+      const res = await callHentFaseKampe({ gameId: 'hem2026-damer', kampe: ['ignoreres'], dryRun: false });
+      expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'hentFaseKampeFraKilde', { timeout: 120000 });
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'hem2026-damer' });
+      expect(res).toEqual({ ok: true, data: { forslag: [], meldinger: [] } });
+    });
+    it('giver serverens fejl videre — og siger det, hvis funktionen ikke er udrullet endnu', async () => {
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(new Error('EHF svarede ikke')));
+      expect(await callHentFaseKampe({ gameId: 'g' })).toEqual({ ok: false, error: 'EHF svarede ikke' });
+      const nf = Object.assign(new Error('not-found'), { code: 'functions/not-found' });
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(nf));
+      expect(await callHentFaseKampe({ gameId: 'g' })).toEqual({ ok: false, error: 'Cloud Function "hentFaseKampeFraKilde" er ikke udrullet endnu.' });
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue({}));
+      expect((await callHentFaseKampe({ gameId: 'g' })).error).toBe('Kunne ikke hente fra kilden.');
+    });
+    it('navnet og timeouten findes som export i functions-platform/index.js', async () => {
+      const { readFileSync } = await import('node:fs');
+      const { resolve, dirname } = await import('node:path');
+      const { fileURLToPath } = await import('node:url');
+      const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
+      expect(kilde).toMatch(/^exports\.hentFaseKampeFraKilde = onCall\(\{ region: REGION, timeoutSeconds: 120, memory: '512MiB' \}/m);
     });
   });
 

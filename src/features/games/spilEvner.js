@@ -86,6 +86,32 @@ export const LIVE_KAMPUR_PROVIDERE = new Set(['ehf']);
 // usynlig, og en rettelse i parsningen kan ikke prøves af med vilje.
 export const KAMPDETALJE_SPIL = new Set(['superliga2627', 'pl2627-efteraar']);
 
+// Spil, hvis NÆSTE FASES KAMPE kan HENTES fra kilden (📥-panelets
+// «📋 Hent fra …», Admin → 🗓️ Spil-tidsplan) — spil-id → kildens navn på
+// knappen.
+//
+// NØGLET PÅ SPILLET, ikke på provideren (QC på planen, 10/12 2026): kildens
+// kamp-id'er er pinnet pr. spil (functions-platform/ehfKampe.js
+// EHF_FASE_KATALOG). Gatede man på provideren 'ehf', fik et kommende
+// EHF-spil (herre-EM) knappen og spurgte om dame-EM's id'er — proxy-fælden.
+// SPEJLER serverens katalog (paritetstestet mod dets nøgler og kildenavne).
+//
+// EVNENS FLADER (optalt): knappen i 📥-panelet (FaseKampe.jsx) og panelets
+// meldinger. Serverens gate er callablen hentFaseKampeFraKilde (samme
+// katalog). Intet skemalagt maskineri: knappen er selv udløseren, og fejl
+// står i panelet og i Cloud-loggen — intet Drift-kort.
+export const FASEKAMP_KILDE_SPIL = new Map([['hem2026-damer', 'EHF']]);
+
+/**
+ * Kan spillets næste fases kampe hentes fra en kilde? → kildens navn
+ * ('EHF') eller null.
+ * @param {{id?: string}} game
+ * @returns {string|null}
+ */
+export function faseKampKilde(game) {
+  return FASEKAMP_KILDE_SPIL.get(game?.id) ?? null;
+}
+
 /**
  * Har spillet kampdetaljer fra livescore — og dermed et Drift-kort, en manuel
  * udløser og guidens afsnit om halvleg og målscorere?

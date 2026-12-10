@@ -1,0 +1,30 @@
+{
+ "matchId": "202612010101061",
+ "lineup": {
+  "matchID": "202612010101061",
+  "venue": {
+   "date": {
+    "utc": "2026-12-18T00:00:00Z",
+    "local": "2026-12-18T00:00:00Z"
+   }
+  },
+  "comp": {
+   "phase": {
+    "name": "Semi-finals",
+    "shortName": "SF"
+   }
+  },
+  "homeTeam": {
+   "team": {
+    "name": "MR 1. I"
+   }
+  },
+  "guestTeam": {
+   "team": {
+    "name": "MR 2. II"
+   }
+  }
+ },
+ "livescores": [],
+ "events": []
+}
