@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-07T16:31:16.425Z",
+  "generatedAt": "2026-12-21T12:29:20.057Z",
   "totals": {
-    "files": 336,
-    "tests": 7229,
-    "passed": 7229,
+    "files": 338,
+    "tests": 7344,
+    "passed": 7344,
     "failed": 0
   },
   "suites": [
@@ -254,7 +254,7 @@
     {
       "file": "scripts/games.test.mjs",
       "area": "frontend",
-      "passed": 39,
+      "passed": 40,
       "failed": 0,
       "tests": [
         {
@@ -355,6 +355,10 @@
         },
         {
           "name": "faser på spillene › Dame-EM: kalender og grupper er ordret programfilens, og kalenderen er gyldig",
+          "status": "passed"
+        },
+        {
+          "name": "faser på spillene › Dame-EM: kampen om 5. pladsen har en gyldig plads i semifinalernes runde (15)",
           "status": "passed"
         },
         {
@@ -5170,7 +5174,7 @@
     {
       "file": "src/features/admin/adminActions.test.js",
       "area": "frontend",
-      "passed": 80,
+      "passed": 83,
       "failed": 0,
       "tests": [
         {
@@ -5283,6 +5287,18 @@
         },
         {
           "name": "adminActions › callOpretFaseKampe og callRetFaseKampKickoff › navnene og timeouten findes som exports i functions-platform/index.js",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callHentFaseKampe › kalder hentFaseKampeFraKilde med 120 s timeout og kun gameId",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callHentFaseKampe › giver serverens fejl videre — og siger det, hvis funktionen ikke er udrullet endnu",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callHentFaseKampe › navnet og timeouten findes som export i functions-platform/index.js",
           "status": "passed"
         },
         {
@@ -5954,7 +5970,7 @@
     {
       "file": "src/features/admin/FaseKampe.test.jsx",
       "area": "frontend",
-      "passed": 18,
+      "passed": 50,
       "failed": 0,
       "tests": [
         {
@@ -6027,6 +6043,134 @@
         },
         {
           "name": "🕒 Ret kickoff — runden over to datoer: skrive-kaldet og valget › vælgeren står på kampens EGEN dato — og et skift af kamp nulstiller en tidligere valgt dato",
+          "status": "passed"
+        },
+        {
+          "name": "fletForslag — kildens rækker ind i formularen (ren) › T-K1: en TOM række (kun den forudfyldte dato) erstattes",
+          "status": "passed"
+        },
+        {
+          "name": "fletForslag — kildens rækker ind i formularen (ren) › T-K1: en tastet række bevares felt for felt; et forslag med samme dato og par i OMVENDT retning tilføjes ikke",
+          "status": "passed"
+        },
+        {
+          "name": "fletForslag — kildens rækker ind i formularen (ren) › intet nyt → rækkerne står urørt (samme liste), også den tomme",
+          "status": "passed"
+        },
+        {
+          "name": "fletForslag — kildens rækker ind i formularen (ren) › fremmedeRaekker: kun håndtastede, hele rækker i en knockout-fase, hvor kilden HAR forslag, og som ikke er et af dem",
+          "status": "passed"
+        },
+        {
+          "name": "fletForslag — kildens rækker ind i formularen (ren) › en pladsholder-række bærer tidMangler og tom tid",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K3: knappen hedder præcis «📋 Hent fra EHF»; et klik sender KUN gameId, udfylder rækkerne og opretter intet",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K5: «Vis» efter Hent sender PRÆCIS de fire felter pr. række (ingen ehfId, kampId eller kilde)",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K4: Hent efter en tør-kørsel fjerner «Opret de N kampe» — en gammel plan kan aldrig oprettes oven på nye rækker",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K6: meldingerne står ordret — og den tomme tilstand kun uden både forslag og meldinger",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K6: serverens fejl står i et rødt mærke, og rækkerne røres ikke",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › mens den henter: «Henter fra EHF…», og Hent, Vis og Opret er slået fra",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › T-K6: «fra EHF» forsvinder, når DATO eller et HOLD rettes — mærket lyver aldrig om parret",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › QC bør: en tastet TID bevarer «fra EHF» (datoen og parret er stadig kildens)",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › QC bør: en HÅNDTASTET række i semifinalerne, der ikke er en af EHF's, siges ved Hent — først",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › QC bør: en PLADSHOLDER-række har holdene og tom tid, mærket «tid mangler hos EHF», og «Vis» er slået fra med en forklaring",
+          "status": "passed"
+        },
+        {
+          "name": "📋 Hent fra EHF (dame-EM) › alle forslag står allerede i rækkerne → siges, og intet tilføjes",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek mod stillingen › et hold under stregen i sin hovedrundegruppe giver en advarsel; et hold over giver ingen",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek mod stillingen › kildens rækker — og på semifinalernes dag (plads til 5.-pladsen) også håndtastede; aldrig finaledagen",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek mod stillingen › i panelet: et semifinaleforslag med en treer viser advarslen (kamplisten hentes først nu)",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek mod stillingen › QC bør: krydstjekket BLIVER, når admin taster tiden i en pladsholder-række (den sandsynlige 16-17/12-tilstand)",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek mod stillingen › i panelet: et forslag på finaledagen (fasen før er knockout) henter IKKE kamplisten — intet at krydstjekke",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › vælgeren findes KUN på en dag med en plads — semifinalernes, ikke finaledagen, ikke VM 2027",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › kampeTilServer: `placeringskamp` KUN på en række valgt som placeringskamp på en dag med en plads",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › i panelet: vælgeren starter UDEN valg, «Vis» venter på et — og mærket sendes",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › fletForslag: kildens mærke sættes i vælgeren og huskes; samme par med ANDET mærke er ikke «det samme»",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › fremmedeRaekker: samme par, men et andet valg end kildens, siges — med begge valg",
+          "status": "passed"
+        },
+        {
+          "name": "kampen om 5. pladsen — vælgeren og mærket › QC B1b: vælgeren på en kilde-række BEVARER «fra EHF» — og en afvigelse fra kildens mærke siges ved rækken",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek: kampen om 5. pladsen spilles af de to treere (QC B1a) › to treere som 5.-pladsen: intet at sige — og ingen falsk «nr. 3»-advarsel",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek: kampen om 5. pladsen spilles af de to treere (QC B1a) › en toer som 5.-pladsen (forvekslet med en semi) siges ved navn — håndtastet og fra kilden",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek: kampen om 5. pladsen spilles af de to treere (QC B1a) › fire grupper i fasen før: en placeringsrække tjekkes IKKE (antagelsen er to grupper)",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek: kampen om 5. pladsen spilles af de to treere (QC B1a) › en halv håndrække tjekkes ikke",
+          "status": "passed"
+        },
+        {
+          "name": "krydstjek: kampen om 5. pladsen spilles af de to treere (QC B1a) › i panelet: en HÅNDTASTET 5.-plads-række med en toer viser advarslen",
           "status": "passed"
         }
       ]
@@ -6306,7 +6450,7 @@
     {
       "file": "src/features/admin/GameScheduleTab.test.jsx",
       "area": "frontend",
-      "passed": 135,
+      "passed": 136,
       "failed": 0,
       "tests": [
         {
@@ -6695,6 +6839,10 @@
         },
         {
           "name": "pulje i en turnering › en runde-pulje, der aldrig kan afgøres, siges højt ved spillet",
+          "status": "passed"
+        },
+        {
+          "name": "pulje i en turnering › ugyldige pladser til placeringskampe siges højt ved spillet — gyldige og tomme siges ikke",
           "status": "passed"
         },
         {
@@ -9874,7 +10022,7 @@
     {
       "file": "src/features/games/football/FootballTip.test.jsx",
       "area": "frontend",
-      "passed": 206,
+      "passed": 207,
       "failed": 0,
       "tests": [
         {
@@ -10699,6 +10847,10 @@
         },
         {
           "name": "FootballTip — gruppemærket › Superligaen: intet gruppemærke nogen steder",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — gruppemærket › kampen om 5. pladsen: mærket «Kampen om 5. pladsen» KUN på den mærkede kamp",
           "status": "passed"
         }
       ]
@@ -15678,7 +15830,7 @@
     {
       "file": "src/features/games/spilEvner.test.js",
       "area": "frontend",
-      "passed": 27,
+      "passed": 29,
       "failed": 0,
       "tests": [
         {
@@ -15707,6 +15859,14 @@
         },
         {
           "name": "harLiveStilling › præcis Superligaen, PL og dame-EM i games.mjs",
+          "status": "passed"
+        },
+        {
+          "name": "faseKampKilde › mængden er præcis de spil, serveren har et fase-katalog for — med samme kildenavn",
+          "status": "passed"
+        },
+        {
+          "name": "faseKampKilde › gaten sidder på spillet, ikke på provideren — et andet EHF-spil får ingen knap",
           "status": "passed"
         },
         {
@@ -18782,7 +18942,7 @@
     {
       "file": "src/lib/grupper.test.js",
       "area": "frontend",
-      "passed": 54,
+      "passed": 56,
       "failed": 0,
       "tests": [
         {
@@ -18999,6 +19159,14 @@
         },
         {
           "name": "grupperAdvarsel: kampe og data › ugyldige grupper siges højt (ellers forsvinder fanen tavst); SL og et spil uden grupper: intet",
+          "status": "passed"
+        },
+        {
+          "name": "grupperne og kampen om 5. pladsen (Dame-EM) › videreHold er de 2 semifinalister pr. gruppe — 5.-plads-holdene er ikke «videre»",
+          "status": "passed"
+        },
+        {
+          "name": "grupperne og kampen om 5. pladsen (Dame-EM) › UDEN mærket tæller kampen som semifinale — og advarslen siger 3 hold (det, filteret forhindrer)",
           "status": "passed"
         }
       ]
@@ -19366,7 +19534,7 @@
     {
       "file": "src/lib/puljeFacit.test.js",
       "area": "frontend",
-      "passed": 38,
+      "passed": 40,
       "failed": 0,
       "tests": [
         {
@@ -19519,6 +19687,14 @@
         },
         {
           "name": "rundePuljeDato og den forsinkede tekst › på startdagen og før: som før — og uden ur: som før",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — seedets vagt › afviser en ugyldig plads til en placeringskamp — ikke kun puljens egne fejl",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — seedets vagt › puljens egne fejl og pladsernes fejl står ved siden af hinanden",
           "status": "passed"
         }
       ]
@@ -24552,6 +24728,186 @@
       ]
     },
     {
+      "file": "functions-platform/faseForslag.test.js",
+      "area": "platform",
+      "passed": 43,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne › T13: almindelige id'er pr. fase = fasens antalKampe i games.mjs (24/2/2), og navnene findes i kalenderen",
+          "status": "passed"
+        },
+        {
+          "name": "kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne › T13: ingen overlap med den indledende runde, ét præfiks — og 063 er kampen om 5. pladsen MED mærket",
+          "status": "passed"
+        },
+        {
+          "name": "kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne › det pinnede fasenavn er PRÆCIS tickerens for de gemte svar — og 063 er en anden fase",
+          "status": "passed"
+        },
+        {
+          "name": "kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne › «ingen hold» hos EHF er en pladsholder UDEN landekode — laesTicker giver h/a null (ikke en ukendt kode)",
+          "status": "passed"
+        },
+        {
+          "name": "kataloget (ehfKampe.js EHF_FASE_KATALOG) ⇄ kalenderen og fixturerne › gaten sidder på SPILLET: kun hem2026-damer har et katalog",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › T10 + T11: med hovedrunden komplet går der PRÆCIS 5 kald (061-065) — og 063 bærer mærket",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › kun Finaledag → kun 064 og 065, og 063-meldingen kommer ikke med",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › hovedrunden = 24 kald (037-060)",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › TM: højst SAMTIDIGE (4) kald ad gangen mod tickeren — også for hovedrundens 24",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › et spil uden katalog: kaster, og INTET kald",
+          "status": "passed"
+        },
+        {
+          "name": "ehf.hentFaseKampe — kun katalogets id'er for de ønskede faser › T12: ét id fejler → en fejl-række, resten svarer; ALLE fejler → kaster",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T2: semifinaler uden hold → ÉN samlet melding, ingen rækker",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › finaledagen: kendte tider, ukendte hold → meldingen siger tiderne",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T7 + T9: EHF's hjemmehold bevares, tiden er dansk tid PRÆCIS, og kamp-id'et følger V10",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T8: EHF's FAR er vores FRO (Færøerne) — gennem den ægte udlæsning",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T1: PLADSHOLDERTID (00:00Z) med kendte hold → rækken udfyldes UDEN tid, og meldingen siger det",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T3: en fremmed kode giver ingen række — vist, når den ligner en kode, ellers aldrig rå",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › TM: EHF har holdene, men INGEN dato → ingen række, og meldingen siger det",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › TM: en hbKode på TO hold er tvetydig → intet forslag (ikke et vilkårligt af holdene)",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T4: en dato uden for fasen giver ingen række (lør 19/12 og tir 16/12)",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › QC (blokerende): et 5.-plads-svar under et semifinale-id giver ALDRIG en række — fasenavnet er pinnet",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › T5: en kamp, der allerede er lagt ind (i VILKÅRLIG retning), foreslås ikke igen",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › QC: en FREMMED kamp i en knockout-fase → nul forslag i fasen, og meldingen nævner kampen",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › en fremmed kamp i HOVEDRUNDEN spærrer ikke (kun knockout) — de manglende foreslås",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › en dag, der er gået i gang, får ingen række — meldingen siger hvorfor",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › fejl-, tomme og ukendte fase-rækker bliver meldinger",
+          "status": "passed"
+        },
+        {
+          "name": "foreslaaFaseKampe — rækker og meldinger (ren) › forslagene — med 063 og mærket — består serverens tør-kørsel (planFaseKampe) uændret",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › T14: læser, henter og foreslår — og SKRIVER INTET (db-attrappens skrive-metoder kaster)",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › kun faser, der MANGLER kampe: hele semifinaler (stadig åbne) spørges ikke — kun finaledagen",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › kun ÅBNE faser, der mangler kampe: ingen åbne dage → intet kald og en melding",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › GATEN er spillets katalog: et EHF-spil uden katalog afvises (failed-precondition), og intet hentes",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › et spil uden synk (hvm2027) og en provider uden hentFaseKampe afvises",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › et provider-navn, der er en prototype-nøgle, afvises (failed-precondition), og intet hentes",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › et spil-id med «/» er ugyldigt (invalid-argument) — Firestore spørges aldrig",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › et spil, der ikke forventer fasekampe (afsluttet), afvises før kilden spørges",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › T12: fejler ALLE kald, er svaret en dansk failed-precondition (ikke en rå intern fejl)",
+          "status": "passed"
+        },
+        {
+          "name": "hentFaseForslagCore — rørføringen bag callablen › fasen afgøres af kalenderen: games.mjs har Semifinaler som knockout (fremmed-vagten gælder)",
+          "status": "passed"
+        },
+        {
+          "name": "index.js: hentFaseKampeFraKilde er ren rørføring bag requireAdmin › 120 s og 512 MiB; fejl oversættes; kun gameId fra klienten",
+          "status": "passed"
+        },
+        {
+          "name": "index.js: hentFaseKampeFraKilde er ren rørføring bag requireAdmin › callablen skriver intet selv (ingen set/update/create/delete/batch) og kalder aldrig opret-kernen",
+          "status": "passed"
+        },
+        {
+          "name": "index.js: hentFaseKampeFraKilde er ren rørføring bag requireAdmin › klienten kalder med samme timeout (120000 ms)",
+          "status": "passed"
+        },
+        {
+          "name": "callablen hentFaseKampeFraKilde, kørt › ikke-admin afvises FØR kernen: intet spil læses, ingen kilde spørges, ingen fetchForSpil",
+          "status": "passed"
+        },
+        {
+          "name": "callablen hentFaseKampeFraKilde, kørt › owner og globalAdmin får forslag; klientens ekstra felter styrer intet; fetchForSpil kaldes som MANUEL kørsel",
+          "status": "passed"
+        },
+        {
+          "name": "callablen hentFaseKampeFraKilde, kørt › kernens fejl når klienten som HttpsError med samme danske besked",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "functions-platform/faseKampe.test.js",
       "area": "platform",
       "passed": 82,
@@ -25102,7 +25458,7 @@
     {
       "file": "functions-platform/gameRecap.test.js",
       "area": "platform",
-      "passed": 77,
+      "passed": 78,
       "failed": 0,
       "tests": [
         {
@@ -25315,6 +25671,10 @@
         },
         {
           "name": "Runde-Botten med fasekalender › knockout i en fodbold-turnering: forklaringen siger 90 min begge steder",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten med fasekalender › placeringskamp: \"placering\" kun på den mærkede kamp — og prompten forbyder «gik videre»",
           "status": "passed"
         },
         {
@@ -29227,6 +29587,122 @@
         },
         {
           "name": "spejl-paritet med src/features/games/spilEvner.js › præcis Superligaen, PL, Håndbold-VM og dame-EM forventer påmindelser i den levende spilliste",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "functions-platform/placeringskamp.test.js",
+      "area": "platform",
+      "passed": 27,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "faser: placeringskampe — konfigurationen og mærket › dame-EM har pladsen i runde 15 — og ingen andre steder",
+          "status": "passed"
+        },
+        {
+          "name": "faser: placeringskampe — konfigurationen og mærket › formkontrollen: knockout-runde med én runde og antalKampe, ulige placering ≥ 5, unik, kendte nøgler",
+          "status": "passed"
+        },
+        {
+          "name": "faser: placeringskampe — konfigurationen og mærket › QC bør 2+3: [] er «ingen pladser» (nødudvejen); en UGYLDIG konfiguration giver INGEN pladser",
+          "status": "passed"
+        },
+        {
+          "name": "faser: placeringskampe — konfigurationen og mærket › mærket afgøres KUN af kampen (fail-closed) — og teksten er én",
+          "status": "passed"
+        },
+        {
+          "name": "🏆 Semifinalisterne afregnes ALDRIG med en mærket kamp (test 1 — vigtigst) › [semi, semi, 5.-plads (mærket)] → facit er PRÆCIS de fire semifinalister — server og klient",
+          "status": "passed"
+        },
+        {
+          "name": "🏆 Semifinalisterne afregnes ALDRIG med en mærket kamp (test 1 — vigtigst) › samme kampe UDEN mærke → intet facit (3 ≠ 2) og en fejl — aldrig et forkert facit",
+          "status": "passed"
+        },
+        {
+          "name": "🏆 Semifinalisterne afregnes ALDRIG med en mærket kamp (test 1 — vigtigst) › test 5: puljeFaseFejl er null med 3 kampe, hvoraf én er mærket — også efter startdagen",
+          "status": "passed"
+        },
+        {
+          "name": "🏆 Semifinalisterne afregnes ALDRIG med en mærket kamp (test 1 — vigtigst) › «stadig med»-pulsen: 5.-plads-holdene er IKKE med i semifinalerne",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › [semi, semi, 5.-plads (mærket)] i én omgang: godkendt, puljen afgøres, og advarslen NÆVNER holdene",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › [5.-plads (UMÆRKET), semi] afvises — det er «hel med forkerte hold»",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › [semi, semi, 5.-plads (UMÆRKET)] afvises af V8 — og teksten peger på vælgeren (QC bør 4)",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › [semi, semi] uden 5.-pladsen afvises — og [semi] alene efter en lagt 5.-plads ligeså",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › et rent MÆRKET kald er altid tilladt — og så kan semierne komme bagefter",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › NØDUDVEJEN (placeringskampe: []): semierne alene godtages igen, og et mærke afvises",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › V13 (i): et mærke skal ramme en LEDIG plads i sin runde — ellers en linjefejl",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › V3 tæller den mærkede med: et hold kan ikke stå i både en semi og 5.-pladsen",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › V9 for 5.-pladsen: begge hold skal have en kamp i hovedrunden",
+          "status": "passed"
+        },
+        {
+          "name": "V13 — serveren afviser en umærket kamp om 5. pladsen (test 2) › QC B1: en semi forvekslet med 5.-pladsen GODTAGES af serveren — men tør-kørslen siger holdene højt",
+          "status": "passed"
+        },
+        {
+          "name": "finaledagen låser sig ikke med 3 kampe i runde 15 (test 3) › bronze (taberne) og finale (vinderne) kan lægges ind efter [semi, semi, 5.-plads (mærket)]",
+          "status": "passed"
+        },
+        {
+          "name": "finaledagen låser sig ikke med 3 kampe i runde 15 (test 3) › 5.-plads-holdene har ingen plads på finaledagen",
+          "status": "passed"
+        },
+        {
+          "name": "finaledagen låser sig ikke med 3 kampe i runde 15 (test 3) › finaledagen venter ikke på kampen om 5. pladsen (forrigeFaseVenter) — men på semierne",
+          "status": "passed"
+        },
+        {
+          "name": "dagens forventede antal og panelets tekster (test 6) › dag 15 forventer 3 med pladsen, 2 uden — dag 16 er uændret",
+          "status": "passed"
+        },
+        {
+          "name": "dagens forventede antal og panelets tekster (test 6) › QC kan: «0 af 2 + kampen om 5. pladsen» — aldrig «0 af 3» eller «3 af 2»",
+          "status": "passed"
+        },
+        {
+          "name": "dagens forventede antal og panelets tekster (test 6) › alarmen (faseVagtTilstand) og advarslen efter oprettelse bruger samme form",
+          "status": "passed"
+        },
+        {
+          "name": "aftrykket binder mærket, og kun serveren skriver det (test 4) › tør-kørsel med mærket på 5.-pladsen + skrivning med mærket på en semi → afvist, intet skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "aftrykket binder mærket, og kun serveren skriver det (test 4) › skrivningen: PRÆCIS kampens felter + placeringskamp på 5.-pladsen — semierne får intet mærke",
+          "status": "passed"
+        },
+        {
+          "name": "spejlet: de nye hjælpere svarer ens i klient og server › placeringsKampeFejl, harPlaceringskampe, placeringerIRunde",
           "status": "passed"
         }
       ]
