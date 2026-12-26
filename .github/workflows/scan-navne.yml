@@ -1,0 +1,53 @@
+name: Scan navne (fælles navn og spil-navne, spil-89af9)
+
+# Manuel udløsning: GitHub → Actions → denne workflow → Run workflow. Ingen inputs.
+# LÆS-ONLY. Skriver ikke ét felt og printer hverken e-mails eller NAVNE: repoet
+# er public, så run-loggen er offentlig. Loggen viser kun uid'er, status, grunde
+# og tidspunkter; den fulde rapport med navne fås lokalt med --med-navne (som
+# scriptet afviser i Actions). Finder navne, den kommende server-validering af det
+# fælles navn vil afvise, dubletter, forfalskninger med homoglyffer og
+# spil-navne, der er lig en udenforståendes fælles navn.
+# Køres før PR-B (fælles navn) udrulles og igen efter rules-låsen.
+# Exit 2 = noget skal forelægges ejeren. Se scripts/scan-navne.mjs.
+#
+# Kun platformen (planens beslutning): det fælles navn låses på spil-89af9.
+# Bruger repo-secret FIREBASE_SERVICE_ACCOUNT_SPIL (spil-89af9).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - projekt: spil-89af9
+            secret: FIREBASE_SERVICE_ACCOUNT_SPIL
+    name: ${{ matrix.projekt }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # npm ci installerer firebase-admin i præcis den version, package-lock.json pinner.
+      - name: Installer afhængigheder
+        run: npm ci
+      - name: Skriv service-account
+        env:
+          SA_JSON: ${{ secrets[matrix.secret] }}
+        run: |
+          if [ -z "$SA_JSON" ]; then echo "::error::Mangler ${{ matrix.secret }} (${{ matrix.projekt }})."; exit 1; fi
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+      - name: Scan navne
+        env:
+          SA: ${{ runner.temp }}/sa.json
+        run: node scripts/scan-navne.mjs
