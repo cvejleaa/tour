@@ -440,9 +440,15 @@ export function formaterRapport(r, projekt = '?', { medNavne = false } = {}) {
   const L = [];
   const N = (s) => (medNavne ? ` ${q(s)}` : '');
   const tid = (iso) => iso ?? 'ukendt';
-  const fremmed = (l) => (l.length ? `  fremmede tegn: ${l.join(' ')}` : '');
+  // Uden navne vises kodepunkterne kun for 1-2 forvekslingstegn: et navn i
+  // ikke-latinsk skrift ville ellers kunne læses tegn for tegn (QC).
+  const fremmed = (l) => (!l.length ? ''
+    : (medNavne || l.length <= 2) ? `  fremmede tegn: ${l.join(' ')}` : `  fremmede tegn: ${l.length} forskellige`);
+  // Liga-id'er vælges af klienten ved oprettelse — et id uden for [\w-] kunne
+  // bære workflow-kommandoer eller et navn ind i den offentlige log (QC).
+  const ligaId = (id) => (/^[\w-]+$/.test(String(id)) ? String(id) : (medNavne ? q(id) : 'ugyldigt-liga-id'));
   const ligaTekst = (ligaer) => (ligaer.length
-    ? `ligaer: ${ligaer.map((l) => `${l.id}${medNavne && l.navn ? ` ${q(l.navn)}` : ''}`).join(', ')}`
+    ? `ligaer: ${ligaer.map((l) => `${ligaId(l.id)}${medNavne && l.navn ? ` ${q(l.navn)}` : ''}`).join(', ')}`
     : 'INGEN liga — «Nulstil spil-navn» findes ikke for spilleren');
   const spilTekst = (id, navn) => `${id}${navn ? ` (${q(navn)})` : ''}`;
   const bruger = (x) => `${x.uid}${N(x.displayName)} (${x.status}, bruger siden ${tid(x.brugerSiden)}, spil: ${x.spil.join(', ') || 'ingen'})`;

@@ -390,6 +390,25 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
+- **Fælles navn (users.displayName) er fri klient-skrivning → navne-omvending og
+  homoglyf-forfalskning (ÅBENT pr. 7da8bfd / #264; plan-gennemgang 2026-12-26).**
+  (1) displayName = andens kaldenavn → skelnDubletter sætter parentes på OFFERET.
+  (2) BEKRÆFTET (node, rigtig spilNavn.js): displayName med kyrillisk і/о, prikløst ı
+  eller U+3164 bagi giver ANDEN navneNoegle → ingen `dublet`, intet `skelt`, intet
+  admin-badge: to identiske «Tipkongen». En visnings-rettelse (skelnDubletter) lukker
+  derfor INTET, før rules forbyder klientskrivning af displayName; navne plantet før
+  reglen bevares ("ingen bagfyldning") → scan efter reglen er påkrævet.
+  (3) BEKRÆFTET (ægte saetSpilNavnCore mod emulator): kaldenavn-unikheden er
+  SPIL-LOKAL (spilProfil.js:172-186) — Mallory tager kaldenavn = Sørens fælles navn i
+  spil X, Søren er i Y; Søren joiner X senere. I DAG står Mallory skelt («Søren J.
+  (Mallory)») = korrekt. En "K-rækken vinder"-regel i skelnDubletter VENDER det.
+  Ingen fast vinder-regel er sikker uden global unikhed; mærk alle rækker i blandet gruppe.
+  (4) BEKRÆFTET (emulator): globalAdmin- og owner-grenen må i dag omdøbe ANDRES
+  displayName (200). Plan-PR-4 (displayName+faellesNavnSatAt i serverEjedeBrugerfelter
+  + owner-diff) gav 403 for alle grene, create inkl.; kontroller grønne: legacy-navn
+  kan rette avatarEmoji, merge med SAMME displayName, create uden navn, admin godkend,
+  owner rollskift. Rules-kopi + REST-harness: scratchpad poc.mjs (genskab, 60 linjer).
+
 - **IHF-parseren (PR #240) — a/b/c LUKKET i 205fa54 (se IKKE virker); TO rester ÅBNE
   til provideren (del 2), begge kræver en fjendtlig/ændret side fra ihf.info:**
   (d) **`IhfStrukturFejl.message` er ubegrænset.** Rå sidetekst citeres i fejlene for
@@ -997,6 +1016,23 @@
   lav. Rettelse: `redirect: 'error'` i `hentOpt`. Gælder ENHVER fremtidig
   provider med nøgle i en custom header. Desuden intet svar-størrelsesloft.
 
+- **[ÅBEN, 3bc1ac5 — BEKRÆFTET 2026-12-26] `users/{uid}.createdAt` er klientstyret og
+  vilkårligt typet → enhver tilmeldt (også pending) kan BLINDE navne-scannen.**
+  Emulator (jar 1.19.8, REST): create pending med `createdAt: 1e300` 200; update egen
+  `createdAt: {seconds:1e300}` 200 (kontroller: status 403, create approved 403).
+  `scripts/lib/scanNavne.mjs` `somIso` (L65-68) kalder `new Date(ms).toISOString()` uden
+  grænse → RangeError → scriptet dør (exit 1) FØR rapporten printes, også (b')-fundene.
+  Udløses i (f) (L325), når angriberens displayName = en gyldig kaldenavn-nøgle i et spil,
+  hun ikke er med i (en 2.-konto med liga-fællens kaldenavn). 9e15 ms og
+  `{_seconds:9e12}` rammer også. Fejler HØJLYDT (rødt), ikke tavst. Fix: returnér null,
+  når `!Number.isFinite(new Date(ms).getTime())`. Samme klasse: hver `somMs`→Date på et
+  klientfelt. Rule-fix (bind `createdAt == request.time` på users-create, frys på update)
+  er den varige løsning.
+- **Actions-loggen er OFFENTLIG (gentjekket 2026-12-26: `"visibility":"public"`).**
+  scan-navne printer uid + displayName + status (inkl. `rejected`/`pending`) + createdAt
+  for udenforstående. Kommentaren "ejerens egen drift-log" (scanNavne.mjs:11,
+  scan-navne.mjs:15) er forkert. Afvist-status ved fulde navne er det nye.
+
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
 - **IHF-parseren efter omskrivningen (PR #240, 205fa54, 2026-11-01) — BEKRÆFTET lukket:**
@@ -1192,6 +1228,14 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **Navne-hvidlisten (kaldenavnFejl) afviser homoglyffer (2026-12-26):** kyrillisk,
+  prikløst ı, U+3164, U+2800 afvises; matematisk fed 𝐓 NFKC-foldes til samme nøgle.
+  «(» er uden for hvidlisten → en markør med parentes kan ikke forfalskes af et
+  valideret navn. Rest: rn/m, vv/w, cl/d foldes ikke (navneNoegle-ændring = migrering).
+- **Auth-profilens displayName læses kun til egen visning** (GameProfile.jsx:68) og
+  i nulstillings-mailen til brugeren selv (index.js:1602, escapeHtml). Ingen server-
+  sti kopierer Auth-navnet til users-doc'et.
 
 - **kildeKvote/{kilde} er server-only (BEKRÆFTET f3f0863, emulator):** GET, LIST,
   PATCH `brugt`/`cache`, CREATE og DELETE → 403 for pending, approved,
@@ -1945,6 +1989,15 @@
   kuponkampe UDEN kickoff-filter → i en igangværende, afvigende runde afslører den offentlige
   Actions-log, om en spiller har tippet en FREMTIDIG kamp (antal, ikke valg). Bemærkning.
 
+- **scan-navne (3bc1ac5, 2026-12-26) — læs-kun og log-injektion RENT.** Korsel-testens
+  ALLOWLIST-stub (kun `collection().get()`/`collectionGroup().get()`) fanger skrivninger:
+  mutanter med `.doc().set()` og `batch().commit()` → TypeError exit 1. Navne går gennem
+  `JSON.stringify` (q) → `\n`/`\r`/ESC escapes; mutant uden q gav `::error::` i kol 0
+  (kontrol). U+0085/U+2028/U+009B slipper igennem q (runneren splitter formodet kun på
+  `\r`/`\n`). Workflow: `contents: read`, ingen inputs, secret via env+printf, `npm ci`
+  FØR secret'en findes. PoC: scratchpad sec-navne/poc.mjs (genbruger korsel-stubben ved
+  at regex-udtrække `String.raw`-blokkene fra testfilen + spejl-dir til mutanter).
+
 ### E2E mod emulatorer (destilleret sep 2026 fra to sag-afsnit)
 - **Emulator-fixturen kan ikke nå produktion — målt, ikke læst.** `.env.e2e`
   gælder kun `--mode e2e`, og begge deploy-workflows kører `npm run build` uden
@@ -2668,6 +2721,12 @@
   ensomt surrogat, og `slice(0,N)` på UTF-16 kan selv skabe et. Fremmed tekst,
   der skrives til Firestore: `.toWellFormed()` (Node 22) eller klip på kodepunkter.
   `rensTekst` dækker det IKKE (og heller ikke bidi/\p{Cf}).
+
+- **Et `somMs`/`new Date(x).toISOString()` på et klientfelt er en DoS-knap.** Firestore
+  tillader tal op til 1e308 og maps med `seconds`; `toISOString` kaster over 8.64e15 ms.
+  Tjek hver dato-formatering i scripts/rapporter, ikke kun i UI.
+- **Genbrug en eksisterende korsel-tests stub i en PoC** ved at udtrække dens
+  `String.raw`-konstanter med regex — så tester du med PRÆCIS samme allowlist.
 
 ## Livescore.com som kilde (trin 1 + trin 2 — LUKKET, med tre rester)
 

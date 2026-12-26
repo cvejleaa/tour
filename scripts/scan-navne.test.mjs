@@ -96,7 +96,11 @@ describe('(b) fælles navne, der fejler den kommende validering (S2)', () => {
     expect(fremmedeTegn('Søren Ågård-Ö')).toEqual([]);
     const r = tom([u('u1', 'Анна')]);
     expect(r.b[0].fremmede).toEqual(['U+0410', 'U+043D', 'U+0430']);
-    expect(formaterRapport(r, 'demo')).toContain('    u1  status=approved  → hvidliste  fremmede tegn: U+0410 U+043D U+0430');
+    // Tre forskellige fremmede tegn: uden navne vises kun antallet — ellers
+    // kunne «Анна» læses tegn for tegn i den offentlige log.
+    expect(formaterRapport(r, 'demo')).toContain('    u1  status=approved  → hvidliste  fremmede tegn: 3 forskellige');
+    expect(formaterRapport(r, 'demo').join('\n')).not.toContain('U+0410');
+    expect(formaterRapport(r, 'demo', { medNavne: true }).join('\n')).toContain('fremmede tegn: U+0410 U+043D U+0430');
     expect(formaterRapport(r, 'demo')).toContain("    Se også rækker med «hvidliste» efter med øjet: folden i (b') kender ikke alle skrifter.");
   });
 
@@ -315,6 +319,21 @@ describe('(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i s
     expect(r.fAfviste).toEqual([]);
     expect(r.e).toEqual([]);
     expect(exitKode(r)).toBe(2);
+  });
+
+  it('et klient-valgt liga-id med linjeskift og workflow-kommando printes ikke rå i den offentlige log', () => {
+    const ondt = 'L1\n::add-mask::Exit\n::error::Søren Hansen';
+    const r = tom(
+      [u('mallory', 'Mallory'), u('soeren', 'Søren J.')],
+      [{ id: 'g1', ligaer: [{ id: ondt, navn: 'Pip' }, { id: 'ok_id-2', navn: null }], players: [p('mallory', { kaldenavn: 'Søren J.', leagueIds: [ondt, 'ok_id-2'] })] }],
+    );
+    const tekst = formaterRapport(r, 'demo').join('\n');
+    expect(tekst).toContain('ligaer: ugyldigt-liga-id, ok_id-2');
+    expect(tekst).not.toContain('::error::');
+    expect(tekst).not.toContain('Søren Hansen');
+    expect(tekst.split('\n').some((l) => l.startsWith('::'))).toBe(false);
+    // Lokalt (med navne) citeres id'et escapet — stadig på én linje.
+    expect(formaterRapport(r, 'demo', { medNavne: true }).join('\n')).toContain(JSON.stringify(ondt));
   });
 
   it('fundet findes også i spil nr. 2', () => {

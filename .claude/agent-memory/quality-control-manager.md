@@ -82,6 +82,19 @@ PR-teksten, ikke her.
   som `.map()`'et, der tegner kortene** — ikke en tidligere, snævrere
   variabel i samme funktion. Modstykket: ikke enhver brug af den snævre liste
   er en fejl, kun der hvor tælleren skal beskrive noget spilleren SER.
+- **En visningsregel, der afgør HVEM der mærkes i en kollision, gør den
+  UMÆRKEDE rolle til målet.** Spørg: hvordan bliver en angriber den umærkede
+  part — fx ved at tage navnet FØR offeret er med (forudtagelse), når
+  server-tjekket kun ser de nuværende deltagere? Vendes mærkningen, skal
+  kredsen for tjekket udvides i SAMME eller en TIDLIGERE udrulning, aldrig en
+  senere. Og en nøgle-baseret dublet-regel ser ikke homoglyffer i et felt,
+  hvidlisten endnu ikke dækker.
+- **Ny "mangler X"-tilstand (navneløs profil): optæl ALLE auto-flader, der
+  kører uden X** (PendingPage OG JoinPage indløser begge invitationer), og
+  lad fejlteksten pege på et sted, brugerens STATUS kan nå (pending
+  omdirigeres fra /profil til /afventer). Og en substring-reservation
+  ('bot') skrevet til kaldenavne rammer rigtige navne («Bo Thomsen»), når
+  den genbruges på et navnefelt.
 
 - **En ny SPORT/kilde på en eksisterende spiltype arver fladernes ORDFORRÅD
   og SKALA, ikke kun deres gates.** Spørg pr. ord: hvad betyder det i den nye
@@ -137,6 +150,16 @@ PR-teksten, ikke her.
   ukendt repræsentation af en sjælden tilstand (forlænget spilletid) i en ny
   kilde skal ses på ét ægte eksempel, før reglen skrives — ellers hånd for
   netop de kampe.
+
+- **Repoet er PUBLIC — en Actions-log er en offentliggørelse** (drift.md siger
+  det selv). Spørg ved enhver ny workflow-rapport: hvilke navne, status og
+  anklager («mulig forfalskning») kan fremmede læse? Og en rapport, ejeren skal
+  dømme ud fra, skal bære det, han dømmer på: BEGGE parters navne (ikke uid),
+  synlig forskel på homoglyffer (U+XXXX), og om rettelsesknappen findes for
+  netop den række («Nulstil spil-navn» kræver liga-medlemskab).
+  «Uden navne» skal efterprøves med et fjendtligt/fremmed eksempel: U+XXXX af
+  ALLE fremmede tegn gengiver et ikke-latinsk navn, og klient-valgte dokument-
+  id'er (liga-id ved create) er fri tekst i loggen, medmindre de escapes.
 
 ## Gates, evner og proxier
 

@@ -1885,3 +1885,17 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   to "overlevere" var dræbt dér. Mønster: ændringsdetektion `a===b && c===d`
   skal have én test pr. led, hvor KUN det led afviger. Gate-note i klienten
   (`kampurNote`): test også kilden UDEN nøglen i pausen (SL) og status afbrudt.
+
+- **Rapport-scripts: en test på overskriftens ANTAL beviser ikke, at fundene
+  printes.** `formaterRapport` (scripts/lib/scanNavne.mjs, 3bc1ac5): alle
+  detaljelinjer for b, b', c, d og e kunne fjernes med 34/34 grønne — ejeren
+  ville se "(e): 1" uden at vide hvem. Samme sted: (f) over flere spil var
+  utestet (kun `spil[0]` i fixtures), og (e) kun med byte-ens navne, så
+  nøgle-sammenligningen var ubevist. Tjek næste gang: assertér på selve
+  fundlinjen; fixtures med to spil og med navne, der kun er ens efter folden.
+  Workflow-tests: tjek også secret-navn og `continue-on-error`/`|| true`.
+- **Opfølgning 0d86713 (scan-navne):** alle forrige overlevere lukket (42/49 nye
+  mutanter døde). Rest-mønster: vejledende linjer (handlingstekst pr. kategori)
+  og negativ-siden af en betinget note asserteres sjældent; en markering
+  (`HAR FORLADT`) testet på (f)-linjen, men ikke på (e)-linjen — samme tekst to
+  steder kræver to assertions.
