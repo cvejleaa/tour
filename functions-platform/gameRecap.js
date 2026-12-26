@@ -27,7 +27,7 @@ const { stadigMed, pulsFor, facitFase } = require('./puljeFacit');
 const { puljeKonfig } = require('./superligaScoring');
 const { puljeTipKomplet } = require('./gameScoring');
 const { visningsKort, spillerKort } = require('./spilProfil');
-const { navneNoegle, kaldenavnFejl } = require('./spilNavn');
+const { navneNoegle, kaldenavnFejl, umaerketNavn } = require('./spilNavn');
 
 // 'in' tager højst 30 værdier pr. forespørgsel.
 const IN_CHUNK = 30;
@@ -95,7 +95,11 @@ function somMs(v) {
  * - `fra` er det navn, ligaen sidst KENDTE (forrigeKaldenavn, se callablen);
  *   null der betyder det fælles navn — og det gør et forrige navn, callablen
  *   ikke kunne have godkendt (klient-skrevet før reglen), også.
- *   `til` er det nuværende viste navn.
+ *   `til` er det nuværende navn UDEN dublet-parentesen (umaerketNavn). Med
+ *   parentesen blev en F-række, der fik markøren, meldt som et skift
+ *   «Anna → Anna (fælles navn)», og «til lig faellesNavn = vendt tilbage»
+ *   ramte ikke længere (QC, bekræftet ved kørsel). Parentesen er et
+ *   visnings-skel mellem to rækker, ikke et navn, personen har valgt.
  * - Er fra og til samme navn (skiftet frem og tilbage, eller kun store/små
  *   bogstaver), er der intet at melde.
  * - Alt brugerskrevet renses (sanitizeName) — kaldenavnet er fri tekst.
@@ -114,11 +118,12 @@ function navneskiftFakta(medlemmer, visning, sidenMs, nowMs) {
     if (!v) continue;
     const forrige = typeof p.forrigeKaldenavn === 'string' && kaldenavnFejl(p.forrigeKaldenavn) === null
       ? p.forrigeKaldenavn : v.faellesNavn;
-    if (navneNoegle(forrige) === navneNoegle(v.navn)) continue;
+    const nu = umaerketNavn(v);
+    if (navneNoegle(forrige) === navneNoegle(nu)) continue;
     ud.push({
       faellesNavn: sanitizeName(v.faellesNavn),
       fra: sanitizeName(forrige),
-      til: sanitizeName(v.navn),
+      til: sanitizeName(nu),
     });
   }
   return ud;
@@ -153,6 +158,7 @@ Felterne betyder:
 Ufravigelige regler:
 - "points" betyder ALTID totalen; "roundPoints" betyder ALTID pointene i denne runde. Forveksl dem ALDRIG.
 - Feltnavnene er INTERNE: skriv ALDRIG "roundPoints", "standout" el.lign. i teksten — skriv naturligt dansk ("8 point i runden", "i alt 31 point").
+- En parentes efter et navn er en del af navnet. Gengiv navnet præcis og kommentér ikke parentesen.
 - Skriv kun at nogen "overhalede"/"tog førstepladsen", hvis "leadChanged" er true. Ellers kan du skrive at lederen "fører stadig".
 - Slut gerne med en lille optakt: mind om at tippe næste runde, hvis "nextRound" findes.
 
@@ -631,8 +637,9 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       .map((ids) => gameRef.collection('bets').where('matchId', 'in', ids).get()),
   ]);
   // NAVNET I SPILLET (kaldenavn), ellers det fælles — via den ene helper, så
-  // botten skriver det samme navn som stillingen. Dubletter får det fælles
-  // navn i parentes (skelnDubletter): regnet over alle aktive spillere, en
+  // botten skriver det samme navn som stillingen. Dubletter får en parentes
+  // (skelnDubletter, symmetrisk: «X (Anna)» og «X (fælles navn)» — prompten
+  // siger, at parentesen er en del af navnet): regnet over alle aktive spillere, en
   // overmængde af hver liga, så en dublet i ligaen aldrig slipper igennem.
   const brugere = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
   const spillerData = spillerKort(playersSnap.docs);

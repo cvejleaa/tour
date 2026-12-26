@@ -34,11 +34,18 @@ mellem `src/lib/*.js` (ESM, browser) og `functions*/…js` (CommonJS, server).
 | `role` | `owner` \| `globalAdmin` \| `player` — kun ejeren ændrer den |
 | `status` | `pending` \| `approved` \| `rejected` |
 | `emailOptOut` | fravalg af mails |
+| `faellesNavnSatAt` | tidspunktet for sidste skift via callablen `saetFaellesNavn` (unikt fælles navn på hele platformen; endnu ikke kaldt af klienten, og reglerne låser først feltet, når klienten går gennem callablen) |
 
 Ingen e-mail her. Reglerne afviser feltet.
 
 **`userContacts/{uid}`** — `{ uid, email }`. Kun brugeren selv og admin kan
 læse. Adskilt netop for at ingen kan trække alle deltageres adresser ud.
+
+**`navneForsoeg/{uid}`** — `{ start, antal }`: forsøgsloftet for begge
+navne-callables (`saetSpilNavn`, `saetFaellesNavn`; `functions-platform/spilProfil.js`).
+Kun Cloud Functions — reglerne lukker samlingen for alle klienter (samme
+mønster som `inviteAttempts/{uid}`), så brugeren ikke kan nulstille sin egen
+tæller.
 
 ### Platformen: `games/{gameId}/…`
 
@@ -52,7 +59,7 @@ navneskift i den liga, når det er sket efter dette).
 
 | Subcollection | Doc-id | Indhold |
 |---|---|---|
-| `players/{uid}` | uid | deltagelse + point: `totalPoints`, `roundBonus`, `bonusPoints`, `rank`, `previousRank`, **`leagueIds`**. Navn pr. spil: `kaldenavn`, `forrigeKaldenavn`, `kaldenavnSatAt` (**kun serveren**, callablen `saetSpilNavn`) og `spilAvatar` (klienten, hvidlistet i reglen) — se `src/lib/spilNavn.js` |
+| `players/{uid}` | uid | deltagelse + point: `totalPoints`, `roundBonus`, `bonusPoints`, `rank`, `previousRank`, **`leagueIds`**. Navn pr. spil: `kaldenavn`, `forrigeKaldenavn`, `kaldenavnSatAt` (**kun serveren**, callablen `saetSpilNavn`) og `spilAvatar` (klienten, hvidlistet i reglen) — se `src/lib/spilNavn.js`. `joinedAt` er serverens ur (reglen kræver `request.time`), fordi admins dublet-tidslinje viser, hvem der kom først |
 | `navne/{nøgle}` | navneNoegle(kaldenavn) | `{ uid, satAt }` — indekset, der gør spil-navne unikke. Ingen regel: kun serveren læser og skriver |
 | `matches/{matchId}` | | `round`, `home`, `away`, `kickoff`, `odds`, `result`, `homeGoals`, `awayGoals` |
 | `bets/{uid_matchId}` | **skal** være `uid_matchId` | `pick` (1/X/2), `chanceStake`, `points`, **`leagueIds`** |

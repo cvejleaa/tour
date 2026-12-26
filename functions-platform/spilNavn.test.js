@@ -11,8 +11,8 @@ import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const HER = dirname(fileURLToPath(import.meta.url));
 const {
-  navneNoegle, kaldenavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter, beggeNavne,
-  erReserveret, faellesNavnAf, KALDENAVN_MAKS, RESERVEREDE,
+  navneNoegle, kaldenavnFejl, faellesNavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter, beggeNavne, umaerketNavn,
+  reserveretPrOrd, faellesNavnAf, KALDENAVN_MAKS, FAELLES_NAVN_MAKS, SKELT_FAELLES, RESERVEREDE,
 } = require('./spilNavn.js');
 
 describe('spilNavn — spejl-paritet med src/lib', () => {
@@ -106,6 +106,19 @@ describe('normaliserKaldenavn — den form, navnet gemmes i', () => {
     expect(normaliserKaldenavn('Tip\tKongen')).toBe('Tip Kongen');
     expect(normaliserKaldenavn(42)).toBe('');
   });
+
+  it('typografiske apostroffer (’ ‘ ʼ ＇) bliver til «\'» — iPhones smart punctuation (navne-scannen, §11)', () => {
+    for (const a of ['\u2019', '\u2018', '\u02BC', '\uFF07']) {
+      expect(normaliserKaldenavn(`Mads${a}`), a).toBe("Mads'");
+      expect(kaldenavnFejl(`O${a}Neil`), a).toBeNull();
+      expect(faellesNavnFejl(`Mads${a} Hansen`), a).toBeNull();
+    }
+    // Andre anførselstegn foldes IKKE — de står stadig uden for hvidlisten.
+    expect(normaliserKaldenavn('Mads\u201D')).toBe('Mads\u201D');
+    expect(kaldenavnFejl('Mads\u201D')).toMatch(/Brug kun bogstaverne/);
+    // Nøglen er urørt (en ændring her ville være en migrering): ’ og ' fjernes begge.
+    expect(navneNoegle('Mads\u2019')).toBe(navneNoegle("Mads'"));
+  });
 });
 
 describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
@@ -125,9 +138,19 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
 
   it('hvidlisten afviser forvekslinger, folden ikke fanger (QC)', () => {
     const tegnFejl = /Brug kun bogstaverne a-z, æ, ø og å/;
-    for (const n of ['Mıa', 'Mɩa', 'ʟars', 'ᴀnders', '\u0410nders', 'Ανδρέας', 'Tip🦁', 'Tip|Kongen', 'Tip/Kongen', 'Tip<b>']) {
+    for (const n of ['Mıa', 'Mɩa', 'ʟars', 'ᴀnders', '\u0410nders', 'Ανδρέας', 'Tip|Kongen', 'Tip/Kongen', 'Tip<b>', 'Tip (x)']) {
       expect(kaldenavnFejl(n), n).toMatch(tegnFejl);
     }
+  });
+
+  it('emojis får en konkret tekst, der peger på avataren (navne-scannen fandt 🏅 og ⚽, §11)', () => {
+    const emojiFejl = 'Emojis kan ikke bruges i navnet — vælg en avatar i stedet.';
+    for (const n of ['Tip🦁', 'Mads 🏅', 'Mads \u26BD\uFE0F', 'Mads \u26BD', 'Bo 🇩🇰', 'Bo 👍🏽']) {
+      expect(kaldenavnFejl(n), n).toBe(emojiFejl);
+      expect(faellesNavnFejl(n), n).toBe(emojiFejl);
+    }
+    // Teksten siger IKKE «brug kun a-z» — det ville ikke sige, hvad der er galt.
+    expect(kaldenavnFejl('Mads 🏅')).not.toMatch(/a-z/);
   });
 
   it('kræver mindst ét bogstav og en nøgle på mindst to tegn — ingen tom nøgle (QC)', () => {
@@ -159,12 +182,74 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
     }
   });
 
-  it('alt, hvis nøgle INDEHOLDER «bot» eller «runde», er reserveret (QC)', () => {
-    for (const n of ['Runde Bot', 'RundeBotten2', 'B0T', 'Robotten', 'Rundens helt', 'Abbott']) {
+  it('reservation PR. ORD (ejerens svar S2, Spilførers fixtures): bot-ord og runde+bot afvises', () => {
+    for (const n of ['RundeBot', 'Runde-Bot', 'Runde_Bot', 'RundeBotten2', 'Bot_Bo', 'Runde Bot', 'B0T', 'Søren Botten', 'XRundeBot', 'Runde Botilda',
+      // «runde…»-ordet EFTER «bot…»-ordet, og ingen «rundebot»-nøgle eller
+      // bot-ord at falde tilbage på: kun runde+bot-reglen fanger dem (Test
+      // Manager — uden dem kunne linjen erstattes med `return false`).
+      'Botilda fra Runden', 'Rundens Botilda']) {
+      expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
+      expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
+      expect(reserveretPrOrd(n), n).toBe(true);
+    }
+  });
+
+  it('VENDT (S2): «Bo Thomsen», «Bo T.», «Robotten», «Abbott», «Botilda» og «Rundetårn» er tilladt — den gamle delstrengs-regel afviste flere af dem', () => {
+    // Før S2 krævede testen her, at «Robotten», «Rundens helt» og «Abbott» blev
+    // afvist (nøglen indeholdt «bot»/«runde»). «Bo Thomsen» → «bothomsen».
+    for (const n of ['Bo Thomsen', 'Bo T.', 'Robotten', 'Abbott', 'Botilda', 'Rundetårn', 'Rundens helt', 'Bo Tvede', 'Bob']) {
+      expect(kaldenavnFejl(n), n).toBeNull();
+      expect(faellesNavnFejl(n), n).toBeNull();
+      expect(reserveretPrOrd(n), n).toBe(false);
+    }
+    expect(reserveretPrOrd('')).toBe(false);
+    expect(reserveretPrOrd(42)).toBe(false);
+  });
+
+  it('ø og å foldes i reservationen: «Runde-Bøtten» er Runde-Botten og «Ådmin» er Admin for øjet (Security)', () => {
+    // Før folden var de fire gyldige — navneNoegle bevarer ø («rundebøtten»).
+    for (const n of ['Runde-Bøtten', 'Øst-Rundebøtten', 'Rundebøtten', 'Rundens Bøtte', 'Runde Bøt', 'Bøt', 'Bøtten', 'Ådmin']) {
+      expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
+      expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
+    }
+    // Kontrol: folden gælder KUN reservationen — ø og å er stadig egne
+    // bogstaver i nøglen, og almindelige navne med ø/å er tilladt.
+    expect(navneNoegle('Søren')).not.toBe(navneNoegle('Soren'));
+    for (const n of ['Søren', 'Bøgh', 'Bøtte', 'Åse', 'Rundetårn']) expect(kaldenavnFejl(n), n).toBeNull();
+  });
+
+  it('«Fælles navn» er reserveret — det ville ligne dublet-markøren i en K-rækkes parentes (QC)', () => {
+    for (const n of ['Fælles navn', 'fælles navn', 'FÆLLES NAVN', 'Fælles-navn']) {
+      expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
       expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
     }
-    expect(erReserveret(navneNoegle('Bob'))).toBe(false);
-    expect(erReserveret('')).toBe(false);
+    expect(RESERVEREDE).toContain('Fælles navn');
+  });
+
+  it('ordene deles på ALLE ikke-bogstav/tal-tegn — ikke kun mellemrum', () => {
+    // Uden split på . _ - ville de tre være ét ord («botbo» …) og slippe igennem.
+    for (const n of ['Bot.Bo', 'Bot_Bo', 'Bot-Bo', "Bot'Bo"]) expect(reserveretPrOrd(n), n).toBe(true);
+    // Kontrol: samme bogstaver uden skilletegn er ét ord og tilladt.
+    expect(reserveretPrOrd('Botbo')).toBe(false);
+  });
+});
+
+describe('faellesNavnFejl — samme regler som spil-navnet, loft 40', () => {
+  it('2-40 tegn — et rigtigt navn på 25-40 tegn er gyldigt som fælles navn, ikke som spil-navn', () => {
+    expect(FAELLES_NAVN_MAKS).toBe(40);
+    expect(faellesNavnFejl('a'.repeat(40))).toBeNull();
+    expect(faellesNavnFejl('a'.repeat(41))).toBe('Navnet skal være 2-40 tegn.');
+    expect(faellesNavnFejl('A')).toBe('Navnet skal være 2-40 tegn.');
+    expect(faellesNavnFejl('Søren Østergaard Andersen')).toBeNull();
+    expect(kaldenavnFejl('Søren Østergaard Andersen')).toBe('Navnet skal være 2-24 tegn.');
+  });
+
+  it('hvidliste, bogstav, nøgle og reservation er de samme', () => {
+    expect(faellesNavnFejl('\u0410nders')).toMatch(/Brug kun bogstaverne/);
+    expect(faellesNavnFejl('Anna (admin)')).toMatch(/Brug kun bogstaverne/);
+    expect(faellesNavnFejl('--')).toBe('Navnet skal indeholde mindst ét bogstav.');
+    expect(faellesNavnFejl('-a-')).toBe('Navnet skal have mindst to bogstaver eller tal.');
+    for (const n of RESERVEREDE) expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
   });
 });
 
@@ -223,11 +308,69 @@ describe('spilVisning — kaldenavn først, ellers den fælles profil', () => {
 describe('skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2)', () => {
   const v = (navn, faellesNavn, harKaldenavn) => ({ navn, faellesNavn, harKaldenavn });
 
-  it('kaldenavnet får det fælles navn i parentes, når to viste rækker deler nøgle', () => {
+  it('VENDT (symmetrisk C): i en blandet gruppe står INGEN række ren — K får det fælles navn, F får markøren', () => {
+    // Før: F-rækken («Tipkongen» uden spil-navn) stod ren, og den, der tog
+    // navnet først, vandt «originalen».
     const ud = skelnDubletter([v('Tipkongen', 'Anders J.', true), v('Tipkongen', 'Tipkongen', false), v('Carl', 'Carl', false)]);
-    expect(ud.map((x) => x.navn)).toEqual(['Tipkongen (Anders J.)', 'Tipkongen', 'Carl']);
+    expect(ud.map((x) => x.navn)).toEqual(['Tipkongen (Anders J.)', 'Tipkongen (fælles navn)', 'Carl']);
     expect(ud.map((x) => x.dublet)).toEqual([true, true, false]);
-    expect(ud.map((x) => x.skelt)).toEqual([true, false, false]);
+    expect(ud.map((x) => x.skelt)).toEqual([true, true, false]);
+    expect(SKELT_FAELLES).toBe('fælles navn');
+  });
+
+  it('den oprindelige omvending: angriberen uden spil-navn får markøren, offeret beholder sin parentes', () => {
+    const ud = skelnDubletter([v('Tipkongen', 'Søren', true), v('Tipkongen', 'Tipkongen', false)]);
+    expect(ud.map((x) => x.navn)).toEqual(['Tipkongen (Søren)', 'Tipkongen (fælles navn)']);
+  });
+
+  it('forudtagelsen: spil-navnet taget før personen kom, står med tagerens navn — personen med en SAND markør', () => {
+    const ud = skelnDubletter([v('Søren J.', 'Mallory', true), v('Søren J.', 'Søren J.', false)]);
+    expect(ud.map((x) => x.navn)).toEqual(['Søren J. (Mallory)', 'Søren J. (fælles navn)']);
+  });
+
+  it('en blandet gruppe har ingen række uden «(» — uanset rækkefølge', () => {
+    const raekker = [v('Tipkongen', 'Tipkongen', false), v('tip kongen', 'Anna', true), v('TIPKONGEN', 'TIPKONGEN', false)];
+    for (const orden of [raekker, [...raekker].reverse()]) {
+      const ud = skelnDubletter(orden);
+      expect(ud.filter((x) => !x.navn.includes('(')), JSON.stringify(ud)).toEqual([]);
+      expect(ud.every((x) => x.skelt && x.dublet)).toBe(true);
+    }
+  });
+
+  it('K=2, F=0 bevarer parentesen; K=0, F=2 forbliver umærket, men står som dublet', () => {
+    expect(skelnDubletter([v('X1', 'Anna', true), v('x1', 'Bo', true)]).map((x) => x.navn)).toEqual(['X1 (Anna)', 'x1 (Bo)']);
+    const ff = skelnDubletter([v('Bo', 'Bo', false), v('BO', 'BO', false)]);
+    expect(ff.map((x) => [x.navn, x.dublet, x.skelt])).toEqual([['Bo', true, false], ['BO', true, false]]);
+    expect(ff.some((x) => x.navn.includes(SKELT_FAELLES))).toBe(false);
+  });
+
+  it('grænsetilfældet: et spil-navn med samme nøgle som rækkens EGET fælles navn tæller som F og får markøren', () => {
+    const ud = skelnDubletter([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
+    expect(ud.map((x) => x.navn)).toEqual(['Anna (Anna J.)', 'ANNA (fælles navn)']);
+    // Og ikke «ANNA (anna)»: en parentes med samme navn siger intet.
+    expect(ud[1].navn).not.toBe('ANNA (anna)');
+  });
+
+  it('beggeNavne på en skelt F-række: navnet uændret — ingen dobbelt parentes', () => {
+    const [, f] = skelnDubletter([v('Tipkongen', 'Søren', true), v('Tipkongen', 'Tipkongen', false)]);
+    expect(beggeNavne(f)).toBe('Tipkongen (fælles navn)');
+    const [, g] = skelnDubletter([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
+    expect(beggeNavne(g)).toBe('ANNA (fælles navn)');
+  });
+
+  it('umaerketNavn: navnet uden skelnDubletters parentes — K-, F- og grænserækken', () => {
+    const [k, f] = skelnDubletter([v('Tipkongen', 'Søren', true), v('Tipkongen', 'Tipkongen', false)]);
+    expect([k.navn, f.navn]).toEqual(['Tipkongen (Søren)', 'Tipkongen (fælles navn)']);
+    expect(umaerketNavn(k)).toBe('Tipkongen');
+    expect(umaerketNavn(f)).toBe('Tipkongen');
+    const [, g] = skelnDubletter([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
+    expect(umaerketNavn(g)).toBe('ANNA');
+    // Uden skel er navnet urørt — også et, der tilfældigt slutter på en
+    // parentes-lignende hale (kan ikke valideres, men læseren skal tåle det).
+    expect(umaerketNavn({ navn: 'Bo', faellesNavn: 'Bo', skelt: false })).toBe('Bo');
+    expect(umaerketNavn({ navn: 'Bo (Bo)', faellesNavn: 'Bo' })).toBe('Bo (Bo)');
+    expect(umaerketNavn(null)).toBe('');
+    expect(umaerketNavn(undefined)).toBe('');
   });
 
   it('dubletten findes også i forklædning (samme nøgle)', () => {

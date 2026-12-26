@@ -37,7 +37,7 @@ const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
 const { fetchForSpil, sweepKvote, erKvoteFejl } = require('./kildeKvote');
 const { adminDeleteUserCore, SLET_ERR, sletFejl } = require('./adminDeleteUser');
 const { forladSpilCore, FORLAD_ERR } = require('./forladSpil');
-const { saetSpilNavnCore, nulstilSpilNavnCore, tilHttpsFejl } = require('./spilProfil');
+const { saetSpilNavnCore, nulstilSpilNavnCore, saetFaellesNavnCore, tilHttpsFejl } = require('./spilProfil');
 const {
   statusSamler, meldAlarm, loesDriftAlarmer, kvitteringFor, naesteKoerselFoerMs,
 } = require('./driftlog');
@@ -1479,11 +1479,27 @@ exports.forladSpil = onCall({ region: REGION }, async (request) => {
 exports.saetSpilNavn = onCall({ region: REGION }, async (request) => {
   const uid = request.auth?.uid;
   const gameId = String(request.data?.gameId || '').trim();
-  const kaldenavn = typeof request.data?.kaldenavn === 'string' ? request.data.kaldenavn : '';
+  // Rå: kernen afviser en ikke-streng og en for lang streng FØR normaliseringen.
+  const kaldenavn = request.data?.kaldenavn;
   try {
     return await saetSpilNavnCore(getFirestore(), FieldValue, { uid, gameId, kaldenavn });
   } catch (err) {
     throw tilHttpsFejl(err, HttpsError, 'saetSpilNavn');
+  }
+});
+
+// saetFaellesNavn — spillerens FÆLLES navn (users/{uid}.displayName), unikt på
+// hele platformen (ejerens svar S1). INERT indtil videre: ingen klient kalder
+// den endnu — profil og signup skriver stadig feltet direkte, til reglerne
+// låser det. Samme kerne-mønster og samme fejltabel som saetSpilNavn
+// (spilProfil.js); en ukendt fejl logges af tilHttpsFejl.
+exports.saetFaellesNavn = onCall({ region: REGION }, async (request) => {
+  const uid = request.auth?.uid;
+  const navn = request.data?.navn;
+  try {
+    return await saetFaellesNavnCore(getFirestore(), FieldValue, { uid, navn });
+  } catch (err) {
+    throw tilHttpsFejl(err, HttpsError, 'saetFaellesNavn');
   }
 });
 

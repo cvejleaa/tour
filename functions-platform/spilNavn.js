@@ -18,16 +18,28 @@
 
 const KALDENAVN_MIN = 2;
 const KALDENAVN_MAKS = 24;
+// Det FÆLLES navn (users/{uid}.displayName) må være længere end et spil-navn:
+// det er et rigtigt navn («Søren Østergaard Andersen» er 25 tegn), ikke et
+// øgenavn i én tabel. Samme hvidliste, samme nøgle og samme reservation som
+// spil-navnet — kun loftet er et andet (faellesNavnFejl).
+const FAELLES_NAVN_MAKS = 40;
 
-// Navne, ingen spiller må tage i et spil. Runde-Botten skriver på liga-væggen
-// med 🤖, og et kaldenavn «Runde-Botten» ville ligne den. «Tidligere medlem»,
-// «Spiller», «Ukendt spiller» og «Dig» er fladens og serverens egne
-// pladsholdere — et kaldenavn med samme ord ville ligne en fejl eller en selv.
-const RESERVEREDE = ['Runde-Botten', 'Bot', 'Tidligere medlem', 'Spiller', 'Ukendt spiller', 'Dig', 'Admin'];
-// Alt, hvis NØGLE indeholder et af disse, er også reserveret: «Runde Bot» og
-// «RundeBotten2» rammer ikke de eksakte navne ovenfor, men ligner botten lige
-// så meget (QC-fund). Prisen er, at et navn som «Abbott» afvises — bevidst.
-const RESERVEREDE_DELE = ['bot', 'runde'];
+// Markøren i en BLANDET dublet-gruppe (skelnDubletter): rækken UDEN eget
+// spil-navn står som «X (fælles navn)». Sand set fra begge sider — det er
+// personens fælles navn. Parentesen står uden for hvidlisten, så intet
+// valideret navn kan BÆRE markøren selv. Men en K-række får sit fælles navn i
+// parentes («Søren (Mallory)»), så et fælles navn «Fælles navn» ville give en
+// K-række, der lignede markøren (QC). Derfor står «Fælles navn» i RESERVEREDE.
+// Det virker fuldt først, når reglerne låser det fælles navn til serveren.
+// Forklaret i FootballHelp.
+const SKELT_FAELLES = 'fælles navn';
+
+// Navne, ingen spiller må tage. Runde-Botten skriver på liga-væggen med 🤖,
+// og et navn «Runde-Botten» ville ligne den. «Tidligere medlem», «Spiller»,
+// «Ukendt spiller» og «Dig» er fladens og serverens egne pladsholdere — et
+// navn med samme ord ville ligne en fejl eller en selv. «Fælles navn» er
+// dublet-markøren (SKELT_FAELLES).
+const RESERVEREDE = ['Runde-Botten', 'Bot', 'Tidligere medlem', 'Spiller', 'Ukendt spiller', 'Dig', 'Admin', 'Fælles navn'];
 
 // Spil-avatarerne: præcis NEUTRAL_AVATAR_SET (src/data/avatarSet.jsx), som
 // reglen også hvidlister (spilAvatarGyldigt i firestore.rules). Listen står
@@ -51,7 +63,14 @@ const SPIL_AVATARER = [
  */
 function normaliserKaldenavn(s) {
   if (typeof s !== 'string') return '';
-  return s.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').trim();
+  return s.normalize('NFKC')
+    // TYPOGRAFISKE APOSTROFFER bliver til «'». iPhones «smart punctuation»
+    // skriver ’ af sig selv, så «Mads’» ville ellers blive afvist af
+    // hvidlisten for en helt almindelig bruger (navne-scannen fandt to af dem
+    // blandt de fælles navne, run 52014041571). Nøglen er urørt: navneNoegle
+    // fjerner alt andet end bogstaver og tal, og ʼ (U+02BC) foldes kun her.
+    .replace(/[\u2018\u2019\u02BC\uFF07]/g, "'")
+    .replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').trim();
 }
 
 /**
@@ -90,17 +109,47 @@ function navneNoegle(s) {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-/** Er nøglen reserveret (eksakt navn eller indeholder bot/runde)? */
-function erReserveret(noegle) {
-  if (!noegle) return false;
-  return RESERVEREDE.some((r) => navneNoegle(r) === noegle)
-    || RESERVEREDE_DELE.some((d) => noegle.includes(navneNoegle(d)));
+/**
+ * Er navnet reserveret? RESERVATION PR. ORD (ejerens svar S2, 26/12 2026) —
+ * samme regel for spil-navne og fælles navne. Reserveret er:
+ *   - et af de eksakte navne i RESERVEREDE (på nøglen: «Dlg», «Spi11er»),
+ *   - et ORD med nøglen «bot» eller «botten» («Bot_Bo», «Søren Botten»),
+ *   - et navn med både et ord «runde…» og et ord «bot…» («Runde-Bot»), og
+ *   - en nøgle, der indeholder «rundebot» («RundeBotten2», «XRundeBot»).
+ * Ord deles på ALLE tegn, der ikke er bogstav eller tal — ikke kun mellemrum —
+ * så «Runde_Bot» og «Runde-Bot» er to ord (Spilfører). Prisen: «B.O.T.» er
+ * tre ord og tilladt, fordi den har samme nøgle og samme ord-form som «Bo T.».
+ * «Bo Thomsen», «Bo T.», «Robotten», «Abbott», «Botilda» og «Rundetårn» er
+ * tilladt. Den gamle delstrengs-regel (nøglen indeholder «bot») afviste «Bo
+ * Thomsen», fordi «bothomsen» indeholder «bot».
+ *
+ * Ø OG Å FOLDES — KUN HER. navneNoegle bevarer ø og å (de er selvstændige
+ * bogstaver, og en ændring dér er en migrering af navne-indekset), men for
+ * øjet er «Runde-Bøtten» Runde-Botten. Uden folden var «Runde-Bøtten»,
+ * «Rundebøtten» og «Runde Bøt» gyldige navne (Security, kørt mod den ægte
+ * callable), og en spiller med 🤖 som avatar kunne skrive som botten.
+ * @param {unknown} navn
+ * @returns {boolean}
+ */
+function reserveretPrOrd(navn) {
+  const n = normaliserKaldenavn(navn);
+  const fold = (s) => navneNoegle(s).replace(/ø/g, 'o').replace(/å/g, 'a');
+  const hel = fold(n);
+  if (!hel) return false;
+  // De eksakte navne sammenlignes på hele nøglen — UNDTAGEN bot-navnene, som
+  // ordreglerne nedenfor dækker. «Bo T.» har nøglen «bot» ligesom «Bot», men
+  // er to ord, og ejeren har sagt ja til den (S2).
+  if (RESERVEREDE.some((r) => fold(r) === hel && !hel.includes('bot'))) return true;
+  if (hel.includes('rundebot')) return true;
+  const ord = n.split(/[^\p{L}\p{N}]+/u).map(fold).filter(Boolean);
+  if (ord.some((o) => o === 'bot' || o === 'botten')) return true;
+  return ord.some((o) => o.startsWith('runde')) && ord.some((o) => o.startsWith('bot'));
 }
 
 /**
- * Er kaldenavnet gyldigt? null = ja; ellers en dansk fejltekst, som både
- * fladen og callablen viser (samme tekst begge steder, fordi det er samme
- * funktion). Tom streng betyder «ryd» og afgøres af kalderen, ikke her.
+ * Fælles kerne for begge navnetyper: null = gyldigt; ellers en dansk
+ * fejltekst, som både fladen og callablen viser (samme tekst begge steder,
+ * fordi det er samme funktion). Kun loftet (`maks`) er forskelligt.
  *
  * HVIDLISTE, IKKE SKRIFTSYSTEM. Efter accenterne er fjernet, må kun a-z, æ, ø,
  * å, 0-9, mellemrum og . ' _ - stå tilbage. «Alle latinske bogstaver» lukkede
@@ -108,16 +157,24 @@ function erReserveret(noegle) {
  * «Mia» fik forskellige nøgler (QC-fund). Kyrillisk og græsk afvises af samme
  * grund.
  *
+ * EMOJIS får deres egen tekst. Navne-scannen fandt to fælles navne med emoji
+ * (🏅 og ⚽); hvidlistens «brug kun a-z …» siger ikke, hvad der er galt, og
+ * avataren er netop stedet til et billede.
+ *
  * MINDST ÉT BOGSTAV OG EN NØGLE PÅ MINDST TO TEGN. «--» og «. .» består
  * længden og tegnsættet, men giver nøglen «» — et ugyldigt dokument-id, der
  * ellers ville fejle som «internal» i callablen.
  * @param {unknown} s
+ * @param {number} maks
  * @returns {string|null}
  */
-function kaldenavnFejl(s) {
+function navnFejl(s, maks) {
   const navn = normaliserKaldenavn(s);
-  if (navn.length < KALDENAVN_MIN || navn.length > KALDENAVN_MAKS) {
-    return `Navnet skal være ${KALDENAVN_MIN}-${KALDENAVN_MAKS} tegn.`;
+  if (navn.length < KALDENAVN_MIN || navn.length > maks) {
+    return `Navnet skal være ${KALDENAVN_MIN}-${maks} tegn.`;
+  }
+  if (/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(navn)) {
+    return 'Emojis kan ikke bruges i navnet — vælg en avatar i stedet.';
   }
   const bogstaver = udenAccenter(navn).toLocaleLowerCase('da');
   // LØSE ACCENT-TEGN AFVISES. Hvidlisten testes på navnet UDEN accenter, men
@@ -131,8 +188,28 @@ function kaldenavnFejl(s) {
   if (!/[a-zæøå]/.test(bogstaver)) return 'Navnet skal indeholde mindst ét bogstav.';
   const noegle = navneNoegle(navn);
   if (noegle.length < KALDENAVN_MIN) return 'Navnet skal have mindst to bogstaver eller tal.';
-  if (erReserveret(noegle)) return 'Navnet er reserveret.';
+  if (reserveretPrOrd(navn)) return 'Navnet er reserveret.';
   return null;
+}
+
+/**
+ * Er spil-navnet (kaldenavnet) gyldigt? Se navnFejl. Tom streng betyder
+ * «ryd» og afgøres af kalderen, ikke her.
+ * @param {unknown} s
+ * @returns {string|null}
+ */
+function kaldenavnFejl(s) {
+  return navnFejl(s, KALDENAVN_MAKS);
+}
+
+/**
+ * Er det fælles navn gyldigt? Se navnFejl — samme regler, loft 40. Tom streng
+ * afgøres af kalderen (callablen kræver et navn).
+ * @param {unknown} s
+ * @returns {string|null}
+ */
+function faellesNavnFejl(s) {
+  return navnFejl(s, FAELLES_NAVN_MAKS);
 }
 
 /**
@@ -185,39 +262,83 @@ function spilVisning(player, user, { fallback = 'Ukendt spiller' } = {}) {
 }
 
 /**
- * Gør to viste navne med samme nøgle skelnelige: kaldenavnet får det fælles
- * navn i parentes («Anders (Anders J.)»).
+ * Gør to viste navne med samme nøgle skelnelige — SYMMETRISK: i en gruppe,
+ * hvor nogen har eget spil-navn og nogen ikke har, står INGEN række ren.
  *
- * HVORFOR DET ER NØDVENDIGT, SKØNT CALLABLEN HÅNDHÆVER UNIKHED. Callablen ser
- * kun kaldenavne. Det fælles navn er en fri skrivning på users/{uid}, og
- * tilmelding (joinGame) er en fri oprettelse — en ny spiller, hvis fælles navn
- * er lig et eksisterende kaldenavn, giver en dublet, ingen server ser (QC B2).
- * Løftet om unikke navne holdes derfor også HER, hvor navnene vises.
+ * Rækkerne i en gruppe med samme nøgle deles i K (eget spil-navn med en anden
+ * nøgle end rækkens fælles navn) og F (resten):
+ *   - K ≥ 1, F ≥ 1: K får sit fælles navn i parentes («Tipkongen (Søren)»),
+ *     F får markøren «Tipkongen (fælles navn)» (SKELT_FAELLES).
+ *   - K ≥ 2, F = 0: K får sit fælles navn i parentes.
+ *   - K = 0, F ≥ 2: uændret — der er intet at skelne med. Kun `dublet`.
+ * GRÆNSETILFÆLDET: et spil-navn med samme nøgle som rækkens EGET fælles navn
+ * («ANNA» hos Anna) tæller som F — en parentes med samme navn ville intet sige.
  *
- * `dublet` sættes på ALLE rækker, der deler nøgle — også dem uden kaldenavn —
- * så admin kan se begge parter (GameLeagueMembersTab).
+ * HVORFOR SYMMETRISK. Stod F-rækken ren, var «ren» en præmie: den, der tog et
+ * navn først — som spil-navn før personen meldte sig til, eller som fælles
+ * navn efter et spil-navn — stod som originalen, og den rigtige som
+ * kopien med parentes (QC + Security, bekræftet i emulatoren). Nu bærer
+ * begge en parentes, og markøren på F er sand: navnet ER rækkens fælles navn.
+ *
+ * HVORFOR DET ER NØDVENDIGT, SKØNT CALLABLEN HÅNDHÆVER UNIKHED. Callablen
+ * afviser et spil-navn, der er lig nogens fælles navn — men det fælles navn er
+ * stadig en fri skrivning på users/{uid} (indtil reglerne låser det), og
+ * homoglyffer slipper uden om nøglen. Løftet om unikke navne holdes derfor
+ * også HER, hvor navnene vises.
+ *
+ * `dublet` sættes på ALLE rækker, der deler nøgle, så admin kan se begge
+ * parter (GameLeagueMembersTab).
  * @template {{navn:string, faellesNavn:string, harKaldenavn:boolean}} T
  * @param {T[]} visninger
  * @returns {Array<T & {dublet:boolean, skelt:boolean}>}
  */
 function skelnDubletter(visninger) {
-  const antal = new Map();
+  const erK = (v) => v.harKaldenavn && navneNoegle(v.faellesNavn) !== navneNoegle(v.navn);
+  const grupper = new Map();
   for (const v of visninger) {
     const n = navneNoegle(v.navn);
-    if (n) antal.set(n, (antal.get(n) || 0) + 1);
+    if (!n) continue;
+    const g = grupper.get(n) || { antal: 0, k: 0 };
+    g.antal += 1;
+    if (erK(v)) g.k += 1;
+    grupper.set(n, g);
   }
   return visninger.map((v) => {
-    const n = navneNoegle(v.navn);
-    const dublet = (antal.get(n) || 0) > 1;
-    const skel = dublet && v.harKaldenavn && navneNoegle(v.faellesNavn) !== n;
-    return { ...v, dublet, skelt: skel, navn: skel ? `${v.navn} (${v.faellesNavn})` : v.navn };
+    const g = grupper.get(navneNoegle(v.navn));
+    const dublet = !!g && g.antal > 1;
+    if (!dublet) return { ...v, dublet: false, skelt: false };
+    if (erK(v)) return { ...v, dublet, skelt: true, navn: `${v.navn} (${v.faellesNavn})` };
+    // F-række i en gruppe med mindst én K: markøren. (Uden K: uændret.)
+    if (g.k >= 1) return { ...v, dublet, skelt: true, navn: `${v.navn} (${SKELT_FAELLES})` };
+    return { ...v, dublet, skelt: false };
   });
 }
 
 /**
+ * Navnet UDEN skelnDubletters parentes — det navn, spilleren selv har valgt
+ * (spil-navnet eller det fælles navn). Til steder, hvor parentesen ville lyve
+ * eller forvirre: Runde-Bottens navneskift (ellers blev en F-række, der fik
+ * markøren, meldt som et skift «Anna → Anna (fælles navn)», QC) og mails,
+ * der tiltaler modtageren selv («Hej Anna», ikke «Hej Anna (fælles navn)»).
+ * Halen er enten « (<fælles navn>)» (K-rækken) eller « (fælles navn)»
+ * (F-rækken); et navn kan ikke selv indeholde «(» (hvidlisten).
+ * @param {{navn:string, faellesNavn:string, skelt?:boolean}|null|undefined} v
+ * @returns {string}
+ */
+function umaerketNavn(v) {
+  if (!v || typeof v.navn !== 'string') return '';
+  if (!v.skelt) return v.navn;
+  for (const hale of [` (${v.faellesNavn})`, ` (${SKELT_FAELLES})`]) {
+    if (v.navn.endsWith(hale)) return v.navn.slice(0, -hale.length);
+  }
+  return v.navn;
+}
+
+/**
  * Begge navne til admin og profilsiden: «Tipkongen (Anders J.)», når
- * spilleren har et kaldenavn, der ikke er hendes fælles navn. Står det fælles
- * navn allerede i parentes (skelnDubletter), gentages det ikke.
+ * spilleren har et kaldenavn, der ikke er hendes fælles navn. Har
+ * skelnDubletter allerede sat en parentes (det fælles navn eller markøren
+ * «(fælles navn)»), kommer der ikke en til.
  * @param {{navn:string, faellesNavn:string, harKaldenavn:boolean, skelt?:boolean}|null|undefined} v
  * @returns {string}
  */
@@ -228,6 +349,6 @@ function beggeNavne(v) {
 }
 
 module.exports = {
-  KALDENAVN_MIN, KALDENAVN_MAKS, RESERVEREDE, RESERVEREDE_DELE, SPIL_AVATARER, normaliserKaldenavn, navneNoegle, erReserveret,
-  kaldenavnFejl, faellesNavnAf, spilVisning, skelnDubletter, beggeNavne,
+  KALDENAVN_MIN, KALDENAVN_MAKS, FAELLES_NAVN_MAKS, SKELT_FAELLES, RESERVEREDE, SPIL_AVATARER, normaliserKaldenavn, navneNoegle,
+  reserveretPrOrd, kaldenavnFejl, faellesNavnFejl, faellesNavnAf, spilVisning, skelnDubletter, umaerketNavn, beggeNavne,
 };

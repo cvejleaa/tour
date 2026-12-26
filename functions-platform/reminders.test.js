@@ -407,6 +407,19 @@ describe('runGameTipReminders — fejlede-tælleren', () => {
     expect(sendt[0]).not.toContain('Ulla');
   });
 
+  it('hilser UDEN dublet-parentesen — «Hej Bo», ikke «Hej Bo (fælles navn)» (QC)', async () => {
+    const sendt = [];
+    const transporter = { sendMail: async (m) => { sendt.push(m.html); } };
+    const db = fakeReminderDb({
+      game: SPIL, matches: [KAMP_I_VINDUET], players: [{ uid: 'u1' }, { uid: 'u2', kaldenavn: 'Bo' }],
+      contacts: { u1: 'u1@eksempel.dk' }, users: { u1: { displayName: 'Bo' }, u2: { displayName: 'Ulla' } },
+    });
+    await runGameTipReminders(db, transporter, 'sl', now);
+    expect(sendt).toHaveLength(1);
+    expect(sendt[0]).toContain('Hej Bo 👋');
+    expect(sendt[0]).not.toContain('(fælles navn)');
+  });
+
   it('en spiller, der har FORLADT spillet, får ingen påmindelse — arkivet er ikke en deltager', async () => {
     const sendt = [];
     const transporter = { sendMail: async (m) => { sendt.push(m.to); } };

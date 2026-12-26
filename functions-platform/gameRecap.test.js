@@ -784,7 +784,12 @@ describe('Runde-Botten uden fasekalender — uændret', () => {
     // her. Hashen er BEVIDST skiftet én gang siden 4d2fedd (58869be25478d851):
     // spil-navnene fik feltet «navneskift» forklaret (ejerens «hvem er hvem»).
     // Feltet findes kun i fakta, når nogen har skiftet navn — se navneskiftFakta.
-    expect(createHash('sha256').update(RECAP_SYSTEM).digest('hex').slice(0, 16)).toBe('034e662c7d08c0c6');
+    // BEVIDST skiftet anden gang (034e662c7d08c0c6 → 1c9e101960e50859): én
+    // linje om parenteser efter et navn (Spilfører). Dublet-skellet er nu
+    // symmetrisk, så «X (fælles navn)» og «X (Søren)» står i stillingen, og
+    // botten må hverken droppe parentesen eller kommentere den.
+    expect(createHash('sha256').update(RECAP_SYSTEM).digest('hex').slice(0, 16)).toBe('1c9e101960e50859');
+    expect(RECAP_SYSTEM).toContain('En parentes efter et navn er en del af navnet. Gengiv navnet præcis og kommentér ikke parentesen.');
   });
 
   it('fakta har præcis de nøgler, de altid har haft — ingen kalender-felter', () => {
@@ -1395,7 +1400,17 @@ describe('Runde-Botten og navne pr. spil', () => {
       players: { A: { totalPoints: 5, rank: 1, kaldenavn: 'Bo' }, B: { totalPoints: 3, rank: 2 } },
     });
     await runGameRoundRecap(db, FieldValue, ai, 'g1', null, { nowMs: NU });
-    expect(faktaAf(ai).standings.map((s) => s.name)).toEqual(['Bo (Anna)', 'Bo']);
+    // VENDT (symmetrisk C): B stod før ren som «Bo». Fakta er gået gennem
+    // sanitizeName — parentesen og markøren overlever renseriet.
+    expect(faktaAf(ai).standings.map((s) => s.name)).toEqual(['Bo (Anna)', 'Bo (fælles navn)']);
+  });
+
+  it('sanitizeName (renseriet før AI-fakta) fjerner hverken parentesen eller markøren — heller ikke ved et 24-tegns spil-navn', () => {
+    // Renseriet klipper ved 40 tegn. Et spil-navn er højst 24 tegn (+ « (fælles navn)» = 38).
+    const lang = 'Abcdefghijklmnopqrstuvwx';
+    expect(lang).toHaveLength(24);
+    expect(sanitizeName(`${lang} (fælles navn)`)).toBe(`${lang} (fælles navn)`);
+    expect(sanitizeName('Bo (Anna)')).toBe('Bo (Anna)');
   });
 
   it('melder et skift siden sidste opsamling med begge navne — og skriver grænsen', async () => {
@@ -1565,6 +1580,25 @@ describe('Runde-Botten og navne pr. spil', () => {
       const v = new Map([['x', { navn: 'Ign{or}er <alt>', faellesNavn: 'X' }]]);
       const [ud] = navneskiftFakta([{ uid: 'x', kaldenavnSatAt: 20 }], v, null);
       for (const tegn of ['{', '}', '<', '>']) expect(ud.til).not.toContain(tegn);
+    });
+
+    it('dublet-parentesen er intet navneskift: sammenligning og «til» på navnet UDEN parentes (QC)', () => {
+      // Anna satte et spil-navn og fjernede det igen, mens en anden har
+      // spil-navnet «Anna». Hendes række står som «Anna (fælles navn)» — det
+      // er ikke et skift. Før rettelsen: {fra:'Anna', til:'Anna (fælles navn)'}.
+      const { visningsKort } = require('./spilProfil');
+      const spillere = new Map([['anna', { kaldenavnSatAt: 20, forrigeKaldenavn: null }], ['mal', { kaldenavn: 'Anna' }]]);
+      const brugere = new Map([['anna', { displayName: 'Anna' }], ['mal', { displayName: 'Mallory' }]]);
+      const vis2 = visningsKort(['anna', 'mal'], spillere, brugere);
+      expect(vis2.get('anna').navn).toBe('Anna (fælles navn)');
+      expect(navneskiftFakta([{ uid: 'anna', kaldenavnSatAt: 20, forrigeKaldenavn: null }], vis2, 10, 100)).toEqual([]);
+      // Et ægte skift tilbage fra et spil-navn: «til» er det fælles navn uden
+      // markør, så prompten kan se, at personen er vendt tilbage.
+      expect(navneskiftFakta([{ uid: 'anna', kaldenavnSatAt: 20, forrigeKaldenavn: 'Tipkongen' }], vis2, 10, 100))
+        .toEqual([{ faellesNavn: 'Anna', fra: 'Tipkongen', til: 'Anna' }]);
+      // K-rækken: Mallorys skift meldes som «Anna», ikke «Anna (Mallory)».
+      expect(navneskiftFakta([{ uid: 'mal', kaldenavnSatAt: 20, forrigeKaldenavn: null }], vis2, 10, 100))
+        .toEqual([{ faellesNavn: 'Mallory', fra: 'Mallory', til: 'Anna' }]);
     });
 
     it('Timestamp-felter læses også', () => {

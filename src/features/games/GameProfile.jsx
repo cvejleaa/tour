@@ -142,7 +142,7 @@ export default function GameProfile({ game, me }) {
         {navnFejl && <p className="form-error" role="alert" data-testid="navn-fejl" style={{ margin: '0.3rem 0 0' }}>{navnFejl}</p>}
         <p id="game-kaldenavn-hjaelp" style={{ color: 'var(--c-muted)', margin: '0.3rem 0 0', fontSize: '0.85rem' }} data-testid="kaldenavn-tekst">
           Du kan vælge et andet navn og en anden emoji i hvert spil. Ingen andre i {game?.name || 'spillet'} kan
-          vælge det som spil-navn. Får en anden senere det samme navn, vises dit fælles navn i parentes.
+          vælge det som spil-navn. Har to spillere samme navn, får spil-navnet det fælles navn i parentes, og den anden står som «Navn (fælles navn)».
           {' '}Uden et navn her ser de andre i {game?.name || 'spillet'} dit fælles navn «{faellesNavn}».
           {' '}De andre kan altid se dit fælles navn under dit spil-navn i stillingen.
           {/* KUN når spillet HAR Runde-Botten (aiRecaps !== false — samme

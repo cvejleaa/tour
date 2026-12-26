@@ -12,7 +12,7 @@
 const { rundeOrdene } = require('./faser');
 const { aktiveSpillere } = require('./forladSpil');
 const { visningsKort, spillerKort } = require('./spilProfil');
-const { beggeNavne } = require('./spilNavn');
+const { beggeNavne, umaerketNavn } = require('./spilNavn');
 
 /**
  * Rækkerne i admins pulje-status (gamePuljeStatus) — REN, så navnene kan
@@ -21,7 +21,8 @@ const { beggeNavne } = require('./spilNavn');
  *    se, hvem der gemmer sig bag et spil-navn;
  *  - `spilNavn`: navnet I SPILLET til ryk-mailen — den går til spilleren
  *    selv og handler om ét spil (ejerens beslutning: spil-navnet overalt i
- *    spillet, også i mails om det).
+ *    spillet, også i mails om det). UDEN dublet-parentesen (umaerketNavn):
+ *    mailen tiltaler modtageren selv.
  * Forladte spillere får ingen rykker og tæller ikke med (aktiveSpillere).
  * @param {{playersDocs:Array, usersDocs:Array, hasPulje:Set<string>}} o
  * @returns {{tipped:Array<{uid:string,name:string,spilNavn:string}>, missing:Array<{uid:string,name:string,spilNavn:string}>}}
@@ -38,7 +39,7 @@ function puljeStatusRaekker({ playersDocs, usersDocs, hasPulje }) {
   const missing = [];
   for (const p of aktive) {
     const v = visning.get(p.id);
-    const row = { uid: p.id, name: beggeNavne(v) || 'Spiller', spilNavn: v?.navn || 'Spiller' };
+    const row = { uid: p.id, name: beggeNavne(v) || 'Spiller', spilNavn: umaerketNavn(v) || 'Spiller' };
     (hasPulje.has(p.id) ? tipped : missing).push(row);
   }
   const byName = (a, b) => a.name.localeCompare(b.name, 'da');

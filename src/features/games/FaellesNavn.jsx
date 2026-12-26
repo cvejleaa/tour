@@ -4,8 +4,9 @@
  * liga-tabellen, hvor vennerne skal kunne se, at «Tipkongen» er Anders.
  *
  * Underteksten vises KUN, når rækken har et kaldenavn, der ikke allerede er
- * det fælles navn — og ikke når dublet-skellet (skelnDubletter) har sat det
- * fælles navn i parentes; så stod det der to gange.
+ * det fælles navn — og ikke når dublet-skellet (skelnDubletter) har sat en
+ * parentes (`skelt`); så stod det fælles navn der to gange. En række UDEN
+ * spil-navn (markøren «X (fælles navn)») får aldrig undertekst.
  */
 import { navneNoegle } from '../../lib/spilNavn';
 

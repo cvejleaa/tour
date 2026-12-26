@@ -46,7 +46,9 @@ function fakeDb({ users = {}, spil = {} } = {}) {
         const spillere = g?.spillere || [];
         const forladte = g?.forladte || [];
         const kaldenavne = g?.kaldenavne || {};
+        const felter = g?.felter || {};
         const spillerData = (id) => ({
+          ...(felter[id] || {}),
           uid: id,
           ...(forladte.includes(id) ? { forladt: true } : {}),
           ...(kaldenavne[id] ? { kaldenavn: kaldenavne[id] } : {}),
@@ -91,8 +93,8 @@ function fakeDb({ users = {}, spil = {} } = {}) {
 }
 
 /** Kortform: ét spil med id 'g'. */
-function dbMedDoc({ users = {}, ligaer = {}, spillere = [], forladte = [], kaldenavne = {}, spilFindes = true } = {}) {
-  return fakeDb({ users, spil: spilFindes ? { g: { ligaer, spillere, forladte, kaldenavne } } : {} });
+function dbMedDoc({ users = {}, ligaer = {}, spillere = [], forladte = [], kaldenavne = {}, felter = {}, spilFindes = true } = {}) {
+  return fakeDb({ users, spil: spilFindes ? { g: { ligaer, spillere, forladte, kaldenavne, felter } } : {} });
 }
 
 const ADMIN = { status: 'approved', role: 'globalAdmin' };
@@ -318,13 +320,37 @@ describe('hentLigaMedlemmer', () => {
       ligaer: { L1: { name: 'Vennerne', ownerUid: 'a', memberUids: ['a', 'b', 'c'] } },
       spillere: ['a', 'b', 'c'],
       kaldenavne: { a: 'Tipkongen' },
+      felter: {
+        a: { joinedAt: { toMillis: () => 100 }, kaldenavnSatAt: 300 },
+        b: { joinedAt: 200, kaldenavnSatAt: 999 }, // b har intet spil-navn: SatAt sendes ikke
+        c: { joinedAt: 50 },
+      },
     });
     const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
     const m = Object.fromEntries(r.ligaer[0].medlemmer.map((x) => [x.uid, x]));
     // Dubletten skelnes med det fælles navn i parentes — én gang, ikke to.
-    expect(m.a).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: true });
-    expect(m.b).toEqual({ uid: 'b', navn: 'Tipkongen', harKaldenavn: false, dublet: true });
+    expect(m.a).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: true, skelt: true, joinedAt: 100, kaldenavnSatAt: 300 });
+    // VENDT (symmetrisk C): F-rækken stod før ren som «Tipkongen».
+    expect(m.b).toEqual({ uid: 'b', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, skelt: true, joinedAt: 200, kaldenavnSatAt: null });
+    // Uden dublet: ingen tidspunkter (de bruges kun til admins valg mellem to veje).
     expect(m.c).toEqual({ uid: 'c', navn: 'Carl', harKaldenavn: false, dublet: false });
+  });
+
+  it('grænsetilfældet: en dublet UDEN parentes sendes med skelt:false — fladen gater sit råd på det (QC)', async () => {
+    const db = dbMedDoc({
+      users: {
+        adm: ADMIN,
+        a: { status: 'approved', displayName: 'Anna' },
+        b: { status: 'approved', displayName: 'anna' },
+      },
+      ligaer: { L1: { name: 'Vennerne', ownerUid: 'a', memberUids: ['a', 'b'] } },
+      spillere: ['a', 'b'],
+      kaldenavne: { a: 'ANNA' },
+    });
+    const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
+    const m = Object.fromEntries(r.ligaer[0].medlemmer.map((x) => [x.uid, x]));
+    expect(m.a).toMatchObject({ navn: 'ANNA', harKaldenavn: true, dublet: true, skelt: false });
+    expect(m.b).toMatchObject({ navn: 'anna', harKaldenavn: false, dublet: true, skelt: false });
   });
 
   it('begge navne uden dublet: «Kaldenavn (Fælles navn)»', async () => {

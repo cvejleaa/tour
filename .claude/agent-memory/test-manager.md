@@ -1899,3 +1899,15 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   og negativ-siden af en betinget note asserteres sjældent; en markering
   (`HAR FORLADT`) testet på (f)-linjen, men ikke på (e)-linjen — samme tekst to
   steder kræver to assertions.
+
+- **En OR-kæde af reservations-/afvisningsregler skjuler den sidste gren, når
+  alle fixtures også rammes af en tidligere** (spilNavn.js `reserveretPrOrd`,
+  PR-B f52a37d): hele linjen «ord runde… + ord bot…» kunne slettes (og
+  `startsWith` → `===`) med 2258 + 2629 grønne, fordi «Runde Botilda»/«Runde-Bot»
+  fanges af `hel.includes('rundebot')`. Næste gang: kræv pr. gren et fixture,
+  KUN den gren rammer (her «Botilda fra Runden», «Rundens Botilda»).
+
+- **Regex med `/g` i en fold/rens er ubevist, når alle fixtures har tegnet én
+  gang** (PR-B fa620b4, `reserveretPrOrd` ø→o): `/ø/g` → `/ø/` overlevede.
+  Fixture med to forekomster: «Øst-Rundebøtten». Kør også baseline for
+  rules-emulatoren, før røde rules-mutanter tælles som dræbt.

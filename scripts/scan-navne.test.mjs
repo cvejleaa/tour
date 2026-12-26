@@ -5,11 +5,14 @@
 // (vite.config.js, test.include) samler kun scripts/**/*.{test,spec}.mjs op.
 // En .test.js her ville aldrig blive kørt — heller ikke i CI.
 import { describe, it, expect } from 'vitest';
+import { resolve } from 'path';
 import {
   scanNavne, exitKode, formaterRapport, faellesNavnGrunde, reserveretPrOrd, kunDelstreng,
-  udvidetNoegle, udenForHvidliste, fremmedeTegn, skelnSymmetrisk, somMs, q, FAELLES_NAVN_MAKS,
+  udvidetNoegle, udenForHvidliste, fremmedeTegn, somMs, q, FAELLES_NAVN_MAKS, SKELT_FAELLES,
 } from './lib/scanNavne.mjs';
-import { navneNoegle, spilVisning } from '../src/lib/spilNavn.js';
+import * as spilNavn from '../src/lib/spilNavn.js';
+
+const { navneNoegle, spilVisning } = spilNavn;
 
 const u = (uid, displayName, status = 'approved', ekstra = {}) => ({ uid, displayName, status, ...ekstra });
 const p = (uid, ekstra = {}) => ({ uid, ...ekstra });
@@ -227,7 +230,7 @@ describe('(d) samme navnenøgle — afviste for sig', () => {
 });
 
 describe('(e) kaldenavn = en anden spillers fælles navn i samme spil', () => {
-  it('visning i dag og efter symmetrisk C, plus kaldenavnSatAt, ligaer og forladt — ingen række står ren efter C', () => {
+  it('visningen (symmetrisk C), plus kaldenavnSatAt, ligaer og forladt — ingen række står ren', () => {
     const r = tom(
       [u('soeren', 'Søren J.'), u('mallory', 'Tipkongen')],
       [{
@@ -235,16 +238,18 @@ describe('(e) kaldenavn = en anden spillers fælles navn i samme spil', () => {
         players: [p('soeren', { kaldenavn: 'Tipkongen', kaldenavnSatAt: NOV15, leagueIds: ['L1', 'L9'] }), p('mallory')],
       }],
     );
+    // Efter PR-B er visningen den symmetriske (skelnDubletter fra spilNavn.js):
+    // felterne «i dag»/«efter C» er slået sammen til én «visning».
     expect(r.e).toEqual([{
       spil: 'g1',
       spilNavn: 'PL',
       kaldenavn: {
-        uid: 'soeren', navn: 'Tipkongen', iDag: 'Tipkongen (Søren J.)', efterC: 'Tipkongen (Søren J.)',
+        uid: 'soeren', navn: 'Tipkongen', visning: 'Tipkongen (Søren J.)',
         kaldenavnSatAt: '2026-11-15T00:00:00.000Z', ligaer: [{ id: 'L1', navn: 'Pip' }, { id: 'L9', navn: null }], forladt: false,
       },
-      faellesNavn: { uid: 'mallory', navn: 'Tipkongen', iDag: 'Tipkongen', efterC: 'Tipkongen (fælles navn)' },
+      faellesNavn: { uid: 'mallory', navn: 'Tipkongen', visning: 'Tipkongen (fælles navn)' },
     }]);
-    expect(r.e[0].faellesNavn.efterC).toMatch(/\(/);
+    expect(r.e[0].faellesNavn.visning).toMatch(/\(/);
     expect(exitKode(r)).toBe(2);
   });
 
@@ -283,16 +288,22 @@ describe('(e) kaldenavn = en anden spillers fælles navn i samme spil', () => {
   });
 });
 
-describe('symmetrisk C (lokalt i scannen)', () => {
-  const v = (navn, faellesNavn, harKaldenavn) => ({ navn, faellesNavn, harKaldenavn });
-  it('K≥2 og F=0 bevarer parentesen; K=0 og F≥2 forbliver umærket, men dublet', () => {
-    expect(skelnSymmetrisk([v('X', 'A', true), v('X', 'B', true)]).map((r) => r.navn)).toEqual(['X (A)', 'X (B)']);
-    const ff = skelnSymmetrisk([v('X', 'X', false), v('x', 'x', false)]);
-    expect(ff.map((r) => [r.navn, r.dublet, r.skelt])).toEqual([['X', true, false], ['x', true, false]]);
+describe('REGLERNE GENTAGES IKKE — scannen bruger spilNavn.js (PR-B)', () => {
+  it('reservationen, loftet og markøren ER spilNavn.js\'s — ikke kopier', () => {
+    expect(reserveretPrOrd).toBe(spilNavn.reserveretPrOrd);
+    expect(FAELLES_NAVN_MAKS).toBe(spilNavn.FAELLES_NAVN_MAKS);
+    expect(SKELT_FAELLES).toBe(spilNavn.SKELT_FAELLES);
   });
-  it('grænsetilfældet: kaldenavn med samme nøgle som eget fælles navn tæller som F og får markøren', () => {
-    const r = skelnSymmetrisk([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
-    expect(r.map((x) => x.navn)).toEqual(['Anna (Anna J.)', 'ANNA (fælles navn)']);
+
+  it('kilden har ingen lokal reservation eller dublet-visning tilbage', async () => {
+    const { readFileSync } = await import('fs');
+    const kilde = readFileSync(resolve(process.cwd(), 'scripts/lib/scanNavne.mjs'), 'utf8');
+    expect(kilde).not.toMatch(/function reserveretPrOrd|function skelnSymmetrisk|const FAELLES_NAVN_MAKS|const SKELT_FAELLES/);
+  });
+
+  it('apostrof-folden (§11): «Mads’» står IKKE i (b); emoji gør, som «hvidliste» med kodepunktet', () => {
+    const r = tom([u('u1', 'Mads\u2019'), u('u2', 'Bo \u{1F3C5}')]);
+    expect(r.b).toEqual([{ uid: 'u2', displayName: 'Bo \u{1F3C5}', status: 'approved', grunde: ['hvidliste'], fremmede: ['U+1F3C5'] }]);
   });
 });
 
@@ -508,7 +519,7 @@ describe('formatering — med navne (kun lokalt)', () => {
     expect(t).toContain('    afvist-gruppe 1 "lngeborgfjeld": ua1 "Ingeborg Fjeld" (approved, bruger siden ukendt, spil: ingen); ua2 "Ingeb0rg Fjeld" (rejected, bruger siden ukendt, spil: ingen)');
     expect(t).toContain('    g1 ("PL"): kaldenavn hos ke "Ylvakongen" / fælles navn hos fe "Ylvakongen"');
     expect(t).toContain('      ke: kaldenavnSatAt 2026-11-15T00:00:00.000Z, ligaer: L1 "Ligaen Pip"');
-    expect(t).toContain('      i dag: "Ylvakongen (Konrad Ege)" og "Ylvakongen"  →  efter symmetrisk C: "Ylvakongen (Konrad Ege)" og "Ylvakongen (fælles navn)"');
+    expect(t).toContain('      vises som: "Ylvakongen (Konrad Ege)" og "Ylvakongen (fælles navn)"');
     expect(t).toContain('    g1 ("PL"): kaldenavn "Wilhelmina" hos kf "Kasimir Lund" (approved, bruger siden ukendt, kaldenavnSatAt 2026-11-15T00:00:00.000Z)');
     expect(t).toContain('      kf: ligaer: L1 "Ligaen Pip", HAR FORLADT spillet');
     expect(t).toContain('      = fælles navn hos uf "Wilhelmina" (approved, bruger siden 2026-12-01T00:00:00.000Z)');

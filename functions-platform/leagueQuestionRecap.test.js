@@ -139,6 +139,23 @@ describe('byggSpoergsmaalRecapFakta', () => {
     expect(json).toContain('Anna');
   });
 
+  it('dublet-parentesen når AI-fakta urørt — og prompten siger, at den er en del af navnet (QC)', () => {
+    // Samme navne som Runde-Botten i gameRecap (hentSpilVisning →
+    // skelnDubletter): F-rækken står som «Bo (fælles navn)». rensTekst må ikke
+    // fjerne parentesen, og prompten skal forbyde at kommentere den — ellers
+    // kunne afsløringen skrive om «fælles navn» som var det en tilføjelse.
+    const { visningsKort } = require('./spilProfil');
+    const visning = visningsKort(['a', 'b'],
+      new Map([['a', { kaldenavn: 'Bo' }]]),
+      new Map([['a', { displayName: 'Anna' }], ['b', { displayName: 'Bo' }]]));
+    const fakta = byggSpoergsmaalRecapFakta({
+      ligaNavn: 'L', spoergsmaal: q, memberUids: ['a', 'b'], visning,
+      svar: [{ uid: 'a', answer: 'x' }, { uid: 'b', answer: 'y' }],
+    });
+    expect(fakta.svar.map((s) => s.navn).sort()).toEqual(['Bo (Anna)', 'Bo (fælles navn)']);
+    expect(LQ_RECAP_SYSTEM).toContain('En parentes efter et navn er en del af navnet. Gengiv navnet præcis og kommentér ikke parentesen.');
+  });
+
   it('prompten forbyder egen regning og kræver dansk + liga-kontekst', () => {
     expect(LQ_RECAP_SYSTEM).toContain('ALDRIG selv regne');
     expect(LQ_RECAP_SYSTEM).toContain('LIGAENS EGNE spørgsmål');

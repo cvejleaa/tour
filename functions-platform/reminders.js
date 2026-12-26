@@ -10,7 +10,7 @@ const { gatedeKampe, startRundeFor } = require('./startGate');
 const { kickoffMs } = require('./pointOpdeling');
 const { aktiveSpillere } = require('./forladSpil');
 const { visningsKort, spillerKort } = require('./spilProfil');
-const { beggeNavne } = require('./spilNavn');
+const { beggeNavne, umaerketNavn } = require('./spilNavn');
 
 const DAY_MS = 24 * 3600 * 1000;
 // 'in' tager højst 30 værdier pr. forespørgsel.
@@ -98,6 +98,8 @@ async function runGameTipReminders(db, transporter, gameId, now = new Date()) {
   const userById = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
   // Mailen handler om ÉT spil, så den hilser med navnet I spillet (ejerens
   // beslutning: spil-navnet vises overalt i spillet, også i mails om det).
+  // UDEN dublet-parentesen (umaerketNavn): mailen tiltaler modtageren selv,
+  // og «Hej Anna (fælles navn)» er et skel mellem to rækker, ikke en hilsen.
   const spillerData = spillerKort(playersSnap.docs);
   const visning = visningsKort(memberUids, spillerData, userById, { fallback: 'spiller' });
   const gameName = (gameSnap.exists && gameSnap.data().name) || 'spillet';
@@ -115,7 +117,7 @@ async function runGameTipReminders(db, transporter, gameId, now = new Date()) {
     const list = missing.map((m) => `<li>${escapeHtml(m.home || '')} – ${escapeHtml(m.away || '')}</li>`).join('');
     const n = missing.length;
     const html = `
-      <p>Hej ${escapeHtml(visning.get(uid)?.navn || 'spiller')} 👋</p>
+      <p>Hej ${escapeHtml(umaerketNavn(visning.get(uid)) || 'spiller')} 👋</p>
       <p>Du mangler at tippe på <strong>${n}</strong> kamp${n === 1 ? '' : 'e'} i ${escapeHtml(gameName)} det næste døgn:</p>
       <ul>${list}</ul>
       <p><a href="${APP_URL}">Afgiv dine tips på tip.vejleaa.dk</a> inden kampstart.</p>

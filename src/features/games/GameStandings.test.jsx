@@ -1008,7 +1008,10 @@ describe('GameStandings — fælles navn under spil-navnet', () => {
     if (r.uid === 'u1') return { ...r, name: 'Tipkongen', faellesNavn: 'Anne', harKaldenavn: true };
     if (r.uid === 'u4') return { ...r, name: 'Bjørnen', faellesNavn: 'Dorte', harKaldenavn: true };
     // Dublet-skellet har allerede sat det fælles navn i parentes — så ikke igen.
-    if (r.uid === 'u5') return { ...r, name: 'Bo (Erik)', faellesNavn: 'Erik', harKaldenavn: true, skelt: true };
+    if (r.uid === 'u5') return { ...r, name: 'Bo (Erik)', faellesNavn: 'Erik', harKaldenavn: true, skelt: true, dublet: true };
+    // VENDT (symmetrisk C): den anden «Bo» (uden spil-navn) stod før ren — nu
+    // med markøren, sådan som skelnDubletter sender den.
+    if (r.uid === 'u2') return { ...r, name: 'Bo (fælles navn)', faellesNavn: 'Bo', harKaldenavn: false, skelt: true, dublet: true };
     return { ...r, faellesNavn: r.name, harKaldenavn: false };
   });
 
@@ -1029,7 +1032,12 @@ describe('GameStandings — fælles navn under spil-navnet', () => {
     const spot = [...container.querySelectorAll('.podium__spot')].find((s) => s.textContent.includes('Tipkongen'));
     expect(within(spot).getByTestId('faelles-navn')).toHaveTextContent('Anne');
     const bo = [...container.querySelectorAll('.podium__spot')].find((s) => s.textContent.includes('Bo'));
+    // Markøren står som en del af navnet — og ingen undertekst under den.
+    expect(bo.textContent).toContain('Bo (fælles navn)');
     expect(within(bo).queryByTestId('faelles-navn')).toBeNull();
+    // Ingen «Bo» står ren på podiet.
+    expect([...container.querySelectorAll('.podium__spot')].map((x) => x.textContent).filter((t) => /\bBo\b/.test(t) && !t.includes('(')))
+      .toEqual([]);
   });
 
   it('regnskabet («Hvor kommer pointene fra?») viser også det fælles navn — det erstatter listen (QC)', () => {

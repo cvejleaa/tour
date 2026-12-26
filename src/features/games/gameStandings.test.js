@@ -150,14 +150,16 @@ describe('rankStandings', () => {
     expect(rows[0].emoji).toBeNull();
   });
 
-  it('to viste rækker med samme navn skelnes: kaldenavnet får det fælles navn i parentes (QC B2)', () => {
+  it('to viste rækker med samme navn skelnes SYMMETRISK: kaldenavnet får det fælles navn, den anden markøren (QC B2)', () => {
     const rows = rankStandings([
       { uid: 'a', totalPoints: 3, kaldenavn: 'Bo' },
       { uid: 'b', totalPoints: 2 },
       { uid: 'c', totalPoints: 1 },
     ], users);
-    expect(rows.map((r) => r.name)).toEqual(['Bo (Anna)', 'Bo', 'Cille']);
+    // VENDT: b stod før ren som «Bo».
+    expect(rows.map((r) => r.name)).toEqual(['Bo (Anna)', 'Bo (fælles navn)', 'Cille']);
     expect(rows.map((r) => r.dublet)).toEqual([true, true, false]);
+    expect(rows.map((r) => r.skelt)).toEqual([true, true, false]);
   });
 
   it('ens point sorteres på det VISTE navn — kaldenavnet', () => {
