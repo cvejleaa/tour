@@ -396,6 +396,22 @@ describe('saetSpilNavnCore — admins «Nulstil spil-navn»', () => {
     expect(db._data('games/g/players/a')).toMatchObject({ kaldenavn: 'Ydmyg', forrigeKaldenavn: null });
   });
 
+  it('spilleren har selv ryddet navnet efter bottens opslag: admins nulstilling rydder ALLIGEVEL forrige navn (QC)', async () => {
+    // Uden !admin i den tidlige retur svarede kernen uaendret:true, og
+    // forrigeKaldenavn 'Grimtnavn' stod tilbage til næste opsamling.
+    const db = standard({
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 50_000 },
+      'games/g/players/a': { uid: 'a', kaldenavnSatAt: NU - 10_000, forrigeKaldenavn: 'Grimtnavn' },
+    });
+    const res = await saet(db, 'adm', '', { maalUid: 'a' });
+    expect(res).toEqual({ ok: true, kaldenavn: null });
+    const p = db._data('games/g/players/a');
+    expect(p).not.toHaveProperty('forrigeKaldenavn');
+    expect(p).not.toHaveProperty('kaldenavnSatAt');
+    const vis = new Map([['a', spilVisning(p, { displayName: 'Anders J.' })]]);
+    expect(JSON.stringify(navneskiftFakta([{ uid: 'a', ...p }], vis, NU - 50_000, NU + 1))).not.toContain('Grimtnavn');
+  });
+
   it('nulstilSpilNavnCore kræver en spiller — et tomt maalUid nulstiller IKKE adminens eget navn', async () => {
     const db = standard({ 'games/g/players/adm': { uid: 'adm', kaldenavn: 'Chefen' } });
     for (const maalUid of [undefined, '', '   ', { x: 1 }]) {

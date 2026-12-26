@@ -46,7 +46,9 @@ describe('navn i spillet', () => {
     // Løftet er det, serveren HOLDER: ingen andre kan VÆLGE navnet. En ny
     // tilmelding kan stadig give en dublet — så lover teksten ikke mere (QC).
     expect(t).toContain('Ingen andre i Superligaen kan vælge det som spil-navn.');
-    expect(t).toContain('Hedder en anden det samme i forvejen, vises dit fælles navn i parentes.');
+    expect(t).toContain('Får en anden senere det samme navn, vises dit fælles navn i parentes.');
+    // Den gamle ordlyd lovede parentes ved et navn, serveren AFVISER (navn-optaget).
+    expect(t).not.toContain('i forvejen');
     expect(t).not.toContain('kan hedde det samme');
     expect(t).toContain('Uden et navn her ser de andre i Superligaen dit fælles navn «Anders J.».');
     expect(t).toContain('dit fælles navn under dit spil-navn i stillingen');

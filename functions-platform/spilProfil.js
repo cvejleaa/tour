@@ -193,7 +193,10 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
     const p = pSnap.exists ? pSnap.data() : null;
     if (!p || p.slettet === true) throw fejl(admin ? 'no-target' : 'not-player');
     const gammel = typeof p.kaldenavn === 'string' ? p.kaldenavn : '';
-    if (gammel === ny) return { ok: true, kaldenavn: ny || null, uaendret: true };
+    // Admin går ALTID videre til nulstillings-grenen: har spilleren selv ryddet
+    // navnet, efter botten meldte det, står forrigeKaldenavn tilbage og ville
+    // ellers give «Grimtnavn hedder nu Anders» i næste opsamling (QC).
+    if (gammel === ny && !admin) return { ok: true, kaldenavn: ny || null, uaendret: true };
     const gammelNoegle = navneNoegle(gammel);
 
     const navneCol = gameRef.collection('navne');

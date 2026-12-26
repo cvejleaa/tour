@@ -928,7 +928,7 @@ export default function FootballHelp({ game }) {
         <span data-testid="hjaelp-spil-navn">
           Under <Tab fane="profil">🙂 Navn og hold</Tab> kan du give dig selv et <strong>andet navn og en anden
           emoji i dette spil</strong> — fx «Tipkongen» her og dit eget navn i de andre spil. Ingen andre her kan
-          vælge det som spil-navn; hedder en anden det samme i forvejen, vises dit fælles navn i parentes. Vælger du intet, bruges navnet og avataren fra din
+          vælge det som spil-navn; får en anden senere det samme navn, vises dit fælles navn i parentes. Vælger du intet, bruges navnet og avataren fra din
           profil. Så alle kan se hvem der er hvem, står dit fælles navn med småt under dit spil-navn i
           stillingen og ligaerne, og Runde-Botten fortæller ligaen det i næste opsamling, når du skifter navn.
           Bottens gamle opslag beholder det navn, du havde, da de blev skrevet.
