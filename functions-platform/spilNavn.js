@@ -139,7 +139,7 @@ function reserveretPrOrd(navn) {
   // De eksakte navne sammenlignes på hele nøglen — UNDTAGEN bot-navnene, som
   // ordreglerne nedenfor dækker. «Bo T.» har nøglen «bot» ligesom «Bot», men
   // er to ord, og ejeren har sagt ja til den (S2).
-  if (RESERVEREDE.some((r) => navneNoegle(r) === hel && !hel.includes('bot'))) return true;
+  if (RESERVEREDE.some((r) => fold(r) === hel && !hel.includes('bot'))) return true;
   if (hel.includes('rundebot')) return true;
   const ord = n.split(/[^\p{L}\p{N}]+/u).map(fold).filter(Boolean);
   if (ord.some((o) => o === 'bot' || o === 'botten')) return true;

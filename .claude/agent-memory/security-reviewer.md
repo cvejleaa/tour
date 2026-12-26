@@ -411,18 +411,12 @@
   **Status PR-B (f52a37d, 2026-12-26, emulator):** saetFaellesNavn + saetSpilNavn
   håndhæver nu globalt navnerum (se RENT). Hullet (1)-(2) står ÅBENT til PR-D, fordi
   displayName stadig er fri klientskrivning. Nye rester fra PR-B:
-  (5) **S2-regression, ø foldes ikke:** «Runde-Bøtten», «Rundebøtten», «Rundens Bøtte»,
-  «B o t» er nu GYLDIGE (gammel delstrengs-regel afviste dem; ö/ó/0 foldes, ø ikke).
-  users.avatarEmoji er fri streng → '🤖' + spil-navn «Runde-Bøtten» = bot-lookalike på
-  væggen (system-beskeder renderes som almindelige, kun navn+emoji). BEKRÆFTET via ægte
-  callable. Fix: fold ø→o i reserveretPrOrd (begge spejle) + hvidlist users.avatarEmoji i PR-D.
-  (6) **Forsøgsloftet er pynt til PR-D:** users/{uid}.navneForsoeg er klient-skrivbart
-  (deleteField 200). Doc-løs FREMMED konto (ingen godkendelse): 37 fulde scans af 40 kald
-  med 3 nulstillinger. Fix uden rules-deploy: tæl i `navneForsoeg/{uid}` — ingen wildcard
-  i reglerne → default-deny (403 bekræftet), præcedens `inviteAttempts/{uid}`.
-  (7) **C4-tidslinjen bygger på klient-skrevet joinedAt** (players create+update binder
-  det ikke; PATCH joinedAt=2001 → 200). Admin ser falsk «hvem kom først». kaldenavnSatAt
-  er server-ejet (403). Fix: `joinedAt == request.time` i reglerne, eller vis det ikke.
+  (5)-(7) **LUKKET i fa620b4 (2026-12-26, emulator, 50 checks + kontrol mod f52a37d-regler):**
+  ø/å foldes i reserveretPrOrd (kun dér; navneNoegle urørt); tælleren står i
+  `navneForsoeg/{uid}` (`if false`, 403 for ejer/globalAdmin/owner, også list); players
+  kræver `joinedAt == request.time` ved create og ved enhver ændring (2001/2099/tal/slet/
+  erstat → 403; joinGame-, gen-tilmeldings- og favorithold-stier 200). Se IKKE virker.
+  Rest: users.avatarEmoji-hvidliste udskudt til PR-D (🤖 + bot-lookalike med andre ord).
   (8) Race: to brugere, samme nye navn samtidig → begge ok (F/F, umærket dublet). Lav.
   PoC: scratchpad sec-pb/poc.cjs + poc2.cjs (jar 1.19.8, port 8097, Admin SDK + REST).
 
@@ -1052,6 +1046,18 @@
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
+- **Navne-forsøgsloftet efter fa620b4 (2026-12-26, ægte callables + REST):** nulstilling
+  via users-felt virker ikke længere (loftet holder efter klient-oprettet
+  `users.navneForsoeg`); klient kan hverken læse/oprette/patche/slette `navneForsoeg/{uid}`;
+  de to callables deler tælleren; saetSpilNavn tæller ikke doc-løs/pending (not-approved
+  først). Parallelt: 100 samtidige mod EKSISTERENDE tæller → præcis 9 igennem. MOD MANGLENDE
+  tæller taber emulatoren opdateringer (7 igennem, antal=1; 40 samtidige → 11 igennem) —
+  `tx.set` på et ikke-eksisterende dok; kun første vindue pr. uid, resten lock-timeout →
+  internal (lukker). Formodet ens i prod; rettelse `tx.create` når !exists. Lav.
+- **joinedAt-forfalskning på games/*/players (fa620b4):** create/update/merge/slet/erstat
+  med anden værdi end request.time → 403. Kontrol mod f52a37d-regler: samme script → 200.
+  PoC: scratchpad sec-pb2/poc3.cjs (+ par.cjs/par2.cjs for kapløbet).
+
 - **IHF-parseren efter omskrivningen (PR #240, 205fa54, 2026-11-01) — BEKRÆFTET lukket:**
   ReDoS: 40 fjendtlige sager × 100k/2M tegn i børneproces (timeout 15 s) — alle sticky
   mønstre, `rens` (`<`, `&`, `&#`+cifre), kanonisk `<link`+ws, kalender `href="`, `<br`+ws,
@@ -1245,6 +1251,13 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **Reservation efter ø/å-fold (fa620b4):** afviser Runde-Bøtten/RUNDE-BØTTEN/Rundebøtten/
+  Runde Bøt/Bøt/Bøtten/Rundens Bøtte/Ådmin/Ädmin/Runde-Bǿtten/Fælles-Navn/FÆLLES NAVN;
+  tillader Søren/Bøgh/Bøtte/Åse/Rundetårn. Huller (lav, kendte former): «Bøtt3n» (3 foldes
+  ikke), «Faelles navn» (æ≠ae — markør-lookalike i en K-parentes efter PR-D).
+  saetFaellesNavn for doc-løs konto opretter users som pending/player+navn i SAMME tx
+  (tx.create); rejected → permission-denied; eksisterende role/status urørt.
 
 - **saetFaellesNavn/saetSpilNavn efter PR-B (f52a37d, ægte callables mod emulator):**
   afviser andens fælles navn (case/diakrit/punktum), andens spil-navn i fremmed spil

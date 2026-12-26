@@ -95,6 +95,9 @@ PR-teksten, ikke her.
   («Hej X (…)»), og HVER bot-prompt (der er mere end én), ikke kun den planen
   nævner. Og en advarsel om markøren skal gates på, at den faktisk er sat, ikke
   på en nabo-egenskab (`harKaldenavn`).
+- **Skifter en klient-gate til et NYT server-felt, så spørg hvad `undefined`
+  viser** (hosting før functions, functions-flueben default fra): `!d.nytFelt`
+  vælger tavst den MODSATTE tekst, ikke ingen tekst.
 - **Ny "mangler X"-tilstand (navneløs profil): optæl ALLE auto-flader, der
   kører uden X** (PendingPage OG JoinPage indløser begge invitationer), og
   lad fejlteksten pege på et sted, brugerens STATUS kan nå (pending

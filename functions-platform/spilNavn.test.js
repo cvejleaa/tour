@@ -208,7 +208,7 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
 
   it('ø og å foldes i reservationen: «Runde-Bøtten» er Runde-Botten og «Ådmin» er Admin for øjet (Security)', () => {
     // Før folden var de fire gyldige — navneNoegle bevarer ø («rundebøtten»).
-    for (const n of ['Runde-Bøtten', 'Rundebøtten', 'Rundens Bøtte', 'Runde Bøt', 'Bøt', 'Bøtten', 'Ådmin']) {
+    for (const n of ['Runde-Bøtten', 'Øst-Rundebøtten', 'Rundebøtten', 'Rundens Bøtte', 'Runde Bøt', 'Bøt', 'Bøtten', 'Ådmin']) {
       expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
       expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
     }

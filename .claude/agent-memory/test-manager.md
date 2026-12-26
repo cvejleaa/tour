@@ -1906,3 +1906,8 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   `startsWith` → `===`) med 2258 + 2629 grønne, fordi «Runde Botilda»/«Runde-Bot»
   fanges af `hel.includes('rundebot')`. Næste gang: kræv pr. gren et fixture,
   KUN den gren rammer (her «Botilda fra Runden», «Rundens Botilda»).
+
+- **Regex med `/g` i en fold/rens er ubevist, når alle fixtures har tegnet én
+  gang** (PR-B fa620b4, `reserveretPrOrd` ø→o): `/ø/g` → `/ø/` overlevede.
+  Fixture med to forekomster: «Øst-Rundebøtten». Kør også baseline for
+  rules-emulatoren, før røde rules-mutanter tælles som dræbt.
