@@ -5,9 +5,10 @@
 // collection(n).get() og collectionGroup(n).get(). Ethvert andet kald (set, update, delete, batch, doc(...),
 // runTransaction) er en TypeError → scriptet dør med exit 1 og stderr → testen bliver rød. Netværk er lukket.
 //
-// Det binder det, den rene test ikke kan: hvilke samlinger der læses, at KUN games/{g}/players/{uid} tælles, at
-// uid'et tages fra stien, exit-koden (2 = forelæg ejeren → workflowet bliver rødt), at ingen e-mail når loggen, og
-// at hele modulgrafen, inkl. src/lib/spilNavn.js, kan indlæses af RÅ node.
+// Det binder det, den rene test ikke kan: hvilke samlinger der læses, at KUN games/{g}/players/{uid} og
+// games/{g}/leagues/{l} tælles, at uid'et tages fra stien (også når dokumentet har et andet uid-felt), exit-koden
+// (2 = forelæg ejeren → workflowet bliver rødt), at ingen e-mail og som standard intet navn når loggen, at
+// --med-navne afvises i GitHub Actions, og at hele modulgrafen, inkl. src/lib/spilNavn.js, kan indlæses af RÅ node.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -63,14 +64,17 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-function koer({ fixture = {}, sa = true } = {}) {
+function koer({ fixture = {}, sa = true, args = [], actions = false } = {}) {
   taeller += 1;
   const logFil = join(dir, `laest-${taeller}.log`);
   const env = { ...process.env, SCAN_FIXTURE: JSON.stringify(fixture), SCAN_LOG: logFil };
   if (sa) env.SA = join(dir, 'sa.json');
   else delete env.SA;
   delete env.NODE_V8_COVERAGE;
-  const r = spawnSync(process.execPath, ['--import', pathToFileURL(join(dir, 'register.mjs')).href, SCRIPT], {
+  // Testen kører selv i GitHub Actions (CI). Uden dette ville --med-navne-testene arve GITHUB_ACTIONS=true.
+  if (actions) env.GITHUB_ACTIONS = 'true';
+  else delete env.GITHUB_ACTIONS;
+  const r = spawnSync(process.execPath, ['--import', pathToFileURL(join(dir, 'register.mjs')).href, SCRIPT, ...args], {
     env, encoding: 'utf8', timeout: 30000,
   });
   return {
@@ -83,13 +87,16 @@ function koer({ fixture = {}, sa = true } = {}) {
 }
 
 const dok = (path, data) => ({ path, data });
-function fixture({ users = [], games = [{ id: 'g1', name: 'PL' }], players = [] } = {}) {
+function fixture({ users = [], games = [{ id: 'g1', name: 'PL' }], players = [], leagues = [] } = {}) {
   return {
     collection: {
       users: users.map(([uid, data]) => dok(`users/${uid}`, data)),
       games: games.map((g) => dok(`games/${g.id}`, { name: g.name })),
     },
-    collectionGroup: { players: players.map(([path, data]) => dok(path, data)) },
+    collectionGroup: {
+      players: players.map(([path, data]) => dok(path, data)),
+      leagues: leagues.map(([path, data]) => dok(path, data)),
+    },
   };
 }
 const SUND = {
@@ -104,31 +111,97 @@ const SUND = {
 };
 
 describe('scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin', () => {
-  it('et sundt datasæt: exit 0, kun de tre læsninger, og ingen e-mail i loggen', () => {
+  it('et sundt datasæt: exit 0, kun de fire læsninger, og ingen e-mail i loggen', () => {
     const k = koer({ fixture: fixture(SUND) });
     expect(k.stderr).toBe('');
     expect(k.kode).toBe(0);
-    expect([...k.laest].sort()).toEqual(['collection:games', 'collection:users', 'collectionGroup:players']);
+    expect([...k.laest].sort()).toEqual(['collection:games', 'collection:users', 'collectionGroup:leagues', 'collectionGroup:players']);
     expect(k.linjer).toContain('Navne-scan, projekt demo-scan (læs-kun)');
-    expect(k.linjer).toContain('    g1 (PL): 2 players, 2 ikke-slettede, 1 med kaldenavn');
+    expect(k.linjer).toContain('    g1 ("PL"): 2 players, 2 ikke-slettede, 1 med kaldenavn');
     expect(k.stdout).not.toMatch(/@/);
     expect(k.linjer).toContain('Exit 0: intet, der skal forelægges');
   });
 
-  it('en forudtagelse (f): exit 2, og fundet står med spil og begge uid\'er — uden e-mail', () => {
+  const FORUDTAGELSE = () => fixture({
+    users: [...SUND.users, ['soeren', { displayName: 'Tipkongen', status: 'pending', email: 'soeren@eksempel.dk', createdAt: { $ts: Date.UTC(2026, 11, 1) } }]],
+    players: [['games/g1/players/u1', { kaldenavn: 'Tipkongen', leagueIds: ['L1'] }], ['games/g1/players/u2', {}]],
+    leagues: [['games/g1/leagues/L1', { name: 'Ligaen Pip' }], ['arkiv/g1/leagues/L1', { name: 'Forkert sti' }]],
+  });
+
+  it('en forudtagelse (f): exit 2, og fundet står med spil, begge uid\'er og ligaen — uden navne og uden e-mail', () => {
+    const k = koer({ fixture: FORUDTAGELSE() });
+    expect(k.stderr).toBe('');
+    expect(k.kode).toBe(2);
+    expect(k.linjer).toContain('(f) kaldenavn = fælles navn hos en, der IKKE er med i spillet: 1');
+    expect(k.linjer).toContain('    g1 ("PL"): kaldenavn hos u1 (approved, bruger siden ukendt, kaldenavnSatAt ukendt)');
+    expect(k.linjer).toContain('      u1: ligaer: L1');
+    expect(k.linjer).toContain('      = fælles navn hos soeren (pending, bruger siden 2026-12-01T00:00:00.000Z)');
+    for (const navn of ['Tipkongen', 'Anna', 'Ligaen Pip', 'Forkert sti']) expect(k.stdout, navn).not.toContain(navn);
+    expect(k.stdout).not.toMatch(/@/);
+  });
+
+  it('--med-navne lokalt: samme fund med navne og liga-navn (fra games/{g}/leagues/{l}, ikke fra en anden sti) — uden e-mail', () => {
+    const k = koer({ fixture: FORUDTAGELSE(), args: ['--med-navne'] });
+    expect(k.stderr).toBe('');
+    expect(k.kode).toBe(2);
+    expect(k.linjer).toContain('    g1 ("PL"): kaldenavn "Tipkongen" hos u1 "Anna" (approved, bruger siden ukendt, kaldenavnSatAt ukendt)');
+    expect(k.linjer).toContain('      u1: ligaer: L1 "Ligaen Pip"');
+    expect(k.linjer).toContain('      = fælles navn hos soeren "Tipkongen" (pending, bruger siden 2026-12-01T00:00:00.000Z)');
+    expect(k.stdout).not.toContain('Forkert sti');
+    expect(k.stdout).not.toMatch(/@/);
+  });
+
+  it('--med-navne i GitHub Actions: exit 1, besked på stderr, og intet læses eller printes', () => {
+    const k = koer({ fixture: FORUDTAGELSE(), args: ['--med-navne'], actions: true });
+    expect(k.kode).toBe(1);
+    expect(k.stderr).toMatch(/--med-navne er afvist i GitHub Actions/);
+    expect(k.laest).toEqual([]);
+    expect(k.stdout).toBe('');
+    // Uden flaget kører den i Actions som normalt.
+    expect(koer({ fixture: FORUDTAGELSE(), actions: true }).kode).toBe(2);
+  });
+
+  it('et ukendt argument: exit 1, og intet læses', () => {
+    const k = koer({ fixture: FORUDTAGELSE(), args: ['--med-navn'] });
+    expect(k.kode).toBe(1);
+    expect(k.stderr).toMatch(/Ukendt argument: --med-navn/);
+    expect(k.laest).toEqual([]);
+  });
+
+  it('et fjendtligt createdAt (1e300) kan ikke slå scannen ihjel, før rapporten er printet', () => {
     const k = koer({ fixture: fixture({
-      users: [...SUND.users, ['soeren', { displayName: 'Tipkongen', status: 'pending', email: 'soeren@eksempel.dk', createdAt: { $ts: Date.UTC(2026, 11, 1) } }]],
+      users: [...SUND.users, ['mallory', { displayName: 'Tipkongen', status: 'pending', createdAt: 1e300 }], ['eve', { displayName: 'Tipkongen', status: 'pending', createdAt: { seconds: 1e300 } }]],
       players: SUND.players,
     }) });
     expect(k.stderr).toBe('');
     expect(k.kode).toBe(2);
-    expect(k.linjer).toContain('(f) kaldenavn = fælles navn hos en, der IKKE er med i spillet: 1');
-    expect(k.stdout).toContain('g1: "Tipkongen" hos u1');
-    expect(k.stdout).toContain('fælles navn hos soeren "Tipkongen" (status=pending, bruger siden 2026-12-01T00:00:00.000Z)');
-    expect(k.stdout).not.toMatch(/@/);
+    expect(k.linjer).toContain('      = fælles navn hos mallory (pending, bruger siden ukendt)');
+    expect(k.linjer).toContain('      = fælles navn hos eve (pending, bruger siden ukendt)');
   });
 
-  it('players uden for games/{g}/players/{uid} tælles ikke — og uid\'et kommer fra stien', () => {
+  it('uid\'et tages fra stien, også når users- og players-dokumentet har et andet uid-felt', () => {
+    const k = koer({ fixture: fixture({
+      users: [...SUND.users, ['soeren', { uid: 'falskU', displayName: 'Tipkongen', status: 'approved' }]],
+      players: [['games/g1/players/u1', { uid: 'falskP', kaldenavn: 'Tipkongen' }], ['games/g1/players/u2', {}]],
+    }) });
+    expect(k.kode).toBe(2);
+    expect(k.linjer).toContain('    g1 ("PL"): kaldenavn hos u1 (approved, bruger siden ukendt, kaldenavnSatAt ukendt)');
+    expect(k.linjer).toContain('      = fælles navn hos soeren (approved, bruger siden ukendt)');
+    expect(k.stdout).not.toMatch(/falsk/);
+  });
+
+  it('players i et spil uden games-dokument tælles stadig med — ellers tabes (e)/(f) tavst', () => {
+    const k = koer({ fixture: fixture({
+      users: [...SUND.users, ['soeren', { displayName: 'Tipkongen', status: 'approved' }]],
+      games: [],
+      players: SUND.players,
+    }) });
+    expect(k.kode).toBe(2);
+    expect(k.linjer).toContain('    g1: 2 players, 2 ikke-slettede, 1 med kaldenavn');
+    expect(k.linjer).toContain('    g1: kaldenavn hos u1 (approved, bruger siden ukendt, kaldenavnSatAt ukendt)');
+  });
+
+  it('players uden for games/{g}/players/{uid} tælles ikke', () => {
     const k = koer({ fixture: fixture({
       users: [...SUND.users, ['soeren', { displayName: 'Tipkongen', status: 'approved' }]],
       players: [
@@ -139,7 +212,7 @@ describe('scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod e
       ],
     }) });
     expect(k.kode).toBe(2);
-    expect(k.linjer).toContain('    g1 (PL): 2 players, 2 ikke-slettede, 1 med kaldenavn');
+    expect(k.linjer).toContain('    g1 ("PL"): 2 players, 2 ikke-slettede, 1 med kaldenavn');
     expect(k.linjer).toContain('(f) kaldenavn = fælles navn hos en, der IKKE er med i spillet: 1');
   });
 
@@ -179,7 +252,7 @@ describe('scan-navne.mjs er LÆS-ONLY', () => {
     expect(kilde).not.toMatch(/\bimport\(|\brequire\(/);
   });
 
-  it('workflowet kører kun spil-89af9, med contents: read og firebase-admin fra lockfilen (npm ci)', () => {
+  it('workflowet kører kun spil-89af9 med dens egen secret, contents: read, firebase-admin fra lockfilen (npm ci), uden navne, og exit 2 bliver rød', () => {
     const wf = readFileSync(resolve(her, '../.github/workflows/scan-navne.yml'), 'utf8');
     expect(wf).toMatch(/^on:\n {2}workflow_dispatch:\n\n/m);
     expect(wf).toMatch(/^permissions:\n {2}contents: read\n/m);
@@ -188,6 +261,14 @@ describe('scan-navne.mjs er LÆS-ONLY', () => {
     expect(wf).not.toContain('tour-85928');
     expect(wf).toContain('run: npm ci');
     expect(wf).not.toMatch(/npm (i|install)\b/);
-    expect(wf).toContain('run: node scripts/scan-navne.mjs');
+    // Hele run-linjen: intet «|| true», intet --med-navne (navne i en offentlig log).
+    expect(wf.match(/^ +run: node scripts\/scan-navne\.mjs$/gm)).toHaveLength(1);
+    const kode = wf.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n'); // kommentarerne må gerne nævne flaget
+    expect(kode).not.toMatch(/\|\| *true|--med-navne/);
+    // Exit 2 skal gøre kørslen rød.
+    expect(kode).not.toMatch(/continue-on-error/);
+    // Præcis platformens secret — ikke Tour-projektets FIREBASE_SERVICE_ACCOUNT.
+    expect(wf.match(/^ +secret: FIREBASE_SERVICE_ACCOUNT_SPIL$/gm)).toHaveLength(1);
+    expect(wf.match(/^ +secret: /gm)).toHaveLength(1);
   });
 });

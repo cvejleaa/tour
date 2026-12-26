@@ -1,8 +1,10 @@
 name: Scan navne (fælles navn og spil-navne, spil-89af9)
 
 # Manuel udløsning: GitHub → Actions → denne workflow → Run workflow. Ingen inputs.
-# LÆS-ONLY. Skriver ikke ét felt og printer ingen e-mails — kun navne, uid'er,
-# status og tidspunkter. Finder navne, den kommende server-validering af det
+# LÆS-ONLY. Skriver ikke ét felt og printer hverken e-mails eller NAVNE: repoet
+# er public, så run-loggen er offentlig. Loggen viser kun uid'er, status, grunde
+# og tidspunkter; den fulde rapport med navne fås lokalt med --med-navne (som
+# scriptet afviser i Actions). Finder navne, den kommende server-validering af det
 # fælles navn vil afvise, dubletter, forfalskninger med homoglyffer og
 # spil-navne, der er lig en udenforståendes fælles navn.
 # Køres før PR-B (fælles navn) udrulles og igen efter rules-låsen.
