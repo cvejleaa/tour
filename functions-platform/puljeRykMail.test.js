@@ -132,6 +132,18 @@ describe('puljeStatusRaekker — begge navne til admin, spil-navnet til mailen',
     expect(tipped).toEqual([{ uid: 'b', name: 'Bo', spilNavn: 'Bo' }]);
   });
 
+  it('spilNavn er UDEN dublet-parentesen — mailen tiltaler modtageren selv (QC)', () => {
+    // Bo (fælles navn) og en anden med spil-navnet «Bo»: admin ser begge
+    // parenteser i name, men Bos mail skal sige «Hej Bo».
+    const p2 = [doc('a', { uid: 'a', kaldenavn: 'Bo' }), doc('b', { uid: 'b' })];
+    const u2 = [doc('a', { displayName: 'Anders J.' }), doc('b', { displayName: 'Bo' })];
+    const { missing } = puljeStatusRaekker({ playersDocs: p2, usersDocs: u2, hasPulje: new Set() });
+    const b = missing.find((m) => m.uid === 'b');
+    const a = missing.find((m) => m.uid === 'a');
+    expect(b).toEqual({ uid: 'b', name: 'Bo (fælles navn)', spilNavn: 'Bo' });
+    expect(a).toEqual({ uid: 'a', name: 'Bo (Anders J.)', spilNavn: 'Bo' });
+  });
+
   it('forladte spillere er hverken med i tipped eller missing', () => {
     const { tipped, missing } = puljeStatusRaekker({ playersDocs, usersDocs, hasPulje: new Set(['f']) });
     expect([...tipped, ...missing].map((r) => r.uid).sort()).toEqual(['a', 'b']);

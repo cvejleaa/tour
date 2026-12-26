@@ -89,6 +89,12 @@ PR-teksten, ikke her.
   kredsen for tjekket udvides i SAMME eller en TIDLIGERE udrulning, aldrig en
   senere. Og en nøgle-baseret dublet-regel ser ikke homoglyffer i et felt,
   hvidlisten endnu ikke dækker.
+- **En markør klistret på et VIST navn rejser videre som data.** Grep alle
+  forbrugere af den delte visnings-helper: sammenligninger («har hun skiftet
+  navn?» — markøren ≠ det rene navn giver et falsk skift), tiltale i mails
+  («Hej X (…)»), og HVER bot-prompt (der er mere end én), ikke kun den planen
+  nævner. Og en advarsel om markøren skal gates på, at den faktisk er sat, ikke
+  på en nabo-egenskab (`harKaldenavn`).
 - **Ny "mangler X"-tilstand (navneløs profil): optæl ALLE auto-flader, der
   kører uden X** (PendingPage OG JoinPage indløser begge invitationer), og
   lad fejlteksten pege på et sted, brugerens STATUS kan nå (pending

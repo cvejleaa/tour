@@ -408,6 +408,23 @@
   + owner-diff) gav 403 for alle grene, create inkl.; kontroller grønne: legacy-navn
   kan rette avatarEmoji, merge med SAMME displayName, create uden navn, admin godkend,
   owner rollskift. Rules-kopi + REST-harness: scratchpad poc.mjs (genskab, 60 linjer).
+  **Status PR-B (f52a37d, 2026-12-26, emulator):** saetFaellesNavn + saetSpilNavn
+  håndhæver nu globalt navnerum (se RENT). Hullet (1)-(2) står ÅBENT til PR-D, fordi
+  displayName stadig er fri klientskrivning. Nye rester fra PR-B:
+  (5) **S2-regression, ø foldes ikke:** «Runde-Bøtten», «Rundebøtten», «Rundens Bøtte»,
+  «B o t» er nu GYLDIGE (gammel delstrengs-regel afviste dem; ö/ó/0 foldes, ø ikke).
+  users.avatarEmoji er fri streng → '🤖' + spil-navn «Runde-Bøtten» = bot-lookalike på
+  væggen (system-beskeder renderes som almindelige, kun navn+emoji). BEKRÆFTET via ægte
+  callable. Fix: fold ø→o i reserveretPrOrd (begge spejle) + hvidlist users.avatarEmoji i PR-D.
+  (6) **Forsøgsloftet er pynt til PR-D:** users/{uid}.navneForsoeg er klient-skrivbart
+  (deleteField 200). Doc-løs FREMMED konto (ingen godkendelse): 37 fulde scans af 40 kald
+  med 3 nulstillinger. Fix uden rules-deploy: tæl i `navneForsoeg/{uid}` — ingen wildcard
+  i reglerne → default-deny (403 bekræftet), præcedens `inviteAttempts/{uid}`.
+  (7) **C4-tidslinjen bygger på klient-skrevet joinedAt** (players create+update binder
+  det ikke; PATCH joinedAt=2001 → 200). Admin ser falsk «hvem kom først». kaldenavnSatAt
+  er server-ejet (403). Fix: `joinedAt == request.time` i reglerne, eller vis det ikke.
+  (8) Race: to brugere, samme nye navn samtidig → begge ok (F/F, umærket dublet). Lav.
+  PoC: scratchpad sec-pb/poc.cjs + poc2.cjs (jar 1.19.8, port 8097, Admin SDK + REST).
 
 - **IHF-parseren (PR #240) — a/b/c LUKKET i 205fa54 (se IKKE virker); TO rester ÅBNE
   til provideren (del 2), begge kræver en fjendtlig/ændret side fra ihf.info:**
@@ -1016,7 +1033,7 @@
   lav. Rettelse: `redirect: 'error'` i `hentOpt`. Gælder ENHVER fremtidig
   provider med nøgle i en custom header. Desuden intet svar-størrelsesloft.
 
-- **[ÅBEN, 3bc1ac5 — BEKRÆFTET 2026-12-26] `users/{uid}.createdAt` er klientstyret og
+- **[SCAN-DELEN LUKKET i 1b90caa: scanNavne.mjs `somMs` afviser > MAKS_DATO_MS; rule-binding af createdAt stadig åben] [3bc1ac5 — BEKRÆFTET 2026-12-26] `users/{uid}.createdAt` er klientstyret og
   vilkårligt typet → enhver tilmeldt (også pending) kan BLINDE navne-scannen.**
   Emulator (jar 1.19.8, REST): create pending med `createdAt: 1e300` 200; update egen
   `createdAt: {seconds:1e300}` 200 (kontroller: status 403, create approved 403).
@@ -1229,6 +1246,16 @@
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
 
+- **saetFaellesNavn/saetSpilNavn efter PR-B (f52a37d, ægte callables mod emulator):**
+  afviser andens fælles navn (case/diakrit/punktum), andens spil-navn i fremmed spil
+  (også 1/i-fold), pendings navn, ZWJ-/NBSP-/fuldbredde-kopier, apostrof-varianter
+  (’ ʼ ＇ → samme nøgle), kyrillisk; slettet spiller og afvist bruger frigiver navnet;
+  `leagues/x/players` ignoreres (SPILLER_STI); rejected → not-approved; role/status røres
+  aldrig; 201 tegn, ikke-streng og 200×U+FDFA afvises før NFKC; emoji-legacy giver
+  `uaendret`; tomt navn aldrig uændret; saetSpilNavn mod udenforståendes fælles navn →
+  navn-optaget-faelles. Reservation holder for 0/ö/é/accent-, mellemrums- og
+  punktum-varianter af Runde-Botten (nøglen indeholder «rundebot»). Hul: kun ø (se VIRKER).
+  Spejlene er identiske (diff uden `export`).
 - **Navne-hvidlisten (kaldenavnFejl) afviser homoglyffer (2026-12-26):** kyrillisk,
   prikløst ı, U+3164, U+2800 afvises; matematisk fed 𝐓 NFKC-foldes til samme nøgle.
   «(» er uden for hvidlisten → en markør med parentes kan ikke forfalskes af et

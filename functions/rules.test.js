@@ -1888,7 +1888,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('p1');
     await assertSucceeds(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'p1'), {
-        uid: 'p1', joinedAt: Timestamp.now(),
+        uid: 'p1', joinedAt: serverTimestamp(),
       })
     );
   });
@@ -1899,7 +1899,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('pend');
     await assertFails(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'pend'), {
-        uid: 'pend', joinedAt: Timestamp.now(),
+        uid: 'pend', joinedAt: serverTimestamp(),
       })
     );
   });
@@ -1910,7 +1910,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('p1');
     await assertFails(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'p2'), {
-        uid: 'p2', joinedAt: Timestamp.now(),
+        uid: 'p2', joinedAt: serverTimestamp(),
       })
     );
   });
@@ -1921,7 +1921,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('p1');
     await assertFails(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'p1'), {
-        uid: 'p1', joinedAt: Timestamp.now(), totalPoints: 999,
+        uid: 'p1', joinedAt: serverTimestamp(), totalPoints: 999,
       })
     );
   });
@@ -1935,7 +1935,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('p1');
     await assertFails(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'p1'), {
-        uid: 'p1', joinedAt: Timestamp.now(), leagueIds: ['fremmed-liga'],
+        uid: 'p1', joinedAt: serverTimestamp(), leagueIds: ['fremmed-liga'],
       })
     );
   });
@@ -2124,7 +2124,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     const ctx = testEnv.authenticatedContext('p1');
     await assertFails(
       setDoc(doc(ctx.firestore(), 'games', 'vm2026', 'players', 'p1'), {
-        uid: 'p1', joinedAt: Timestamp.now(), opdeling: { p1x2: 999, chance: 0, combi: 0, pulje: 0 },
+        uid: 'p1', joinedAt: serverTimestamp(), opdeling: { p1x2: 999, chance: 0, combi: 0, pulje: 0 },
       })
     );
   });
@@ -2197,7 +2197,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     await createGame('vm2026');
     await seedMembership('vm2026', 'p1', { totalPoints: 8, forladt: true });
     const ref = doc(testEnv.authenticatedContext('p1').firestore(), 'games', 'vm2026', 'players', 'p1');
-    await assertSucceeds(updateDoc(ref, { forladt: deleteField(), forladtAt: deleteField(), joinedAt: Timestamp.now() }));
+    await assertSucceeds(updateDoc(ref, { forladt: deleteField(), forladtAt: deleteField(), joinedAt: serverTimestamp() }));
     await assertFails(updateDoc(ref, { forladt: deleteField(), totalPoints: 0 }));
   });
 
@@ -2216,7 +2216,7 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     // Ved tilmelding: flaget må ikke fødes med.
     await createUser('p2', 'player', 'approved');
     await assertFails(setDoc(doc(testEnv.authenticatedContext('p2').firestore(), 'games', 'vm2026', 'players', 'p2'),
-      { uid: 'p2', joinedAt: Timestamp.now(), forladt: true }));
+      { uid: 'p2', joinedAt: serverTimestamp(), forladt: true }));
   });
 
   it('man KAN IKKE selv SÆTTE eller FJERNE slettet — adminDeleteUsers arkiv-mærke er serverens', async () => {
@@ -2236,7 +2236,46 @@ describe('games/{gameId}/players/{uid} — deltagelse', () => {
     // Ved tilmelding: mærket må ikke fødes med.
     await createUser('p2', 'player', 'approved');
     await assertFails(setDoc(doc(testEnv.authenticatedContext('p2').firestore(), 'games', 'vm2026', 'players', 'p2'),
-      { uid: 'p2', joinedAt: Timestamp.now(), slettet: true }));
+      { uid: 'p2', joinedAt: serverTimestamp(), slettet: true }));
+  });
+
+  it('joinedAt er serverens ur — en spiller kan hverken tilmelde sig eller flytte sin dato bagud (Security)', async () => {
+    // Admins dublet-tidslinje viser, hvem der kom først. Kunne spilleren selv
+    // skrive datoen, kunne hun stå som den første og få offerets spil-navn
+    // nulstillet. joinGame og indløsningen skriver serverTimestamp().
+    await createUser('p1', 'player', 'approved');
+    await createUser('p2', 'player', 'approved');
+    await createGame('vm2026');
+    const fs1 = testEnv.authenticatedContext('p1').firestore();
+    const tidlig = Timestamp.fromMillis(Date.UTC(2020, 0, 1));
+    await assertFails(setDoc(doc(fs1, 'games', 'vm2026', 'players', 'p1'), { uid: 'p1', joinedAt: tidlig }));
+    // Positiv kontrol: serverens ur går — og uden joinedAt går det også.
+    await assertSucceeds(setDoc(doc(fs1, 'games', 'vm2026', 'players', 'p1'), { uid: 'p1', joinedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(testEnv.authenticatedContext('p2').firestore(), 'games', 'vm2026', 'players', 'p2'), { uid: 'p2' }));
+    // Update: datoen kan ikke flyttes — hverken bagud eller fjernes — men
+    // gen-tilmeldingen (joinGame) sætter den til NU, og andre felter må ændres.
+    await seedMembership('vm2026', 'p1', { totalPoints: 0 });
+    const ref = doc(fs1, 'games', 'vm2026', 'players', 'p1');
+    await assertFails(updateDoc(ref, { joinedAt: tidlig }));
+    await assertFails(updateDoc(ref, { joinedAt: deleteField() }));
+    await assertFails(setDoc(ref, { joinedAt: tidlig }, { merge: true }));
+    await assertSucceeds(updateDoc(ref, { joinedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { favoriteTeam: 'AGF' }));
+  });
+
+  it('navneForsoeg/{uid} (forsøgsloftet for navne-callablerne) er lukket for alle klienter — også ens egen tæller', async () => {
+    await createUser('p1', 'player', 'approved');
+    await createUser('adm', 'globalAdmin', 'approved');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('navneForsoeg/p1').set({ start: 1, antal: 10 });
+    });
+    const fs1 = testEnv.authenticatedContext('p1').firestore();
+    await assertFails(getDoc(doc(fs1, 'navneForsoeg', 'p1')));
+    await assertFails(setDoc(doc(fs1, 'navneForsoeg', 'p1'), { start: 1, antal: 0 }));
+    await assertFails(updateDoc(doc(fs1, 'navneForsoeg', 'p1'), { antal: 0 }));
+    await assertFails(deleteDoc(doc(fs1, 'navneForsoeg', 'p1')));
+    await assertFails(setDoc(doc(testEnv.authenticatedContext('ny').firestore(), 'navneForsoeg', 'ny'), { start: 1, antal: 0 }));
+    await assertFails(getDoc(doc(testEnv.authenticatedContext('adm').firestore(), 'navneForsoeg', 'p1')));
   });
 
   it('man KAN IKKE røre en ANDENS forladt-flag', async () => {

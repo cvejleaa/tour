@@ -11,7 +11,7 @@ import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const HER = dirname(fileURLToPath(import.meta.url));
 const {
-  navneNoegle, kaldenavnFejl, faellesNavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter, beggeNavne,
+  navneNoegle, kaldenavnFejl, faellesNavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter, beggeNavne, umaerketNavn,
   reserveretPrOrd, faellesNavnAf, KALDENAVN_MAKS, FAELLES_NAVN_MAKS, SKELT_FAELLES, RESERVEREDE,
 } = require('./spilNavn.js');
 
@@ -183,7 +183,11 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
   });
 
   it('reservation PR. ORD (ejerens svar S2, Spilførers fixtures): bot-ord og runde+bot afvises', () => {
-    for (const n of ['RundeBot', 'Runde-Bot', 'Runde_Bot', 'RundeBotten2', 'Bot_Bo', 'Runde Bot', 'B0T', 'Søren Botten', 'XRundeBot', 'Runde Botilda']) {
+    for (const n of ['RundeBot', 'Runde-Bot', 'Runde_Bot', 'RundeBotten2', 'Bot_Bo', 'Runde Bot', 'B0T', 'Søren Botten', 'XRundeBot', 'Runde Botilda',
+      // «runde…»-ordet EFTER «bot…»-ordet, og ingen «rundebot»-nøgle eller
+      // bot-ord at falde tilbage på: kun runde+bot-reglen fanger dem (Test
+      // Manager — uden dem kunne linjen erstattes med `return false`).
+      'Botilda fra Runden', 'Rundens Botilda']) {
       expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
       expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
       expect(reserveretPrOrd(n), n).toBe(true);
@@ -200,6 +204,26 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
     }
     expect(reserveretPrOrd('')).toBe(false);
     expect(reserveretPrOrd(42)).toBe(false);
+  });
+
+  it('ø og å foldes i reservationen: «Runde-Bøtten» er Runde-Botten og «Ådmin» er Admin for øjet (Security)', () => {
+    // Før folden var de fire gyldige — navneNoegle bevarer ø («rundebøtten»).
+    for (const n of ['Runde-Bøtten', 'Rundebøtten', 'Rundens Bøtte', 'Runde Bøt', 'Bøt', 'Bøtten', 'Ådmin']) {
+      expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
+      expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
+    }
+    // Kontrol: folden gælder KUN reservationen — ø og å er stadig egne
+    // bogstaver i nøglen, og almindelige navne med ø/å er tilladt.
+    expect(navneNoegle('Søren')).not.toBe(navneNoegle('Soren'));
+    for (const n of ['Søren', 'Bøgh', 'Bøtte', 'Åse', 'Rundetårn']) expect(kaldenavnFejl(n), n).toBeNull();
+  });
+
+  it('«Fælles navn» er reserveret — det ville ligne dublet-markøren i en K-rækkes parentes (QC)', () => {
+    for (const n of ['Fælles navn', 'fælles navn', 'FÆLLES NAVN', 'Fælles-navn']) {
+      expect(faellesNavnFejl(n), n).toBe('Navnet er reserveret.');
+      expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
+    }
+    expect(RESERVEREDE).toContain('Fælles navn');
   });
 
   it('ordene deles på ALLE ikke-bogstav/tal-tegn — ikke kun mellemrum', () => {
@@ -332,6 +356,21 @@ describe('skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B
     expect(beggeNavne(f)).toBe('Tipkongen (fælles navn)');
     const [, g] = skelnDubletter([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
     expect(beggeNavne(g)).toBe('ANNA (fælles navn)');
+  });
+
+  it('umaerketNavn: navnet uden skelnDubletters parentes — K-, F- og grænserækken', () => {
+    const [k, f] = skelnDubletter([v('Tipkongen', 'Søren', true), v('Tipkongen', 'Tipkongen', false)]);
+    expect([k.navn, f.navn]).toEqual(['Tipkongen (Søren)', 'Tipkongen (fælles navn)']);
+    expect(umaerketNavn(k)).toBe('Tipkongen');
+    expect(umaerketNavn(f)).toBe('Tipkongen');
+    const [, g] = skelnDubletter([v('Anna', 'Anna J.', true), v('ANNA', 'anna', true)]);
+    expect(umaerketNavn(g)).toBe('ANNA');
+    // Uden skel er navnet urørt — også et, der tilfældigt slutter på en
+    // parentes-lignende hale (kan ikke valideres, men læseren skal tåle det).
+    expect(umaerketNavn({ navn: 'Bo', faellesNavn: 'Bo', skelt: false })).toBe('Bo');
+    expect(umaerketNavn({ navn: 'Bo (Bo)', faellesNavn: 'Bo' })).toBe('Bo (Bo)');
+    expect(umaerketNavn(null)).toBe('');
+    expect(umaerketNavn(undefined)).toBe('');
   });
 
   it('dubletten findes også i forklædning (samme nøgle)', () => {

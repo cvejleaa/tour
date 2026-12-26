@@ -471,6 +471,16 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
+    // navneForsoeg/{uid} — forsøgsloftet for navne-callablerne saetSpilNavn og
+    // saetFaellesNavn (functions-platform/spilProfil.js). Hvert kald læser hele
+    // navnerummet. Tælleren stod først på users/{uid}, men det felt kunne
+    // brugeren selv nulstille (Security). Kun Cloud Functions.
+    // -----------------------------------------------------------------------
+    match /navneForsoeg/{uid} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
     // leagueComments/{commentId} — beskeder på en ligas væg
     // -----------------------------------------------------------------------
     function isMemberOfLeague(leagueId) {
@@ -818,11 +828,22 @@ service cloud.firestore {
             ];
         }
 
+        // joinedAt er SERVERENS ur, ikke spillerens. Admins dublet-tidslinje
+        // («med i spillet siden …», GameLeagueMembersTab) viser, hvem der kom
+        // først — og en spiller, der kunne skrive sin egen dato, kunne stå som
+        // den første og få offerets spil-navn nulstillet (Security). joinGame og
+        // indløsningen skriver begge serverTimestamp(), der ER request.time.
+        function joinedAtErServerens() {
+          return !('joinedAt' in request.resource.data)
+            || request.resource.data.joinedAt == request.time;
+        }
+
         allow create: if isApproved()
           && request.auth.uid == uid
           && request.resource.data.uid == uid
           && holdGyldigt()
           && spilAvatarGyldigt()
+          && joinedAtErServerens()
           // kaldenavn + navneskift-felterne ejes af serveren (saetSpilNavn):
           // navnet skal være unikt i spillet, og det kan reglerne ikke afgøre.
           && !request.resource.data.keys().hasAny(
@@ -867,6 +888,10 @@ service cloud.firestore {
           // viser det ikke alligevel.
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['spilAvatar'])
             || spilAvatarGyldigt())
+          // joinedAt må kun ændres til NU (gen-tilmelding i joinGame) — se
+          // joinedAtErServerens. Et uændret felt låser intet.
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinedAt'])
+            || request.resource.data.joinedAt == request.time)
           // forladt SÆTTES kun af serveren (forladSpil). Kunne klienten sætte
           // det selv, kunne hun skjule sig for rang-snapshot og opsamling, mens
           // hun stadig stod i ligastillingen — og alle andres rang-pile blev

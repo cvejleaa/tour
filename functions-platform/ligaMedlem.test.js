@@ -329,11 +329,28 @@ describe('hentLigaMedlemmer', () => {
     const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
     const m = Object.fromEntries(r.ligaer[0].medlemmer.map((x) => [x.uid, x]));
     // Dubletten skelnes med det fælles navn i parentes — én gang, ikke to.
-    expect(m.a).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: true, joinedAt: 100, kaldenavnSatAt: 300 });
+    expect(m.a).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: true, skelt: true, joinedAt: 100, kaldenavnSatAt: 300 });
     // VENDT (symmetrisk C): F-rækken stod før ren som «Tipkongen».
-    expect(m.b).toEqual({ uid: 'b', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, joinedAt: 200, kaldenavnSatAt: null });
+    expect(m.b).toEqual({ uid: 'b', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, skelt: true, joinedAt: 200, kaldenavnSatAt: null });
     // Uden dublet: ingen tidspunkter (de bruges kun til admins valg mellem to veje).
     expect(m.c).toEqual({ uid: 'c', navn: 'Carl', harKaldenavn: false, dublet: false });
+  });
+
+  it('grænsetilfældet: en dublet UDEN parentes sendes med skelt:false — fladen gater sit råd på det (QC)', async () => {
+    const db = dbMedDoc({
+      users: {
+        adm: ADMIN,
+        a: { status: 'approved', displayName: 'Anna' },
+        b: { status: 'approved', displayName: 'anna' },
+      },
+      ligaer: { L1: { name: 'Vennerne', ownerUid: 'a', memberUids: ['a', 'b'] } },
+      spillere: ['a', 'b'],
+      kaldenavne: { a: 'ANNA' },
+    });
+    const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
+    const m = Object.fromEntries(r.ligaer[0].medlemmer.map((x) => [x.uid, x]));
+    expect(m.a).toMatchObject({ navn: 'ANNA', harKaldenavn: true, dublet: true, skelt: false });
+    expect(m.b).toMatchObject({ navn: 'anna', harKaldenavn: false, dublet: true, skelt: false });
   });
 
   it('begge navne uden dublet: «Kaldenavn (Fælles navn)»', async () => {

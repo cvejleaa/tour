@@ -714,19 +714,19 @@ describe('C3 — forsøgsloftet pr. uid', () => {
   it('navneForsoegTilladt: første forsøg åbner et vindue; N tilladt; N+1 afvist; efter vinduet går det igen', () => {
     expect(NAVN_FORSOEG_MAKS).toBe(10);
     expect(NAVN_FORSOEG_VINDUE_MS).toBe(3_600_000);
-    expect(navneForsoegTilladt({}, NU)).toEqual({ tilladt: true, ny: { start: NU, antal: 1 } });
-    expect(navneForsoegTilladt({ navneForsoeg: { start: NU, antal: 9 } }, NU + 5)).toEqual({ tilladt: true, ny: { start: NU, antal: 10 } });
-    expect(navneForsoegTilladt({ navneForsoeg: { start: NU, antal: 10 } }, NU + 5)).toEqual({ tilladt: false, ny: null });
-    expect(navneForsoegTilladt({ navneForsoeg: { start: NU, antal: 10 } }, NU + NAVN_FORSOEG_VINDUE_MS - 1).tilladt).toBe(false);
-    expect(navneForsoegTilladt({ navneForsoeg: { start: NU, antal: 10 } }, NU + NAVN_FORSOEG_VINDUE_MS))
+    expect(navneForsoegTilladt(null, NU)).toEqual({ tilladt: true, ny: { start: NU, antal: 1 } });
+    expect(navneForsoegTilladt({ start: NU, antal: 9 }, NU + 5)).toEqual({ tilladt: true, ny: { start: NU, antal: 10 } });
+    expect(navneForsoegTilladt({ start: NU, antal: 10 }, NU + 5)).toEqual({ tilladt: false, ny: null });
+    expect(navneForsoegTilladt({ start: NU, antal: 10 }, NU + NAVN_FORSOEG_VINDUE_MS - 1).tilladt).toBe(false);
+    expect(navneForsoegTilladt({ start: NU, antal: 10 }, NU + NAVN_FORSOEG_VINDUE_MS))
       .toEqual({ tilladt: true, ny: { start: NU + NAVN_FORSOEG_VINDUE_MS, antal: 1 } });
   });
 
   it('skæve værdier låser ikke for altid: start i fremtiden, ikke-tal og negativt antal er «intet vindue»', () => {
     for (const f of [{ start: 9e15, antal: 99 }, { start: 'i går', antal: 99 }, { start: NU, antal: -3 }, 'x', null]) {
-      expect(navneForsoegTilladt({ navneForsoeg: f }, NU).tilladt, JSON.stringify(f)).toBe(true);
+      expect(navneForsoegTilladt(f, NU).tilladt, JSON.stringify(f)).toBe(true);
     }
-    expect(navneForsoegTilladt({ navneForsoeg: { start: NU, antal: 2.5 } }, NU + 1)).toEqual({ tilladt: true, ny: { start: NU, antal: 1 } });
+    expect(navneForsoegTilladt({ start: NU, antal: 2.5 }, NU + 1)).toEqual({ tilladt: true, ny: { start: NU, antal: 1 } });
   });
 
   it('saetSpilNavn: kald nr. N+1 i vinduet afvises med for-mange — FEJLforsøg tæller med', async () => {
@@ -735,12 +735,16 @@ describe('C3 — forsøgsloftet pr. uid', () => {
     for (let i = 0; i < NAVN_FORSOEG_MAKS; i += 1) {
       expect((await fejlkode(saet(db, 'a', 'Bo', { nowMs: NU + i }))).message).toBe('navn-optaget-faelles');
     }
-    expect(db._data('users/a').navneForsoeg).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
+    expect(db._data('navneForsoeg/a')).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
+    // Tælleren står IKKE på users/{uid}, som brugeren selv kan skrive i
+    // (Security: en PATCH nulstillede den).
+    expect(db._data('users/a')).not.toHaveProperty('navneForsoeg');
     // … så afvises selv et ledigt navn — og intet læses eller skrives.
     const e = await fejlkode(saet(db, 'a', 'Ledig', { nowMs: NU + 100 }));
     expect(e.message).toBe('for-mange');
     expect(db._data('games/g/players/a').kaldenavn).toBeUndefined();
-    expect(spilNavnFejl(e)).toEqual(['resource-exhausted', 'For mange forsøg — prøv igen om lidt.']);
+    // Vinduet er en time fra første forsøg — «om lidt» ville lyve (QC).
+    expect(spilNavnFejl(e)).toEqual(['resource-exhausted', 'For mange forsøg — prøv igen om en time.']);
     // Efter vinduet går det igen.
     expect((await saet(db, 'a', 'Ledig', { nowMs: NU + NAVN_FORSOEG_VINDUE_MS })).kaldenavn).toBe('Ledig');
   });
@@ -748,18 +752,33 @@ describe('C3 — forsøgsloftet pr. uid', () => {
   it('saetSpilNavn: forsøget tælles, FØR spillet læses — også et kald, der ender i not-player', async () => {
     const db = standard({ 'users/u': { ...GODKENDT, displayName: 'U' } });
     expect((await fejlkode(saet(db, 'u', 'Pelle'))).message).toBe('not-player');
-    expect(db._data('users/u').navneForsoeg).toEqual({ start: NU, antal: 1 });
-    // role/status/displayName røres ikke af tællingen.
-    expect(db._data('users/u')).toMatchObject({ status: 'approved', displayName: 'U' });
+    expect(db._data('navneForsoeg/u')).toEqual({ start: NU, antal: 1 });
+    // users-dokumentet røres ikke af tællingen.
+    expect(db._data('users/u')).toEqual({ ...GODKENDT, displayName: 'U' });
+  });
+
+  it('saetSpilNavn: et FORMATugyldigt navn tæller også som forsøg (planen: både ok og fejl tæller)', async () => {
+    const db = standard();
+    expect((await fejlkode(saet(db, 'a', 'Runde_Bot'))).message).toBe('bad-name');
+    expect((await fejlkode(saet(db, 'a', 'x'))).message).toBe('bad-name');
+    expect(db._data('navneForsoeg/a')).toEqual({ start: NU, antal: 2 });
+  });
+
+  it('en ikke-godkendt konto tælles ikke af saetSpilNavn — den afvises, før noget læses', async () => {
+    const db = standard({ 'users/p': { status: 'pending', displayName: 'P' } });
+    expect((await fejlkode(saet(db, 'p', 'Pelle'))).message).toBe('not-approved');
+    expect((await fejlkode(saet(db, 'ingen', 'Pelle'))).message).toBe('not-approved');
+    expect(db._data('navneForsoeg/p')).toBeUndefined();
+    expect(db._data('users/ingen')).toBeUndefined();
   });
 
   it('admins nulstilling tælles ikke (den læser intet navnerum) — og bremses derfor heller ikke af loftet', async () => {
     const db = standard({
-      'users/adm': { ...GODKENDT, role: 'globalAdmin', displayName: 'Admin', navneForsoeg: { start: NU, antal: NAVN_FORSOEG_MAKS } },
+      'navneForsoeg/adm': { start: NU, antal: NAVN_FORSOEG_MAKS },
       'games/g/players/b': { uid: 'b', kaldenavn: 'Grimt' },
     });
     expect((await saet(db, 'adm', '', { maalUid: 'b', nowMs: NU + 1 })).ok).toBe(true);
-    expect(db._data('users/adm').navneForsoeg).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
+    expect(db._data('navneForsoeg/adm')).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
   });
 
   it('saetFaellesNavn: samme loft, fejlforsøg tæller', async () => {
@@ -770,6 +789,26 @@ describe('C3 — forsøgsloftet pr. uid', () => {
     expect((await fejlkode(saetFaellesNavnCore(db, FieldValue, { uid: 'a', navn: 'Ledig', nowMs: NU + 50 }))).message).toBe('for-mange');
     expect(db._data('users/a').displayName).toBe('Anders J.');
   });
+
+  it('de to callables DELER tælleren — loftet kan ikke fordobles ved at skifte callable', async () => {
+    const db = standard();
+    for (let i = 0; i < NAVN_FORSOEG_MAKS / 2; i += 1) {
+      await fejlkode(saet(db, 'a', 'Bo', { nowMs: NU + i }));
+      await fejlkode(saetF(db, 'a', 'Bo', { nowMs: NU + i }));
+    }
+    expect(db._data('navneForsoeg/a')).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
+    expect((await fejlkode(saetF(db, 'a', 'Ledig', { nowMs: NU + 20 }))).message).toBe('for-mange');
+  });
+
+  it('en konto UDEN users-dokument tælles også — uden at noget oprettes i users, når navnet afvises', async () => {
+    const db = standard();
+    for (let i = 0; i < NAVN_FORSOEG_MAKS; i += 1) {
+      expect((await fejlkode(saetF(db, 'ny', 'Bo', { nowMs: NU + i }))).message).toBe('faelles-optaget');
+    }
+    expect(db._data('navneForsoeg/ny')).toEqual({ start: NU, antal: NAVN_FORSOEG_MAKS });
+    expect(db._data('users/ny')).toBeUndefined();
+    expect((await fejlkode(saetF(db, 'ny', 'Ledig', { nowMs: NU + 20 }))).message).toBe('for-mange');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -778,13 +817,14 @@ describe('C3 — forsøgsloftet pr. uid', () => {
 const saetF = (db, uid, navn, ekstra = {}) => saetFaellesNavnCore(db, FieldValue, { uid, navn, nowMs: NU, ...ekstra });
 
 describe('saetFaellesNavnCore — sæt og skriv', () => {
-  it('sætter det normaliserede navn og tidspunktet — skrivningen er præcis {displayName, faellesNavnSatAt} + navneForsoeg', async () => {
+  it('sætter det normaliserede navn og tidspunktet — skrivningen er præcis {displayName, faellesNavnSatAt}', async () => {
     const db = standard({ 'users/a': { ...GODKENDT, role: 'player', displayName: 'Anders J.', avatarEmoji: '🦁' } });
     expect(await saetF(db, 'a', '  Anders   Jensen ')).toEqual({ ok: true, displayName: 'Anders Jensen' });
     expect(db._data('users/a')).toEqual({
       status: 'approved', role: 'player', avatarEmoji: '🦁',
-      displayName: 'Anders Jensen', faellesNavnSatAt: NU, navneForsoeg: { start: NU, antal: 1 },
+      displayName: 'Anders Jensen', faellesNavnSatAt: NU,
     });
+    expect(db._data('navneForsoeg/a')).toEqual({ start: NU, antal: 1 });
   });
 
   it('kræver login', async () => {
@@ -820,15 +860,21 @@ describe('saetFaellesNavnCore — sæt og skriv', () => {
     const db = standard();
     expect(await saetF(db, 'ny', 'Nina')).toEqual({ ok: true, displayName: 'Nina' });
     expect(db._data('users/ny')).toEqual({
-      role: 'player', status: 'pending', createdAt: TS,
-      navneForsoeg: { start: NU, antal: 1 }, displayName: 'Nina', faellesNavnSatAt: NU,
+      role: 'player', status: 'pending', createdAt: TS, displayName: 'Nina', faellesNavnSatAt: NU,
     });
   });
 
-  it('et manglende dokument oprettes også, når navnet afvises — så kontoen tælles (forsøgsloftet)', async () => {
+  it('et manglende dokument, der opstår MELLEM læsningen og skrivningen, opdateres — role og status røres ikke', async () => {
     const db = standard();
-    expect((await fejlkode(saetF(db, 'ny', 'Bo'))).message).toBe('faelles-optaget');
-    expect(db._data('users/ny')).toEqual({ role: 'player', status: 'pending', createdAt: TS, navneForsoeg: { start: NU, antal: 1 } });
+    const orig = db.runTransaction.bind(db);
+    let n = 0;
+    db.runTransaction = async (fn) => {
+      n += 1;
+      if (n === 2) db._store.set('users/ny', { data: { status: 'approved', role: 'player' }, version: 999 });
+      return orig(fn);
+    };
+    expect((await saetF(db, 'ny', 'Nina')).displayName).toBe('Nina');
+    expect(db._data('users/ny')).toEqual({ status: 'approved', role: 'player', displayName: 'Nina', faellesNavnSatAt: NU });
   });
 
   it('et EKSISTERENDE dokuments role og status overskrives aldrig', async () => {
@@ -986,7 +1032,7 @@ describe('SPILNAVN_ERR — de nye koder', () => {
   it('navn-optaget-faelles, faelles-optaget og for-mange har danske beskeder uden «{spil}»', () => {
     expect(spilNavnFejl(new Error('navn-optaget-faelles'))).toEqual(['already-exists', 'Navnet bruges af en anden spiller — vælg et andet.']);
     expect(spilNavnFejl(new Error('faelles-optaget'))[1]).toMatch(/^Navnet er allerede taget af en anden her\. Tilføj fx et forbogstav/);
-    expect(spilNavnFejl(new Error('for-mange'))).toEqual(['resource-exhausted', 'For mange forsøg — prøv igen om lidt.']);
+    expect(spilNavnFejl(new Error('for-mange'))).toEqual(['resource-exhausted', 'For mange forsøg — prøv igen om en time.']);
     expect(spilNavnFejl(new Error('bad-name'))).toEqual(['invalid-argument', 'Navnet er ikke gyldigt.']);
   });
 });

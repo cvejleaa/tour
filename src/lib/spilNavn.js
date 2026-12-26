@@ -26,15 +26,20 @@ export const FAELLES_NAVN_MAKS = 40;
 
 // Markøren i en BLANDET dublet-gruppe (skelnDubletter): rækken UDEN eget
 // spil-navn står som «X (fælles navn)». Sand set fra begge sider — det er
-// personens fælles navn — og parentesen står uden for hvidlisten, så intet
-// valideret navn kan efterligne markøren. Forklaret i FootballHelp.
+// personens fælles navn. Parentesen står uden for hvidlisten, så intet
+// valideret navn kan BÆRE markøren selv. Men en K-række får sit fælles navn i
+// parentes («Søren (Mallory)»), så et fælles navn «Fælles navn» ville give en
+// K-række, der lignede markøren (QC). Derfor står «Fælles navn» i RESERVEREDE.
+// Det virker fuldt først, når reglerne låser det fælles navn til serveren.
+// Forklaret i FootballHelp.
 export const SKELT_FAELLES = 'fælles navn';
 
 // Navne, ingen spiller må tage. Runde-Botten skriver på liga-væggen med 🤖,
 // og et navn «Runde-Botten» ville ligne den. «Tidligere medlem», «Spiller»,
 // «Ukendt spiller» og «Dig» er fladens og serverens egne pladsholdere — et
-// navn med samme ord ville ligne en fejl eller en selv.
-export const RESERVEREDE = ['Runde-Botten', 'Bot', 'Tidligere medlem', 'Spiller', 'Ukendt spiller', 'Dig', 'Admin'];
+// navn med samme ord ville ligne en fejl eller en selv. «Fælles navn» er
+// dublet-markøren (SKELT_FAELLES).
+export const RESERVEREDE = ['Runde-Botten', 'Bot', 'Tidligere medlem', 'Spiller', 'Ukendt spiller', 'Dig', 'Admin', 'Fælles navn'];
 
 // Spil-avatarerne: præcis NEUTRAL_AVATAR_SET (src/data/avatarSet.jsx), som
 // reglen også hvidlister (spilAvatarGyldigt i firestore.rules). Listen står
@@ -113,23 +118,30 @@ export function navneNoegle(s) {
  *   - en nøgle, der indeholder «rundebot» («RundeBotten2», «XRundeBot»).
  * Ord deles på ALLE tegn, der ikke er bogstav eller tal — ikke kun mellemrum —
  * så «Runde_Bot» og «Runde-Bot» er to ord (Spilfører). Prisen: «B.O.T.» er
- * tre ord og tilladt, fordi den har samme nøgle og samme ord-form som «Bo T.». «Bo Thomsen», «Bo T.»,
- * «Robotten», «Abbott», «Botilda» og «Rundetårn» er tilladt. Den gamle
- * delstrengs-regel (nøglen indeholder «bot») afviste «Bo Thomsen», fordi
- * «bothomsen» indeholder «bot».
+ * tre ord og tilladt, fordi den har samme nøgle og samme ord-form som «Bo T.».
+ * «Bo Thomsen», «Bo T.», «Robotten», «Abbott», «Botilda» og «Rundetårn» er
+ * tilladt. Den gamle delstrengs-regel (nøglen indeholder «bot») afviste «Bo
+ * Thomsen», fordi «bothomsen» indeholder «bot».
+ *
+ * Ø OG Å FOLDES — KUN HER. navneNoegle bevarer ø og å (de er selvstændige
+ * bogstaver, og en ændring dér er en migrering af navne-indekset), men for
+ * øjet er «Runde-Bøtten» Runde-Botten. Uden folden var «Runde-Bøtten»,
+ * «Rundebøtten» og «Runde Bøt» gyldige navne (Security, kørt mod den ægte
+ * callable), og en spiller med 🤖 som avatar kunne skrive som botten.
  * @param {unknown} navn
  * @returns {boolean}
  */
 export function reserveretPrOrd(navn) {
   const n = normaliserKaldenavn(navn);
-  const hel = navneNoegle(n);
+  const fold = (s) => navneNoegle(s).replace(/ø/g, 'o').replace(/å/g, 'a');
+  const hel = fold(n);
   if (!hel) return false;
   // De eksakte navne sammenlignes på hele nøglen — UNDTAGEN bot-navnene, som
   // ordreglerne nedenfor dækker. «Bo T.» har nøglen «bot» ligesom «Bot», men
   // er to ord, og ejeren har sagt ja til den (S2).
   if (RESERVEREDE.some((r) => navneNoegle(r) === hel && !hel.includes('bot'))) return true;
   if (hel.includes('rundebot')) return true;
-  const ord = n.split(/[^\p{L}\p{N}]+/u).map(navneNoegle).filter(Boolean);
+  const ord = n.split(/[^\p{L}\p{N}]+/u).map(fold).filter(Boolean);
   if (ord.some((o) => o === 'bot' || o === 'botten')) return true;
   return ord.some((o) => o.startsWith('runde')) && ord.some((o) => o.startsWith('bot'));
 }
@@ -300,6 +312,26 @@ export function skelnDubletter(visninger) {
     if (g.k >= 1) return { ...v, dublet, skelt: true, navn: `${v.navn} (${SKELT_FAELLES})` };
     return { ...v, dublet, skelt: false };
   });
+}
+
+/**
+ * Navnet UDEN skelnDubletters parentes — det navn, spilleren selv har valgt
+ * (spil-navnet eller det fælles navn). Til steder, hvor parentesen ville lyve
+ * eller forvirre: Runde-Bottens navneskift (ellers blev en F-række, der fik
+ * markøren, meldt som et skift «Anna → Anna (fælles navn)», QC) og mails,
+ * der tiltaler modtageren selv («Hej Anna», ikke «Hej Anna (fælles navn)»).
+ * Halen er enten « (<fælles navn>)» (K-rækken) eller « (fælles navn)»
+ * (F-rækken); et navn kan ikke selv indeholde «(» (hvidlisten).
+ * @param {{navn:string, faellesNavn:string, skelt?:boolean}|null|undefined} v
+ * @returns {string}
+ */
+export function umaerketNavn(v) {
+  if (!v || typeof v.navn !== 'string') return '';
+  if (!v.skelt) return v.navn;
+  for (const hale of [` (${v.faellesNavn})`, ` (${SKELT_FAELLES})`]) {
+    if (v.navn.endsWith(hale)) return v.navn.slice(0, -hale.length);
+  }
+  return v.navn;
 }
 
 /**

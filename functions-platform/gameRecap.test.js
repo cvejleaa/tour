@@ -1582,6 +1582,25 @@ describe('Runde-Botten og navne pr. spil', () => {
       for (const tegn of ['{', '}', '<', '>']) expect(ud.til).not.toContain(tegn);
     });
 
+    it('dublet-parentesen er intet navneskift: sammenligning og «til» på navnet UDEN parentes (QC)', () => {
+      // Anna satte et spil-navn og fjernede det igen, mens en anden har
+      // spil-navnet «Anna». Hendes række står som «Anna (fælles navn)» — det
+      // er ikke et skift. Før rettelsen: {fra:'Anna', til:'Anna (fælles navn)'}.
+      const { visningsKort } = require('./spilProfil');
+      const spillere = new Map([['anna', { kaldenavnSatAt: 20, forrigeKaldenavn: null }], ['mal', { kaldenavn: 'Anna' }]]);
+      const brugere = new Map([['anna', { displayName: 'Anna' }], ['mal', { displayName: 'Mallory' }]]);
+      const vis2 = visningsKort(['anna', 'mal'], spillere, brugere);
+      expect(vis2.get('anna').navn).toBe('Anna (fælles navn)');
+      expect(navneskiftFakta([{ uid: 'anna', kaldenavnSatAt: 20, forrigeKaldenavn: null }], vis2, 10, 100)).toEqual([]);
+      // Et ægte skift tilbage fra et spil-navn: «til» er det fælles navn uden
+      // markør, så prompten kan se, at personen er vendt tilbage.
+      expect(navneskiftFakta([{ uid: 'anna', kaldenavnSatAt: 20, forrigeKaldenavn: 'Tipkongen' }], vis2, 10, 100))
+        .toEqual([{ faellesNavn: 'Anna', fra: 'Tipkongen', til: 'Anna' }]);
+      // K-rækken: Mallorys skift meldes som «Anna», ikke «Anna (Mallory)».
+      expect(navneskiftFakta([{ uid: 'mal', kaldenavnSatAt: 20, forrigeKaldenavn: null }], vis2, 10, 100))
+        .toEqual([{ faellesNavn: 'Mallory', fra: 'Mallory', til: 'Anna' }]);
+    });
+
     it('Timestamp-felter læses også', () => {
       const ts = (ms) => ({ toMillis: () => ms });
       expect(navneskiftFakta([{ uid: 'c', kaldenavnSatAt: ts(20) }], vis, 10)).toHaveLength(1);

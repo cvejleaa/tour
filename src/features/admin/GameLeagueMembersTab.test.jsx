@@ -50,14 +50,14 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
       ownerUid: 'ejer',
       medlemmer: [
         { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
-        { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
-        { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, joinedAt: D_MED, kaldenavnSatAt: null },
+        { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, skelt: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
+        { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, skelt: true, joinedAt: D_MED, kaldenavnSatAt: null },
       ],
     }],
     deltagere: [
       { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
-      { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
-      { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, joinedAt: D_MED, kaldenavnSatAt: null },
+      { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, skelt: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
+      { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, skelt: true, joinedAt: D_MED, kaldenavnSatAt: null },
     ],
   };
   const dk = (ms) => new Date(ms).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -120,6 +120,41 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
     expect(advarsel).not.toContain('To veje');
     expect(screen.queryByTestId('dublet-tidslinje')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nulstil spil-navn' })).not.toBeInTheDocument();
+  });
+
+  it('grænsetilfældet — spil-navn lig ens EGET fælles navn, ingen parentes: rådet om parenteser vises IKKE (QC)', async () => {
+    // «ANNA» hos Anna og en anden «Anna» uden spil-navn: begge er F-rækker,
+    // ingen står med parentes. harKaldenavn er true for den ene, men det er
+    // ikke det, rådet handler om.
+    const r = [
+      { uid: 'a1', navn: 'ANNA', harKaldenavn: true, dublet: true, skelt: false, joinedAt: D_MED, kaldenavnSatAt: K_NAVN },
+      { uid: 'a2', navn: 'Anna', harKaldenavn: false, dublet: true, skelt: false, joinedAt: K_MED, kaldenavnSatAt: null },
+    ];
+    mockHent.mockResolvedValue({ ok: true, data: { ligaer: [{ id: 'L1', navn: 'Vennerne', ownerUid: 'a1', medlemmer: r }], deltagere: r } });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    const advarsel = screen.getByTestId('navne-dubletter').textContent;
+    expect(advarsel).not.toContain('Begge står med en parentes');
+    expect(advarsel).not.toContain('To veje');
+    expect(advarsel).toContain('kan ikke skelnes i stillingen');
+    expect(screen.queryByTestId('dublet-tidslinje')).not.toBeInTheDocument();
+  });
+
+  it('et skelt par OG et rent par i samme spil: begge råd vises, og tidslinjen viser kun det skelte par', async () => {
+    const r = [
+      ...MED_NAVNE.deltagere,
+      { uid: 'm1', navn: 'Martin', harKaldenavn: false, dublet: true, skelt: false, joinedAt: D_MED, kaldenavnSatAt: null },
+      { uid: 'm2', navn: 'Martin', harKaldenavn: false, dublet: true, skelt: false, joinedAt: K_MED, kaldenavnSatAt: null },
+    ];
+    mockHent.mockResolvedValue({ ok: true, data: { ligaer: [{ id: 'L1', navn: 'Vennerne', ownerUid: 'ejer', medlemmer: r }], deltagere: r } });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    const advarsel = screen.getByTestId('navne-dubletter').textContent;
+    expect(advarsel).toContain('Begge står med en parentes i stillingen');
+    expect(advarsel).toContain('To spillere har samme fælles navn i dette spil og kan ikke skelnes i stillingen.');
+    const tid = screen.getByTestId('dublet-tidslinje').textContent;
+    expect(tid).toContain('Tipkongen (Kurt)');
+    expect(tid).not.toContain('Martin');
   });
 
   it('«Nulstil spil-navn» står KUN ud for en spiller med kaldenavn', async () => {

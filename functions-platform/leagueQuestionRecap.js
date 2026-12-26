@@ -31,6 +31,7 @@ Form:
 - Er "sov" ikke tom: én kort, godmodig bemærkning om at de ikke fik svaret — aldrig mere end én sætning, aldrig hånlig.
 - Er "vindere" tom: konstatér varmt, at ingen ramte — uden at udpege nogen som dum.
 - "et tidligere medlem" er en spiller, der har forladt ligaen — omtal dem præcis sådan, uden navn og uden drama.
+- En parentes efter et navn er en del af navnet. Gengiv navnet præcis og kommentér ikke parentesen.
 - Find ALDRIG på svar, navne eller detaljer, der ikke står i fakta. Pointene tæller kun i ligaens interne stilling — nævn det ikke, medmindre det står i fakta.`;
 
 /**

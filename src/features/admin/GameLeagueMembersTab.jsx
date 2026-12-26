@@ -110,9 +110,14 @@ export default function GameLeagueMembersTab() {
   // sender joinedAt og kaldenavnSatAt for dublet-rækker). Deler to deres
   // FÆLLES navn, er der intet spil-navn at nulstille, og rådet om knappen
   // ville pege på noget, der ikke findes (QC).
+  // GATEN ER `skelt` (står rækken med en parentes?), ikke harKaldenavn: et
+  // spil-navn lig ens EGET fælles navn («ANNA» hos Anna) giver ingen parentes,
+  // og rådet «Begge står med en parentes» ville lyve (QC). Står der både et
+  // skelt par og et rent par i spillet, vises begge råd.
   const dubletter = (data?.deltagere || []).filter((d) => d.dublet);
   const harDubletter = dubletter.length > 0;
-  const dubletMedKaldenavn = dubletter.some((d) => d.harKaldenavn);
+  const skelte = dubletter.filter((d) => d.skelt);
+  const harUskelte = dubletter.some((d) => !d.skelt);
 
   if (loading) return <p style={{ color: 'var(--c-muted)' }}>Henter spil…</p>;
   if (!spil.length) return <p style={{ color: 'var(--c-muted)' }}>Der findes ingen spil endnu.</p>;
@@ -143,17 +148,20 @@ export default function GameLeagueMembersTab() {
 
       {!henter && harDubletter && (
         <p role="status" className="badge badge--red mb-2" style={{ display: 'inline-block' }} data-testid="navne-dubletter">
-          {dubletMedKaldenavn
-            ? '⚠ To spillere vises med samme navn i dette spil. Begge står med en parentes i stillingen: spil-navnet med det fælles navn, den anden som «(fælles navn)». To veje: nulstil spil-navnet (knappen «Nulstil spil-navn» ud for spilleren med spil-navn), eller bed spilleren uden spil-navn skifte sit fælles navn under Profil. Se, hvem der kom først:'
-            : '⚠ To spillere har samme fælles navn i dette spil og kan ikke skelnes i stillingen. Der er intet spil-navn at nulstille — bed en af dem vælge et spil-navn under «Navn og hold» i spillet.'}
-          {dubletMedKaldenavn && (
+          {skelte.length > 0 && '⚠ To spillere vises med samme navn i dette spil. Begge står med en parentes i stillingen: spil-navnet med det fælles navn, den anden som «(fælles navn)». To veje: nulstil spil-navnet (knappen «Nulstil spil-navn» ud for spilleren med spil-navn), eller bed spilleren uden spil-navn skifte sit fælles navn under Profil. Se, hvem der kom først:'}
+          {skelte.length > 0 && (
             <span style={{ display: 'block', marginTop: '0.3rem' }} data-testid="dublet-tidslinje">
-              {dubletter.map((d) => (
+              {skelte.map((d) => (
                 <span key={d.uid} style={{ display: 'block' }}>
                   {d.navn}: med i spillet siden {dato(d.joinedAt)}
                   {d.harKaldenavn ? `, spil-navn valgt ${dato(d.kaldenavnSatAt)}` : ', intet spil-navn'}
                 </span>
               ))}
+            </span>
+          )}
+          {harUskelte && (
+            <span style={{ display: 'block', marginTop: skelte.length > 0 ? '0.3rem' : 0 }}>
+              ⚠ To spillere har samme fælles navn i dette spil og kan ikke skelnes i stillingen. Der er intet spil-navn at nulstille — bed en af dem vælge et spil-navn under «Navn og hold» i spillet.
             </span>
           )}
         </p>

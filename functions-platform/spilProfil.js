@@ -60,8 +60,10 @@ const SPILNAVN_ERR = {
   // (Spilfører): med ét navnerum for hele platformen er «optaget» alene en
   // blindgyde for den, der hedder det samme som en anden.
   'faelles-optaget': ['already-exists', 'Navnet er allerede taget af en anden her. Tilføj fx et forbogstav: "Mads K."'],
-  // Forsøgsloftet (navneForsoegTilladt) — begge navne-callables.
-  'for-mange': ['resource-exhausted', 'For mange forsøg — prøv igen om lidt.'],
+  // Forsøgsloftet (navneForsoegTilladt) — begge navne-callables og alle spil
+  // deler tælleren, og vinduet er en time fra FØRSTE forsøg. «Om lidt» ville
+  // lyve for den, der prøver igen efter fem minutter (QC).
+  'for-mange': ['resource-exhausted', 'For mange forsøg — prøv igen om en time.'],
 };
 
 /** [httpCode, dansk besked] for en kastet fejl — ukendte bliver `internal`. */
@@ -116,10 +118,15 @@ const NAVN_RAA_MAKS = 200;
  * timen koster derfor højst ~900 læsninger pr. uid i timen, og ti er langt
  * mere, end nogen, der retter en tastefejl eller leder efter et ledigt navn,
  * bruger. BÅDE ok og fejl tæller — ellers kunne et script spørge «er navnet
- * taget?» i løkke uden at ramme noget. Tilstanden står i
- * users/{uid}.navneForsoeg = {start, antal} og skrives med Admin SDK.
- * (Feltet er klient-skrivbart, til reglerne låser navnefelterne — Security
- * har vurderet det som ligegyldigt i mellemtiden.)
+ * taget?» i løkke uden at ramme noget.
+ *
+ * TILSTANDEN STÅR I SIN EGEN SAMLING, navneForsoeg/{uid} = {start, antal},
+ * som kun Admin SDK kan læse og skrive (firestore.rules: `allow read, write:
+ * if false`, samme mønster som inviteAttempts). Den stod først på
+ * users/{uid}, men dér kan brugeren selv skrive ethvert felt, indtil reglerne
+ * låser navnefelterne — og en fremmed, ikke-godkendt konto nulstillede
+ * tælleren med én PATCH og fik 37 fulde scans ud af 40 kald (Security,
+ * kørt mod emulatoren). Her virker loftet fra dag ét.
  */
 const NAVN_FORSOEG_MAKS = 10;
 const NAVN_FORSOEG_VINDUE_MS = 60 * 60 * 1000;
@@ -142,15 +149,14 @@ function tjekRaatNavn(raa) {
 /**
  * Må uid'et forsøge igen? REN: returnerer {tilladt, ny}, hvor `ny` er den
  * tilstand, der skal skrives. Et vindue begynder ved første forsøg og varer
- * NAVN_FORSOEG_VINDUE_MS; et `start` i fremtiden (klient-skrevet) eller et
- * skævt `antal` regnes som intet vindue — ellers kunne en skæv værdi låse
- * brugeren ude for altid.
- * @param {object|null} userData – users/{uid}
+ * NAVN_FORSOEG_VINDUE_MS; et `start` i fremtiden eller et skævt `antal`
+ * regnes som intet vindue — ellers kunne en skæv værdi (fx efter et ur, der
+ * gik forkert) låse brugeren ude for altid.
+ * @param {{start?:unknown, antal?:unknown}|null} f – navneForsoeg/{uid}
  * @param {number} nowMs
  * @returns {{tilladt:boolean, ny:{start:number, antal:number}|null}}
  */
-function navneForsoegTilladt(userData, nowMs) {
-  const f = userData?.navneForsoeg;
+function navneForsoegTilladt(f, nowMs) {
   const start = somMs(f?.start);
   const antal = Number.isInteger(f?.antal) && f.antal > 0 ? f.antal : 0;
   const iVindue = start != null && nowMs >= start && nowMs - start < NAVN_FORSOEG_VINDUE_MS;
@@ -161,23 +167,17 @@ function navneForsoegTilladt(userData, nowMs) {
 
 /**
  * Tæl et forsøg (egen lille transaktion, FØR resten af kaldet), så også et
- * kald, der senere fejler, tæller. Kaster `for-mange` over loftet.
- *
- * MANGLER users-dokumentet, oprettes det her som {role:'player',
- * status:'pending', createdAt} — præcis det, reglerne lader enhver bruger
- * oprette selv. Ellers kunne en konto uden dokument kalde i løkke uden at
- * blive talt (hvert kald læser hele navnerummet). Et eksisterende dokuments
- * role og status røres aldrig.
+ * kald, der senere fejler, tæller. Kaster `for-mange` over loftet. Tælleren
+ * står i navneForsoeg/{uid} (se NAVN_FORSOEG_MAKS) — også for en konto uden
+ * users-dokument, så den tælles uden at noget oprettes i users.
  */
-async function taelNavneForsoeg(db, FieldValue, uid, nowMs, { opretHvisMangler = false } = {}) {
-  const ref = db.collection('users').doc(uid);
+async function taelNavneForsoeg(db, uid, nowMs) {
+  const ref = db.collection('navneForsoeg').doc(uid);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists && !opretHvisMangler) throw fejl('not-approved');
     const { tilladt, ny } = navneForsoegTilladt(snap.exists ? snap.data() : null, nowMs);
     if (!tilladt) throw fejl('for-mange');
-    if (snap.exists) tx.update(ref, { navneForsoeg: ny });
-    else tx.create(ref, { role: 'player', status: 'pending', createdAt: FieldValue.serverTimestamp(), navneForsoeg: ny });
+    tx.set(ref, ny);
   });
 }
 
@@ -260,7 +260,7 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
   // tage ansvaret for på væggen.
   const admin = maal !== uid;
   if (admin && (!erAdmin(caller) || ny !== '')) throw fejl('not-admin');
-  if (!admin) await taelNavneForsoeg(db, FieldValue, uid, nowMs);
+  if (!admin) await taelNavneForsoeg(db, uid, nowMs);
 
   const gameRef = db.collection('games').doc(gameId);
   const gameSnap = await gameRef.get();
@@ -409,10 +409,11 @@ const SPILLER_STI = /^games\/[^/]+\/players\/[^/]+$/;
  * («anders j» → «Anders J.»).
  *
  * RÆKKEFØLGEN ER BESLUTNINGER:
- * 1. Login, så den rå streng (før NFKC), så forsøgsloftet — som også opretter
- *    et manglende users-dokument (pending/player).
+ * 1. Login, så den rå streng (før NFKC), så forsøgsloftet (navneForsoeg/{uid},
+ *    tælles også for en konto uden users-dokument).
  * 2. Afviste brugere afvises. Pending er tilladt: navnet vælges før
- *    godkendelsen.
+ *    godkendelsen. MANGLER users-dokumentet, behandles kontoen som en
+ *    navneløs pending — dokumentet oprettes først sammen med navnet (trin 7).
  * 3. UÆNDRET FØR VALIDERING. Et gammelt navn, den nye validering ikke kunne
  *    godkende («Mads 🏅», «Bo  Thomsen»), kan altid «gemmes» uden ændring —
  *    ellers kunne en bruger ikke gemme sin profil uden at skifte navn.
@@ -421,7 +422,9 @@ const SPILLER_STI = /^games\/[^/]+\/players\/[^/]+$/;
  * 5. Pausen (NAVN_PAUSE_MS) på faellesNavnSatAt; første navn bremses ikke.
  * 6. Unikheden — sprunget over, når nøglen er den gamle.
  * 7. Skrivningen: præcis {displayName, faellesNavnSatAt}. role og status
- *    skrives aldrig her.
+ *    skrives aldrig på et eksisterende dokument. Mangler dokumentet, oprettes
+ *    det som {role:'player', status:'pending', createdAt} plus navnet — præcis
+ *    det, reglerne lader enhver bruger oprette selv.
  *
  * @param {object} db         Admin-Firestore (eller en fake med samme form)
  * @param {object} FieldValue
@@ -431,12 +434,13 @@ const SPILLER_STI = /^games\/[^/]+\/players\/[^/]+$/;
 async function saetFaellesNavnCore(db, FieldValue, { uid, navn, nowMs = Date.now() }) {
   if (!uid) throw fejl('unauthenticated');
   tjekRaatNavn(navn);
-  await taelNavneForsoeg(db, FieldValue, uid, nowMs, { opretHvisMangler: true });
+  await taelNavneForsoeg(db, uid, nowMs);
 
   const userRef = db.collection('users').doc(uid);
+  // Et manglende dokument er en navneløs pending (oprettes ved skrivningen).
   const lesBruger = (snap) => {
-    const u = snap.exists ? (snap.data() || {}) : null;
-    if (!u || u.status === 'rejected') throw fejl('not-approved');
+    const u = snap.exists ? (snap.data() || {}) : {};
+    if (u.status === 'rejected') throw fejl('not-approved');
     return u;
   };
   const bruger = lesBruger(await userRef.get());
@@ -469,8 +473,11 @@ async function saetFaellesNavnCore(db, FieldValue, { uid, navn, nowMs = Date.now
 
   return db.runTransaction(async (tx) => {
     // Status kan være skiftet til «afvist» siden læsningen ovenfor.
-    lesBruger(await tx.get(userRef));
-    tx.update(userRef, { displayName: ny, faellesNavnSatAt: nowMs });
+    const snap = await tx.get(userRef);
+    lesBruger(snap);
+    const navnFelter = { displayName: ny, faellesNavnSatAt: nowMs };
+    if (snap.exists) tx.update(userRef, navnFelter);
+    else tx.create(userRef, { role: 'player', status: 'pending', createdAt: FieldValue.serverTimestamp(), ...navnFelter });
     return { ok: true, displayName: ny };
   });
 }

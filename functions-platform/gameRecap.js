@@ -27,7 +27,7 @@ const { stadigMed, pulsFor, facitFase } = require('./puljeFacit');
 const { puljeKonfig } = require('./superligaScoring');
 const { puljeTipKomplet } = require('./gameScoring');
 const { visningsKort, spillerKort } = require('./spilProfil');
-const { navneNoegle, kaldenavnFejl } = require('./spilNavn');
+const { navneNoegle, kaldenavnFejl, umaerketNavn } = require('./spilNavn');
 
 // 'in' tager højst 30 værdier pr. forespørgsel.
 const IN_CHUNK = 30;
@@ -95,7 +95,11 @@ function somMs(v) {
  * - `fra` er det navn, ligaen sidst KENDTE (forrigeKaldenavn, se callablen);
  *   null der betyder det fælles navn — og det gør et forrige navn, callablen
  *   ikke kunne have godkendt (klient-skrevet før reglen), også.
- *   `til` er det nuværende viste navn.
+ *   `til` er det nuværende navn UDEN dublet-parentesen (umaerketNavn). Med
+ *   parentesen blev en F-række, der fik markøren, meldt som et skift
+ *   «Anna → Anna (fælles navn)», og «til lig faellesNavn = vendt tilbage»
+ *   ramte ikke længere (QC, bekræftet ved kørsel). Parentesen er et
+ *   visnings-skel mellem to rækker, ikke et navn, personen har valgt.
  * - Er fra og til samme navn (skiftet frem og tilbage, eller kun store/små
  *   bogstaver), er der intet at melde.
  * - Alt brugerskrevet renses (sanitizeName) — kaldenavnet er fri tekst.
@@ -114,11 +118,12 @@ function navneskiftFakta(medlemmer, visning, sidenMs, nowMs) {
     if (!v) continue;
     const forrige = typeof p.forrigeKaldenavn === 'string' && kaldenavnFejl(p.forrigeKaldenavn) === null
       ? p.forrigeKaldenavn : v.faellesNavn;
-    if (navneNoegle(forrige) === navneNoegle(v.navn)) continue;
+    const nu = umaerketNavn(v);
+    if (navneNoegle(forrige) === navneNoegle(nu)) continue;
     ud.push({
       faellesNavn: sanitizeName(v.faellesNavn),
       fra: sanitizeName(forrige),
-      til: sanitizeName(v.navn),
+      til: sanitizeName(nu),
     });
   }
   return ud;

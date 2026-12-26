@@ -305,8 +305,11 @@ async function hentLigaMedlemmer(db, { uid, gameId }) {
       // veje (QC): joinedAt for begge rækker og kaldenavnSatAt for den med
       // spil-navn, i ms (null = ukendt). joinedAt skrives igen, når en, der
       // har forladt spillet, vender tilbage (joinGame/redeem) — så er det
-      // seneste tilmelding, ikke den første.
+      // seneste tilmelding, ikke den første. `skelt`: står rækken med en
+      // parentes? Fladen gater sit råd på DET, ikke på harKaldenavn — et
+      // spil-navn lig ens eget fælles navn er en dublet uden parentes (QC).
       ...(v?.dublet ? {
+        skelt: !!v.skelt,
         joinedAt: somMs(p?.joinedAt),
         kaldenavnSatAt: v.harKaldenavn ? somMs(p?.kaldenavnSatAt) : null,
       } : {}),
