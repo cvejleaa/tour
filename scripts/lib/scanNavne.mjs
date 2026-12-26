@@ -25,21 +25,21 @@
 // at sætte createdAt til 1e300 (Security-fund, bekræftet i emulatoren).
 // Tidspunkter går derfor gennem `somMs`, som afviser alt uden for Date-rækken.
 //
-// REGLERNE GENTAGES IKKE. Nøglen, hvidlisten, reservationen og visningen
-// kommer fra src/lib/spilNavn.js. Tre ting findes IKKE dér endnu og står
-// derfor her, midlertidigt og kun til scannen:
-//   - FAELLES_NAVN_MAKS (40) — kommer i spilNavn.js med PR-B.
-//   - reservationen pr. ord (ejerens svar S2) — kommer i spilNavn.js med PR-B.
-//   - den symmetriske C (markøren «(fælles navn)») — kommer med PR-B.
-// Når PR-B er landet, skal de tre importeres herfra i stedet. Ellers måler
-// scannen en regel, serveren ikke håndhæver.
+// REGLERNE GENTAGES IKKE. Nøglen, hvidlisten, reservationen pr. ord
+// (reserveretPrOrd, ejerens svar S2), loftet for fælles navne
+// (FAELLES_NAVN_MAKS), markøren og den symmetriske visning (skelnDubletter)
+// kommer fra src/lib/spilNavn.js — samme regler, serveren håndhæver. Før PR-B
+// stod de tre sidste her som midlertidige kopier; nu importeres de (testen
+// kræver, at de er de samme funktioner, ikke kopier).
+// Én ting står stadig her: DEN AFSKAFFEDE delstrengs-regel (nøglen indeholder
+// «bot»/«runde»), kun for at tælle de navne, S2 frigav («frigives af S2»).
 // Den udvidede homoglyf-fold hører KUN til her. Den må aldrig flyttes ind i
 // navneNoegle: en ændring af nøglen er en migrering af navne-indekset.
 //
 // Kategorierne (planens §2, PR-0, med ejerens svar i §9):
 //   a  antal users, spil og players pr. spil (grundlaget for læsetal og loft)
 //   b  fælles navne, der fejler den kommende validering (S2: pr. ord), med
-//      grund. Navne, som KUN dagens delstrengs-regel ville afvise («Bo
+//      grund. Navne, som KUN den afskaffede delstrengs-regel ville afvise («Bo
 //      Thomsen»), står for sig som «frigives af S2» og tælles ikke med.
 //   b' fælles navne med tegn uden for hvidlisten, der med den udvidede fold
 //      giver samme nøgle som en andens fælles navn ELLER et kaldenavn i et
@@ -53,22 +53,24 @@
 // ---------------------------------------------------------------------------
 import {
   KALDENAVN_MIN,
+  FAELLES_NAVN_MAKS,
+  SKELT_FAELLES,
   normaliserKaldenavn,
   navneNoegle,
-  erReserveret,
+  reserveretPrOrd,
   kaldenavnFejl,
   faellesNavnAf,
   spilVisning,
   skelnDubletter,
 } from '../../src/lib/spilNavn.js';
 
-/** Midlertidig: kommer i spilNavn.js med PR-B (planens PR-2). */
-export const FAELLES_NAVN_MAKS = 40;
-/** Midlertidig: markøren fra den symmetriske C (planens C1). */
-export const SKELT_FAELLES = 'fælles navn';
+// Gen-eksporteret fra spilNavn.js (ikke kopier) — scan-testene bruger dem herfra.
+export { FAELLES_NAVN_MAKS, SKELT_FAELLES, reserveretPrOrd };
 
 // Fejlteksterne aflæses af kaldenavnFejl selv, så scannen ikke kopierer dem.
+// Et emoji har sin egen tekst (§11), men står lige så meget uden for hvidlisten.
 const BESKED_HVIDLISTE = kaldenavnFejl('abЖ');
+const BESKED_EMOJI = kaldenavnFejl('ab\u{1F3C5}');
 
 // Den største værdi, en Date kan bære (ECMAScript): ±8,64e15 ms.
 const MAKS_DATO_MS = 8.64e15;
@@ -108,7 +110,8 @@ const kodepunkt = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padSta
 export function fremmedeTegn(navn) {
   const ud = new Set();
   for (const c of normaliserKaldenavn(navn)) {
-    if (kaldenavnFejl(`xx-${c}`) === BESKED_HVIDLISTE) ud.add(kodepunkt(c));
+    const f = kaldenavnFejl(`xx-${c}`);
+    if (f === BESKED_HVIDLISTE || f === BESKED_EMOJI) ud.add(kodepunkt(c));
   }
   return [...ud];
 }
@@ -119,28 +122,11 @@ export function udenForHvidliste(navn) {
 }
 
 /**
- * Reservationen pr. ord (ejerens svar S2, 26/12 2026). Midlertidig her til
- * PR-B. Et navn er reserveret, når
- *   - hele nøglen er et af de eksakte reserverede navne (som i dag),
- *   - et ord har nøglen «bot» eller «botten», eller
- *   - navnet har både et ord «runde…» og et ord «bot…» (også i ét ord:
- *     «RundeBotten2», som delstrengs-reglen i dag fanger).
- * «Bo Thomsen» og «Bo T.» er tilladt.
+ * DEN AFSKAFFEDE delstrengs-regel for spil-navne (før S2): nøglen indeholder
+ * «bot» eller «runde». Står kun her for at tælle de navne, S2 frigav — den
+ * håndhæves ingen steder.
  */
-export function reserveretPrOrd(navn) {
-  const n = normaliserKaldenavn(navn);
-  const hel = navneNoegle(n);
-  if (!hel) return false;
-  // Den eksakte del af den nuværende regel: erReserveret på en nøgle uden bot/runde rammer kun de eksakte navne.
-  if (!hel.includes('bot') && !hel.includes('runde') && erReserveret(hel)) return true;
-  const ord = n.split(/[^\p{L}\p{N}]+/u).map(navneNoegle).filter(Boolean);
-  if (ord.some((o) => o === 'bot' || o === 'botten')) return true;
-  const runde = ord.some((o) => o.startsWith('runde'));
-  const bot = ord.some((o) => o.startsWith('bot') || (o.startsWith('runde') && o.slice(5).includes('bot')));
-  if (runde && bot) return true;
-  // De eksakte navne med bot/runde i («Runde-Botten», «Bot») er dækket ovenfor.
-  return false;
-}
+const afskaffetDelstreng = (noegle) => noegle.includes('bot') || noegle.includes('runde');
 
 /**
  * Grundene til, at et fælles navn fejler den KOMMENDE validering (S2: pr.
@@ -166,10 +152,10 @@ export function faellesNavnGrunde(navn) {
   return grunde;
 }
 
-/** Ville KUN dagens delstrengs-regel afvise navnet («Bo Thomsen»)? Det er de navne, S2 frigiver. */
+/** Ville KUN den afskaffede delstrengs-regel afvise navnet («Bo Thomsen»)? Det er de navne, S2 frigav. */
 export function kunDelstreng(navn) {
   const n = normaliserKaldenavn(navn);
-  return erReserveret(navneNoegle(n)) && !reserveretPrOrd(n);
+  return afskaffetDelstreng(navneNoegle(n)) && !reserveretPrOrd(n);
 }
 
 // Homoglyffer: tegn uden for hvidlisten, der ligner et tilladt bogstav.
@@ -207,38 +193,6 @@ export function udvidetNoegle(s) {
     .replace(/o\u0338/g, 'ø')
     .replace(/O\u0338/g, 'Ø');
   return navneNoegle(foldet);
-}
-
-/**
- * Den symmetriske C (planens C1), lokalt til scannen. I en gruppe med samme
- * nøgle deles rækkerne i K (eget kaldenavn med en anden nøgle end rækkens
- * fælles navn) og F (resten — også grænsetilfældet, hvor kaldenavnet har
- * samme nøgle som det fælles navn):
- *   K≥1, F≥1: K får «X (fælles navn hos personen)», F får «X (fælles navn)».
- *   K≥2, F=0: K får parentesen.
- *   K=0, F≥2: uændret, kun dublet.
- * Ingen række står ren i en blandet gruppe.
- */
-export function skelnSymmetrisk(visninger) {
-  const grupper = new Map();
-  const erK = (v) => v.harKaldenavn && navneNoegle(v.faellesNavn) !== navneNoegle(v.navn);
-  for (const v of visninger) {
-    const n = navneNoegle(v.navn);
-    if (!n) continue;
-    const g = grupper.get(n) || { antal: 0, k: 0 };
-    g.antal += 1;
-    if (erK(v)) g.k += 1;
-    grupper.set(n, g);
-  }
-  return visninger.map((v) => {
-    const g = grupper.get(navneNoegle(v.navn));
-    const dublet = !!g && g.antal > 1;
-    if (!dublet) return { ...v, dublet: false, skelt: false };
-    const f = g.antal - g.k;
-    if (erK(v)) return { ...v, dublet, skelt: true, navn: `${v.navn} (${v.faellesNavn})` };
-    if (g.k >= 1 && f >= 1) return { ...v, dublet, skelt: true, navn: `${v.navn} (${SKELT_FAELLES})` };
-    return { ...v, dublet, skelt: false };
-  });
 }
 
 const status = (u) => (typeof u?.status === 'string' && u.status ? u.status : 'ukendt');
@@ -361,8 +315,8 @@ export function scanNavne({ users = [], spil = [] } = {}) {
     const med = s.players.filter(erMed);
     const medUids = new Set(med.map((p) => p.uid));
     const raekker = med.map((p) => ({ uid: p.uid, ...spilVisning(p, brugere.get(p.uid), { fallback: 'Spiller' }) }));
-    const iDag = new Map(skelnDubletter(raekker).map((v) => [v.uid, v.navn]));
-    const efterC = new Map(skelnSymmetrisk(raekker).map((v) => [v.uid, v.navn]));
+    // Visningen, som stillingen viser den (symmetrisk siden PR-B).
+    const visning = new Map(skelnDubletter(raekker).map((v) => [v.uid, v.navn]));
     const spiller = new Map(med.map((p) => [p.uid, p]));
     // «Nulstil spil-navn» findes kun på en række i en liga (GameLeagueMembersTab) — derfor står ligaerne med.
     const ligaerAf = (p) => (Array.isArray(p?.leagueIds) ? p.leagueIds : [])
@@ -384,8 +338,8 @@ export function scanNavne({ users = [], spil = [] } = {}) {
         e.push({
           spil: s.id,
           spilNavn,
-          kaldenavn: { uid: r.uid, navn: r.navn, iDag: iDag.get(r.uid), efterC: efterC.get(r.uid), ...kaldenavnsholder(r.uid) },
-          faellesNavn: { uid: anden.uid, navn: dn, iDag: iDag.get(anden.uid), efterC: efterC.get(anden.uid) },
+          kaldenavn: { uid: r.uid, navn: r.navn, visning: visning.get(r.uid), ...kaldenavnsholder(r.uid) },
+          faellesNavn: { uid: anden.uid, navn: dn, visning: visning.get(anden.uid) },
         });
       }
       // f: en, der IKKE er med i spillet, har det fælles navn — en latent omvending.
@@ -494,7 +448,7 @@ export function formaterRapport(r, projekt = '?', { medNavne = false } = {}) {
     L.push(`    ${spilTekst(x.spil, x.spilNavn)}: kaldenavn hos ${k.uid}${N(k.navn)} / fælles navn hos ${x.faellesNavn.uid}${N(x.faellesNavn.navn)}`);
     L.push(`      ${k.uid}: kaldenavnSatAt ${tid(k.kaldenavnSatAt)}, ${ligaTekst(k.ligaer)}${k.forladt ? ', HAR FORLADT spillet' : ''}`);
     if (medNavne) {
-      L.push(`      i dag: ${q(k.iDag)} og ${q(x.faellesNavn.iDag)}  →  efter symmetrisk C: ${q(k.efterC)} og ${q(x.faellesNavn.efterC)}`);
+      L.push(`      vises som: ${q(k.visning)} og ${q(x.faellesNavn.visning)}`);
     }
   }
   L.push('');

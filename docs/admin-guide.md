@@ -310,7 +310,9 @@ vilje: afvisningen skal kunne følges op af en oprydning.
 
 En spiller kan have et **eget navn og en egen emoji i hvert spil** (fanen
 🙂 Navn og hold inde i spillet). Ingen andre kan vælge et navn, der er taget
-i spillet (heller ikke en andens fælles navn), og det vises
+i spillet, og ingen kan vælge et fælles navn, nogen på platformen bruger —
+heller ikke en, der ikke er med i spillet (en afvist brugers navn er ledigt).
+Navnet vises
 overalt i spillet: stilling, ligaer, ligavæg, «hvem tippede hvad»,
 Runde-Botten og mails om spillet. Her på fanen står **begge navne** —
 «Tipkongen (Anders J.)».
@@ -324,9 +326,14 @@ Runde-Botten og mails om spillet. Her på fanen står **begge navne** —
   kan ske, fordi tilmelding og det fælles navn (Min profil) ikke går gennem
   serveren. To slags:
   - **Den ene har et spil-navn** (fx en ny spiller hedder det samme som en
-    andens spil-navn): spillet skelner dem selv med det fælles navn i parentes
-    efter spil-navnet. Vil du rydde op, så nulstil spil-navnet — knappen står
-    ud for spilleren.
+    andens spil-navn): spillet skelner dem selv. Har to spillere samme navn,
+    får spil-navnet det fælles navn i parentes, og den anden står som
+    «Navn (fælles navn)» — ingen af dem står «ren», så ingen af dem ligner
+    originalen. Vil du rydde op, er der to veje: nulstil spil-navnet (knappen
+    ud for spilleren med spil-navn), eller bed spilleren uden spil-navn
+    skifte sit fælles navn under Profil. Advarslen øverst på fanen viser,
+    hvornår hver af dem kom med i spillet, og hvornår spil-navnet blev
+    valgt — så du kan se, hvem der kom først.
   - **Begge bruger deres fælles navn** (fx to, der hedder «Martin»): der er
     intet spil-navn at nulstille, og stillingen kan ikke skelne dem. Bed en af
     dem vælge et spil-navn under 🙂 Navn og hold.

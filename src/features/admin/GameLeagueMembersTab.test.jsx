@@ -39,6 +39,10 @@ beforeEach(() => {
 // NAVN PR. SPIL: serveren sender begge navne, dublet-markøren og
 // harKaldenavn. Fanen er admins nødbremse for et krænkende navn.
 describe('GameLeagueMembersTab — navne pr. spil', () => {
+  // Kurt tog spil-navnet, EFTER den anden var med i spillet — admin skal kunne se det.
+  const D_MED = Date.UTC(2026, 7, 1, 12);
+  const K_MED = Date.UTC(2026, 7, 10, 12);
+  const K_NAVN = Date.UTC(2026, 8, 3, 12);
   const MED_NAVNE = {
     ligaer: [{
       id: 'L1',
@@ -46,26 +50,48 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
       ownerUid: 'ejer',
       medlemmer: [
         { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
-        { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true },
-        { uid: 'd', navn: 'Tipkongen', harKaldenavn: false, dublet: true },
+        { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
+        { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, joinedAt: D_MED, kaldenavnSatAt: null },
       ],
     }],
     deltagere: [
       { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
-      { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true },
-      { uid: 'd', navn: 'Tipkongen', harKaldenavn: false, dublet: true },
+      { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true, joinedAt: K_MED, kaldenavnSatAt: K_NAVN },
+      { uid: 'd', navn: 'Tipkongen (fælles navn)', harKaldenavn: false, dublet: true, joinedAt: D_MED, kaldenavnSatAt: null },
     ],
   };
+  const dk = (ms) => new Date(ms).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: 'numeric' });
 
   it('viser begge navne og markerer dubletten — og advarer øverst', async () => {
     mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
     render(<GameLeagueMembersTab />);
     expect(await screen.findByText('Tipkongen (Kurt)')).toBeInTheDocument();
     expect(screen.getAllByText('dublet')).toHaveLength(2);
+    expect(screen.getAllByText('Tipkongen (fælles navn)').length).toBeGreaterThan(0);
     const advarsel = screen.getByTestId('navne-dubletter').textContent;
     expect(advarsel).toContain('To spillere vises med samme navn i dette spil.');
-    expect(advarsel).toContain('overvej at nulstille spil-navnet (knappen ud for spilleren)');
+    // VENDT (C4): rådet nævner BEGGE veje — ikke kun knappen ud for den ene spiller.
+    expect(advarsel).toContain('To veje: nulstil spil-navnet (knappen «Nulstil spil-navn» ud for spilleren med spil-navn), eller bed spilleren uden spil-navn skifte sit fælles navn under Profil.');
+    expect(advarsel).toContain('Begge står med en parentes i stillingen');
+    expect(advarsel).not.toContain('overvej at nulstille');
     expect(advarsel).not.toContain('intet spil-navn at nulstille');
+    // Hvem kom først: begge rækkers tilmelding, og hvornår spil-navnet blev valgt.
+    const tid = screen.getByTestId('dublet-tidslinje').textContent;
+    expect(tid).toContain(`Tipkongen (Kurt): med i spillet siden ${dk(K_MED)}, spil-navn valgt ${dk(K_NAVN)}`);
+    expect(tid).toContain(`Tipkongen (fælles navn): med i spillet siden ${dk(D_MED)}, intet spil-navn`);
+    expect(tid).not.toContain('ukendt');
+    // Kun dublet-rækkerne står i tidslinjen.
+    expect(tid).not.toContain('Anne');
+  });
+
+  it('et ukendt tidspunkt står som «ukendt» — ikke som «Invalid Date» eller 1970', async () => {
+    const uden = JSON.parse(JSON.stringify(MED_NAVNE));
+    for (const r of uden.deltagere) { delete r.joinedAt; r.kaldenavnSatAt = null; }
+    mockHent.mockResolvedValue({ ok: true, data: uden });
+    render(<GameLeagueMembersTab />);
+    const tid = (await screen.findByTestId('dublet-tidslinje')).textContent;
+    expect(tid).toContain('Tipkongen (Kurt): med i spillet siden ukendt, spil-navn valgt ukendt');
+    expect(tid).not.toMatch(/Invalid|1970/);
   });
 
   it('to med samme FÆLLES navn (intet kaldenavn): advarslen peger IKKE på en knap, der ikke findes (QC)', async () => {
@@ -91,7 +117,8 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
     expect(advarsel).toContain('To spillere har samme fælles navn i dette spil');
     expect(advarsel).toContain('Der er intet spil-navn at nulstille');
     expect(advarsel).toContain('«Navn og hold»');
-    expect(advarsel).not.toContain('overvej at nulstille');
+    expect(advarsel).not.toContain('To veje');
+    expect(screen.queryByTestId('dublet-tidslinje')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nulstil spil-navn' })).not.toBeInTheDocument();
   });
 

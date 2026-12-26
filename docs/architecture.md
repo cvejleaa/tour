@@ -34,6 +34,7 @@ mellem `src/lib/*.js` (ESM, browser) og `functions*/…js` (CommonJS, server).
 | `role` | `owner` \| `globalAdmin` \| `player` — kun ejeren ændrer den |
 | `status` | `pending` \| `approved` \| `rejected` |
 | `emailOptOut` | fravalg af mails |
+| `faellesNavnSatAt`, `navneForsoeg` | skrives kun af serveren: tidspunktet for sidste skift via callablen `saetFaellesNavn` (unikt fælles navn på hele platformen; endnu ikke kaldt af klienten) og forsøgsloftet `{start, antal}` for begge navne-callables (`functions-platform/spilProfil.js`) |
 
 Ingen e-mail her. Reglerne afviser feltet.
 

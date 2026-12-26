@@ -21,10 +21,14 @@
 // `forladt` BEHOLDER NAVNET. Arkivet består (forladSpil.js), og joinGame rører
 // ikke kaldenavnet, så hun får det tilbage, hvis hun vender tilbage. Derfor
 // siger fejlteksten «bruger eller har brugt».
+//
+// DET FÆLLES NAVN (saetFaellesNavnCore) bor her af samme grund: ét navnerum,
+// én nøgle (navneNoegle), én helper til «er navnet optaget?» (navnOptaget) og
+// ét forsøgsloft for begge callables.
 // ---------------------------------------------------------------------------
 
 const {
-  navneNoegle, kaldenavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter,
+  navneNoegle, kaldenavnFejl, faellesNavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter,
 } = require('./spilNavn');
 
 /**
@@ -49,6 +53,15 @@ const SPILNAVN_ERR = {
   // spillet, eller af en uden for ens egne ligaer — et navn, spilleren ikke
   // kan se nogen steder. «Optaget» alene ville lyde som en fejl (QC).
   'navn-optaget': ['already-exists', 'En anden spiller i {spil} bruger eller har brugt navnet — vælg et andet.'],
+  // Spil-navnet er lig nogens FÆLLES navn — måske en, der slet ikke er med i
+  // spillet. «… i {spil}» ville lyve, og navnet kan ikke ses i spillet.
+  'navn-optaget-faelles': ['already-exists', 'Navnet bruges af en anden spiller — vælg et andet.'],
+  // Det FÆLLES navn er taget (saetFaellesNavn). Teksten giver en vej frem
+  // (Spilfører): med ét navnerum for hele platformen er «optaget» alene en
+  // blindgyde for den, der hedder det samme som en anden.
+  'faelles-optaget': ['already-exists', 'Navnet er allerede taget af en anden her. Tilføj fx et forbogstav: "Mads K."'],
+  // Forsøgsloftet (navneForsoegTilladt) — begge navne-callables.
+  'for-mange': ['resource-exhausted', 'For mange forsøg — prøv igen om lidt.'],
 };
 
 /** [httpCode, dansk besked] for en kastet fejl — ukendte bliver `internal`. */
@@ -79,11 +92,37 @@ const erAdmin = (bruger) => bruger?.role === 'owner' || bruger?.role === 'global
 
 /**
  * Pause mellem to navneskift for samme spiller. Hvert kald læser HELE
- * players-samlingen plus users-dokumenterne (unikheden), så et script, der
- * kaldte i løkke, kunne drive spillets Firestore-forbrug op (Security-fund).
- * Ti sekunder mærker ingen, der retter en tastefejl.
+ * users-samlingen og spillets players (unikheden), så et script, der kaldte i
+ * løkke, kunne drive Firestore-forbruget op (Security-fund). Ti sekunder
+ * mærker ingen, der retter en tastefejl. Pausen bremser kun et FAKTISK skift;
+ * fejlforsøg bremses af forsøgsloftet nedenfor.
  */
 const NAVN_PAUSE_MS = 10_000;
+
+/**
+ * LOFT OVER DEN RÅ STRENG — før NFKC. NFKC kan gøre en streng op til 18
+ * gange længere (fx U+FDFA), og normaliseringen, hvidlisten og nøglen køres
+ * på hele strengen, før længden afvises. 200 er langt over begge lofter (24
+ * og 40), så intet navn, et menneske skriver, rammer det.
+ */
+const NAVN_RAA_MAKS = 200;
+
+/**
+ * FORSØGSLOFT pr. uid, begge navne-callables. Hvert kald læser hele
+ * users-samlingen plus players (saetSpilNavn: spillets; saetFaellesNavn: ALLE
+ * spils via collectionGroup). Navne-scannen talte 46 users og 44 players i
+ * produktion — 90 dokumenter pr. global scan (scripts/scan-navne.mjs,
+ * workflowet scan-navne.yml, run 52014041571, 26/12 2026). Ti forsøg i
+ * timen koster derfor højst ~900 læsninger pr. uid i timen, og ti er langt
+ * mere, end nogen, der retter en tastefejl eller leder efter et ledigt navn,
+ * bruger. BÅDE ok og fejl tæller — ellers kunne et script spørge «er navnet
+ * taget?» i løkke uden at ramme noget. Tilstanden står i
+ * users/{uid}.navneForsoeg = {start, antal} og skrives med Admin SDK.
+ * (Feltet er klient-skrivbart, til reglerne låser navnefelterne — Security
+ * har vurderet det som ligegyldigt i mellemtiden.)
+ */
+const NAVN_FORSOEG_MAKS = 10;
+const NAVN_FORSOEG_VINDUE_MS = 60 * 60 * 1000;
 
 /** Millisekunder fra tal/Timestamp — null, hvis feltet ikke kan læses. */
 function somMs(v) {
@@ -91,6 +130,86 @@ function somMs(v) {
   if (v && typeof v.toMillis === 'function') return v.toMillis();
   return null;
 }
+
+/**
+ * Den rå streng, FØR normaliseringen: en ikke-streng eller en streng over
+ * NAVN_RAA_MAKS afvises med bad-name (se NAVN_RAA_MAKS).
+ */
+function tjekRaatNavn(raa) {
+  if (typeof raa !== 'string' || raa.length > NAVN_RAA_MAKS) throw fejl('bad-name');
+}
+
+/**
+ * Må uid'et forsøge igen? REN: returnerer {tilladt, ny}, hvor `ny` er den
+ * tilstand, der skal skrives. Et vindue begynder ved første forsøg og varer
+ * NAVN_FORSOEG_VINDUE_MS; et `start` i fremtiden (klient-skrevet) eller et
+ * skævt `antal` regnes som intet vindue — ellers kunne en skæv værdi låse
+ * brugeren ude for altid.
+ * @param {object|null} userData – users/{uid}
+ * @param {number} nowMs
+ * @returns {{tilladt:boolean, ny:{start:number, antal:number}|null}}
+ */
+function navneForsoegTilladt(userData, nowMs) {
+  const f = userData?.navneForsoeg;
+  const start = somMs(f?.start);
+  const antal = Number.isInteger(f?.antal) && f.antal > 0 ? f.antal : 0;
+  const iVindue = start != null && nowMs >= start && nowMs - start < NAVN_FORSOEG_VINDUE_MS;
+  if (!iVindue) return { tilladt: true, ny: { start: nowMs, antal: 1 } };
+  if (antal >= NAVN_FORSOEG_MAKS) return { tilladt: false, ny: null };
+  return { tilladt: true, ny: { start, antal: antal + 1 } };
+}
+
+/**
+ * Tæl et forsøg (egen lille transaktion, FØR resten af kaldet), så også et
+ * kald, der senere fejler, tæller. Kaster `for-mange` over loftet.
+ *
+ * MANGLER users-dokumentet, oprettes det her som {role:'player',
+ * status:'pending', createdAt} — præcis det, reglerne lader enhver bruger
+ * oprette selv. Ellers kunne en konto uden dokument kalde i løkke uden at
+ * blive talt (hvert kald læser hele navnerummet). Et eksisterende dokuments
+ * role og status røres aldrig.
+ */
+async function taelNavneForsoeg(db, FieldValue, uid, nowMs, { opretHvisMangler = false } = {}) {
+  const ref = db.collection('users').doc(uid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists && !opretHvisMangler) throw fejl('not-approved');
+    const { tilladt, ny } = navneForsoegTilladt(snap.exists ? snap.data() : null, nowMs);
+    if (!tilladt) throw fejl('for-mange');
+    if (snap.exists) tx.update(ref, { navneForsoeg: ny });
+    else tx.create(ref, { role: 'player', status: 'pending', createdAt: FieldValue.serverTimestamp(), navneForsoeg: ny });
+  });
+}
+
+/**
+ * Er navne-nøglen optaget af en ANDEN? REN — kalderne vælger kredsen.
+ * Returnerer hvad den ramte: 'kaldenavn' (en andens spil-navn), 'faellesNavn'
+ * (en andens fælles navn) eller null.
+ *
+ * Springes over: `undtagUid` selv, players med `slettet === true` (en slettet
+ * konto frigiver navnet) og users med `status === 'rejected'` (afviste holder
+ * ikke navne — Afvis frigiver navnet; planens §5). Pending HOLDER navnet:
+ * ellers kunne to ventende få samme navn og begge blive godkendt.
+ * @param {{spillere?: Array<{uid:string, kaldenavn?:unknown, slettet?:unknown}>,
+ *          brugere?: Array<{uid:string, displayName?:unknown, status?:unknown}>,
+ *          noegle:string, undtagUid:string}} a
+ * @returns {'kaldenavn'|'faellesNavn'|null}
+ */
+function navnOptaget({ spillere = [], brugere = [], noegle, undtagUid }) {
+  if (!noegle) return null;
+  for (const p of spillere) {
+    if (p.uid === undtagUid || p.slettet === true) continue;
+    if (typeof p.kaldenavn === 'string' && navneNoegle(p.kaldenavn) === noegle) return 'kaldenavn';
+  }
+  for (const u of brugere) {
+    if (u.uid === undtagUid || u.status === 'rejected') continue;
+    if (typeof u.displayName === 'string' && navneNoegle(u.displayName) === noegle) return 'faellesNavn';
+  }
+  return null;
+}
+
+/** Dokumenter → [{...data, uid: id}] til navnOptaget (id'et vinder over et felt). */
+const somRaekker = (docs) => (docs || []).map((d) => ({ ...(d.data() || {}), uid: d.id }));
 
 /**
  * Sæt (eller ryd) et kaldenavn i ét spil. Kaster Error med en nøgle fra
@@ -101,11 +220,17 @@ function somMs(v) {
  * ÉT sted — se `admin`-grenen — så en mutation af den bliver rød.
  *
  * UNIKHED (QC B1). Afvis, hvis nøglen er lig en ANDEN spillers kaldenavn
- * ELLER fælles navn — ikke kun det effektive navn. Ellers kunne A tage
+ * ELLER nogens fælles navn — ikke kun det effektive navn. Ellers kunne A tage
  * «Anders», mens B (fælles navn «Anders») bar et andet kaldenavn, og B's
  * rydning ville bagefter give to «Anders». Eget fælles navn er tilladt.
- * Kredsen er alle ikke-slettede spillere i spillet, også dem, der har
- * forladt det: de beholder deres navn, hvis de vender tilbage.
+ * - Kaldenavnene: alle ikke-slettede spillere i spillet, også dem, der har
+ *   forladt det — de beholder deres navn, hvis de vender tilbage.
+ * - De fælles navne: ALLE ikke-afviste brugere på platformen, også dem, der
+ *   ikke er med i spillet. Ellers kunne et spil-navn tages på forhånd, før
+ *   personen med det fælles navn meldte sig til (QC + Security).
+ *
+ * FORSØGSLOFT. Spilleren selv tælles (navneForsoegTilladt); admins
+ * nulstilling læser intet navnerum og tælles ikke.
  *
  * NAVNESKIFT TIL RUNDE-BOTTEN. `forrigeKaldenavn` er det navn, ligaen sidst
  * KENDTE — ikke nødvendigvis det seneste. Skifter man to gange mellem to
@@ -124,8 +249,8 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
   // findes — vagten står her i stedet for at hvile på det (Security-fund).
   if (!gameId || typeof gameId !== 'string' || gameId.includes('/')) throw fejl('bad-input');
   const maal = maalUid || uid;
-  const raa = typeof kaldenavn === 'string' ? kaldenavn : '';
-  const ny = normaliserKaldenavn(raa);
+  tjekRaatNavn(kaldenavn);
+  const ny = normaliserKaldenavn(kaldenavn);
 
   const callerSnap = await db.collection('users').doc(uid).get();
   const caller = callerSnap.exists ? callerSnap.data() : null;
@@ -135,6 +260,7 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
   // tage ansvaret for på væggen.
   const admin = maal !== uid;
   if (admin && (!erAdmin(caller) || ny !== '')) throw fejl('not-admin');
+  if (!admin) await taelNavneForsoeg(db, FieldValue, uid, nowMs);
 
   const gameRef = db.collection('games').doc(gameId);
   const gameSnap = await gameRef.get();
@@ -166,23 +292,24 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
   }
   const nyNoegle = ny ? navneNoegle(ny) : '';
 
-  // Uden for transaktionen: de andres kaldenavne OG fælles navne. Det fælles
-  // navn er en fri klient-skrivning på users/{uid}, så ingen transaktion kan
-  // gøre det tjek atomart alligevel; kaldenavnene dækkes atomart af indekset.
+  // Uden for transaktionen: de andres kaldenavne i spillet og ALLE fælles
+  // navne. Det fælles navn er en fri klient-skrivning på users/{uid}, så ingen
+  // transaktion kan gøre det tjek atomart alligevel; kaldenavnene dækkes
+  // atomart af indekset. Læsningen: hele users + spillets players (se
+  // NAVN_FORSOEG_MAKS for tallene).
   if (nyNoegle) {
-    const spillerSnap = await gameRef.collection('players').get();
-    const andre = spillerSnap.docs.filter((d) => d.id !== maal && d.data()?.slettet !== true);
-    const brugerDocs = andre.length
-      ? await db.getAll(...andre.map((d) => db.collection('users').doc(d.id)))
-      : [];
-    const brugere = new Map(brugerDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
-    const optaget = andre.some((d) => {
-      const k = d.data()?.kaldenavn;
-      const dn = brugere.get(d.id)?.displayName;
-      return (typeof k === 'string' && navneNoegle(k) === nyNoegle)
-        || (typeof dn === 'string' && navneNoegle(dn) === nyNoegle);
+    const [spillerSnap, brugerSnap] = await Promise.all([
+      gameRef.collection('players').get(),
+      db.collection('users').get(),
+    ]);
+    const hvem = navnOptaget({
+      spillere: somRaekker(spillerSnap.docs),
+      brugere: somRaekker(brugerSnap.docs),
+      noegle: nyNoegle,
+      undtagUid: maal,
     });
-    if (optaget) throw fejl('navn-optaget', { spil });
+    if (hvem === 'kaldenavn') throw fejl('navn-optaget', { spil });
+    if (hvem === 'faellesNavn') throw fejl('navn-optaget-faelles');
   }
 
   const sidsteRecapAt = somMs(game.sidsteRecapAt);
@@ -261,10 +388,97 @@ async function nulstilSpilNavnCore(db, FieldValue, { uid, gameId, maalUid, nowMs
   return saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn: '', maalUid: maal, nowMs });
 }
 
+/** Stien games/{g}/players/{uid} — og ikke en anden samling, der også hedder «players». */
+const SPILLER_STI = /^games\/[^/]+\/players\/[^/]+$/;
+
+/**
+ * Sæt det FÆLLES navn (users/{uid}.displayName) — serverens vej til navnet,
+ * der står i hver stilling, hvor spilleren ikke har valgt et spil-navn. Kaster
+ * Error med en nøgle fra SPILNAVN_ERR.
+ *
+ * INERT INDTIL KLIENTEN SKIFTER. Ingen flade kalder callablen endnu; profilen
+ * og signup skriver stadig feltet direkte, til reglerne låser det. Navnet på
+ * Auth-kontoen (updateProfile) hører til klienten og røres ikke her.
+ *
+ * ÉT NAVNERUM FOR HELE PLATFORMEN (ejerens svar S1). Afvist, hvis nøglen er
+ * lig en ANDEN ikke-afvist brugers fælles navn eller en ANDEN spillers
+ * spil-navn i ET HVILKET SOM HELST spil (collectionGroup('players'), kun
+ * stierne games/{g}/players/{uid}). Slettede spillere og afviste brugere
+ * holder ikke navne (navnOptaget). Eksisterende dubletter må stå — man kan
+ * bare ikke skifte TIL et optaget navn. Egen gamle nøgle er altid tilladt
+ * («anders j» → «Anders J.»).
+ *
+ * RÆKKEFØLGEN ER BESLUTNINGER:
+ * 1. Login, så den rå streng (før NFKC), så forsøgsloftet — som også opretter
+ *    et manglende users-dokument (pending/player).
+ * 2. Afviste brugere afvises. Pending er tilladt: navnet vælges før
+ *    godkendelsen.
+ * 3. UÆNDRET FØR VALIDERING. Et gammelt navn, den nye validering ikke kunne
+ *    godkende («Mads 🏅», «Bo  Thomsen»), kan altid «gemmes» uden ændring —
+ *    ellers kunne en bruger ikke gemme sin profil uden at skifte navn.
+ *    Sammenligningen er på den NORMALISEREDE form (apostrof-folden indgår).
+ * 4. Tom streng og formatfejl (faellesNavnFejl) afvises.
+ * 5. Pausen (NAVN_PAUSE_MS) på faellesNavnSatAt; første navn bremses ikke.
+ * 6. Unikheden — sprunget over, når nøglen er den gamle.
+ * 7. Skrivningen: præcis {displayName, faellesNavnSatAt}. role og status
+ *    skrives aldrig her.
+ *
+ * @param {object} db         Admin-Firestore (eller en fake med samme form)
+ * @param {object} FieldValue
+ * @param {{uid:string, navn:unknown, nowMs?:number}} args
+ * @returns {Promise<{ok:true, displayName:string, uaendret?:boolean}>}
+ */
+async function saetFaellesNavnCore(db, FieldValue, { uid, navn, nowMs = Date.now() }) {
+  if (!uid) throw fejl('unauthenticated');
+  tjekRaatNavn(navn);
+  await taelNavneForsoeg(db, FieldValue, uid, nowMs, { opretHvisMangler: true });
+
+  const userRef = db.collection('users').doc(uid);
+  const lesBruger = (snap) => {
+    const u = snap.exists ? (snap.data() || {}) : null;
+    if (!u || u.status === 'rejected') throw fejl('not-approved');
+    return u;
+  };
+  const bruger = lesBruger(await userRef.get());
+  const nuvaerende = typeof bruger.displayName === 'string' ? bruger.displayName : '';
+  const ny = normaliserKaldenavn(navn);
+
+  if (ny && ny === normaliserKaldenavn(nuvaerende)) return { ok: true, displayName: nuvaerende, uaendret: true };
+
+  if (!ny) throw fejl('bad-name', { besked: 'Du skal have et navn.' });
+  const besked = faellesNavnFejl(ny);
+  if (besked) throw fejl('bad-name', { besked });
+
+  const sidstSat = somMs(bruger.faellesNavnSatAt);
+  if (sidstSat != null && nowMs >= sidstSat && nowMs - sidstSat < NAVN_PAUSE_MS) throw fejl('for-hurtigt');
+
+  const nyNoegle = navneNoegle(ny);
+  if (nyNoegle !== navneNoegle(nuvaerende)) {
+    const [brugerSnap, spillerSnap] = await Promise.all([
+      db.collection('users').get(),
+      db.collectionGroup('players').get(),
+    ]);
+    const hvem = navnOptaget({
+      spillere: spillerSnap.docs.filter((d) => SPILLER_STI.test(d.ref?.path || '')).map((d) => ({ ...(d.data() || {}), uid: d.id })),
+      brugere: somRaekker(brugerSnap.docs),
+      noegle: nyNoegle,
+      undtagUid: uid,
+    });
+    if (hvem) throw fejl('faelles-optaget');
+  }
+
+  return db.runTransaction(async (tx) => {
+    // Status kan være skiftet til «afvist» siden læsningen ovenfor.
+    lesBruger(await tx.get(userRef));
+    tx.update(userRef, { displayName: ny, faellesNavnSatAt: nowMs });
+    return { ok: true, displayName: ny };
+  });
+}
+
 /**
  * Viste navne for et sæt spillere i ÉT spil — REN, så kalderne kan genbruge
  * de dokumenter, de allerede har læst. Dubletter (samme nøgle blandt de
- * viste) får det fælles navn i parentes — se skelnDubletter.
+ * viste) skelnes med en parentes på begge rækker — se skelnDubletter.
  * @param {string[]} uids
  * @param {Map<string,object>} spillere – uid → players-data
  * @param {Map<string,object>} brugere  – uid → users-data
@@ -312,5 +526,7 @@ async function hentSpilVisning(db, gameId, uids, { fallback = 'Spiller' } = {}) 
 }
 
 module.exports = {
-  SPILNAVN_ERR, NAVN_PAUSE_MS, spilNavnFejl, tilHttpsFejl, saetSpilNavnCore, nulstilSpilNavnCore, visningsKort, spillerKort, hentSpilVisning,
+  SPILNAVN_ERR, NAVN_PAUSE_MS, NAVN_RAA_MAKS, NAVN_FORSOEG_MAKS, NAVN_FORSOEG_VINDUE_MS,
+  somMs, spilNavnFejl, tilHttpsFejl, navneForsoegTilladt, navnOptaget, saetSpilNavnCore, nulstilSpilNavnCore, saetFaellesNavnCore,
+  visningsKort, spillerKort, hentSpilVisning,
 };

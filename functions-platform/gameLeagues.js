@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 const { aktiveSpillere } = require('./forladSpil');
-const { hentSpilVisning, visningsKort, spillerKort } = require('./spilProfil');
+const { hentSpilVisning, visningsKort, spillerKort, somMs } = require('./spilProfil');
 const { beggeNavne } = require('./spilNavn');
 
 function normalizeCode(code) {
@@ -295,11 +295,21 @@ async function hentLigaMedlemmer(db, { uid, gameId }) {
   const visning = visningsKort([...uids], spillere, brugere, { fallback: 'Spiller' });
   const navnFor = (u) => {
     const v = visning.get(u);
+    const p = spillere.get(u);
     return {
       uid: u,
       navn: (beggeNavne(v) || 'Spiller').slice(0, 60),
       harKaldenavn: !!v?.harKaldenavn,
       dublet: !!v?.dublet,
+      // HVEM KOM FØRST — kun for en dublet, hvor admin skal vælge mellem to
+      // veje (QC): joinedAt for begge rækker og kaldenavnSatAt for den med
+      // spil-navn, i ms (null = ukendt). joinedAt skrives igen, når en, der
+      // har forladt spillet, vender tilbage (joinGame/redeem) — så er det
+      // seneste tilmelding, ikke den første.
+      ...(v?.dublet ? {
+        joinedAt: somMs(p?.joinedAt),
+        kaldenavnSatAt: v.harKaldenavn ? somMs(p?.kaldenavnSatAt) : null,
+      } : {}),
     };
   };
 

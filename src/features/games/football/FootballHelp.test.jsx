@@ -784,8 +784,10 @@ describe('guiden forklarer navn pr. spil', () => {
     const t = screen.getByTestId('hjaelp-spil-navn').textContent.replace(/\s+/g, ' ');
     expect(t).toContain('andet navn og en anden emoji i dette spil');
     // Løftet er det, serveren HOLDER (QC): ingen kan VÆLGE navnet — men en
-    // tilmelding kan give en dublet, og så står det fælles navn i parentes.
-    expect(t).toContain('Ingen andre her kan vælge det som spil-navn; får en anden senere det samme navn, vises dit fælles navn i parentes.');
+    // tilmelding kan give en dublet, og så får BEGGE rækker en parentes
+    // (symmetrisk skel). VENDT: før stod kun «vises dit fælles navn i parentes».
+    expect(t).toContain('Ingen andre her kan vælge det som spil-navn. Har to spillere samme navn, får spil-navnet det fælles navn i parentes, og den anden står som «Navn (fælles navn)».');
+    expect(t).not.toContain('vises dit fælles navn i parentes');
     expect(t).not.toContain('hedder en anden det samme i forvejen');
     expect(t).not.toContain('kan hedde det samme');
     expect(t).toContain('Vælger du intet, bruges navnet og avataren fra din profil');

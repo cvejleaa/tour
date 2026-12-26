@@ -49,8 +49,9 @@ export function rankStandings(players, usersById = {}) {
     };
   });
   // To viste rækker med samme navn (QC B2: tilmelding kan give en ny spiller
-  // samme fælles navn som et eksisterende kaldenavn) skelnes med det fælles
-  // navn i parentes. `navn` → `name`, som resten af fladen kender.
+  // samme fælles navn som et eksisterende kaldenavn) skelnes SYMMETRISK:
+  // spil-navnet får det fælles navn i parentes, rækken uden spil-navn står som
+  // «X (fælles navn)» (skelnDubletter). `navn` → `name`, som resten af fladen kender.
   const rows = skelnDubletter(raa).map(({ navn, ...r }) => ({ ...r, name: navn }));
 
   // Faldende efter point; ens point sorteres alfabetisk (dansk) for stabil orden.

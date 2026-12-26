@@ -153,6 +153,7 @@ Felterne betyder:
 Ufravigelige regler:
 - "points" betyder ALTID totalen; "roundPoints" betyder ALTID pointene i denne runde. Forveksl dem ALDRIG.
 - Feltnavnene er INTERNE: skriv ALDRIG "roundPoints", "standout" el.lign. i teksten — skriv naturligt dansk ("8 point i runden", "i alt 31 point").
+- En parentes efter et navn er en del af navnet. Gengiv navnet præcis og kommentér ikke parentesen.
 - Skriv kun at nogen "overhalede"/"tog førstepladsen", hvis "leadChanged" er true. Ellers kan du skrive at lederen "fører stadig".
 - Slut gerne med en lille optakt: mind om at tippe næste runde, hvis "nextRound" findes.
 
@@ -631,8 +632,9 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       .map((ids) => gameRef.collection('bets').where('matchId', 'in', ids).get()),
   ]);
   // NAVNET I SPILLET (kaldenavn), ellers det fælles — via den ene helper, så
-  // botten skriver det samme navn som stillingen. Dubletter får det fælles
-  // navn i parentes (skelnDubletter): regnet over alle aktive spillere, en
+  // botten skriver det samme navn som stillingen. Dubletter får en parentes
+  // (skelnDubletter, symmetrisk: «X (Anna)» og «X (fælles navn)» — prompten
+  // siger, at parentesen er en del af navnet): regnet over alle aktive spillere, en
   // overmængde af hver liga, så en dublet i ligaen aldrig slipper igennem.
   const brugere = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
   const spillerData = spillerKort(playersSnap.docs);
