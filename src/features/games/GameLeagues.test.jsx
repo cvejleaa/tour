@@ -195,3 +195,41 @@ describe('GameLeagues — liga-væggen og bottens navn', () => {
     expect(avatar).toHaveAttribute('data-name', '');
   });
 });
+
+// NAVN PR. SPIL: liga-tabellen viser det fælles navn som undertekst under et
+// spil-navn (ejerens 4b), og væggen navngiver afsenderen med SPILLETS navn
+// fra stillingen — ikke profilens.
+describe('GameLeagues — navne pr. spil', () => {
+  const besked = (over) => ({ id: 'm', text: 'Hej', createdAt: new Date(), ...over });
+  const STILLING = [
+    { uid: 'me', name: 'Tipkongen', faellesNavn: 'Mig', harKaldenavn: true, totalPoints: 5, rank: 1 },
+    { uid: 'bo', name: 'Bo', faellesNavn: 'Bo', harKaldenavn: false, totalPoints: 3, rank: 2 },
+  ];
+
+  it('liga-tabellen: spil-navnet med det fælles navn under — kun for den med spil-navn', () => {
+    mockLeagues.mockReturnValue({
+      leagues: [{ id: 'L1', name: 'Kontoret', ownerUid: 'anden', memberUids: ['me', 'bo'], code: 'AAA111' }],
+      loading: false, error: null,
+    });
+    mockStandings.mockReturnValue({ standings: STILLING, leagues: [], loading: false, error: null });
+    setup('/spil/sl?fane=ligaer&liga=L1');
+    const tabel = document.querySelector('table');
+    const raekker = [...tabel.querySelectorAll('tr')];
+    const mig = raekker.find((tr) => tr.textContent.includes('Tipkongen'));
+    expect(within(mig).getByTestId('faelles-navn')).toHaveTextContent('Mig');
+    const bo = raekker.find((tr) => tr.textContent.includes('Bo'));
+    expect(within(bo).queryByTestId('faelles-navn')).toBeNull();
+  });
+
+  it('væggen navngiver et medlem med navnet I SPILLET', () => {
+    mockStandings.mockReturnValue({ standings: STILLING, leagues: [], loading: false, error: null });
+    mockMessages.mockReturnValue({ loading: false, messages: [
+      besked({ id: 'k1', uid: 'bo', displayName: 'Bo', text: 'Hej' }),
+      besked({ id: 'k2', uid: 'me', displayName: 'Mig', text: 'Mit opslag' }),
+    ] });
+    setup('/spil/sl?fane=ligaer&liga=L1');
+    const li = screen.getByText('Mit opslag').closest('li');
+    expect(within(li).getByText('Tipkongen (dig)')).toBeInTheDocument();
+    expect(within(li).queryByText(/^Mig/)).toBeNull();
+  });
+});

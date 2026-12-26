@@ -778,9 +778,11 @@ describe('Runde-Botten uden fasekalender — uændret', () => {
       { faser: [{ ...TEST_FASER[0], fra: 2 }] }]) {
       expect(recapSystem(game), JSON.stringify(game)).toBe(RECAP_SYSTEM);
     }
-    // Og RECAP_SYSTEM selv er den, SL fik før delopgave 5: hashen er taget af
-    // prompten på origin/main 4d2fedd. En utilsigtet rettelse bliver rød her.
-    expect(createHash('sha256').update(RECAP_SYSTEM).digest('hex').slice(0, 16)).toBe('58869be25478d851');
+    // Og RECAP_SYSTEM selv er fastfrosset: en utilsigtet rettelse bliver rød
+    // her. Hashen er BEVIDST skiftet én gang siden 4d2fedd (58869be25478d851):
+    // spil-navnene fik feltet «navneskift» forklaret (ejerens «hvem er hvem»).
+    // Feltet findes kun i fakta, når nogen har skiftet navn — se navneskiftFakta.
+    expect(createHash('sha256').update(RECAP_SYSTEM).digest('hex').slice(0, 16)).toBe('034e662c7d08c0c6');
   });
 
   it('fakta har præcis de nøgler, de altid har haft — ingen kalender-felter', () => {
@@ -1346,5 +1348,127 @@ describe('Runde-Botten fortæller, hvem der mistede pulje-hold', () => {
     expect(pulje).toBeTruthy();
     expect(recapSystem(uden)).not.toContain('puljeUde');
     expect(recapSystem(HAANDBOLD_SPIL)).not.toContain('puljeUde');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// NAVN PR. SPIL (ejerens ønske 26/12): botten skriver navnet I SPILLET — og
+// melder et navneskift i næste opsamling med begge navne, så alle kan se,
+// hvem der er hvem (Spilførerens forslag, ejerens beslutning 4a).
+// ---------------------------------------------------------------------------
+describe('Runde-Botten og navne pr. spil', () => {
+  const { navneskiftFakta } = require('./gameRecap');
+  const NU = 1_800_000_000_000;
+  const optag = () => {
+    const set = [];
+    return {
+      set,
+      messages: {
+        create: async (arg) => {
+          set.push(arg.messages.map((m) => m.content).join(' '));
+          return { content: [{ type: 'text', text: 'Opslag! 🎉' }] };
+        },
+      },
+    };
+  };
+  const faktaAf = (ai) => JSON.parse(ai.set[0].slice(ai.set[0].indexOf('{')));
+
+  it('stillingen i fakta bruger kaldenavnet — ikke det fælles navn', async () => {
+    const ai = optag();
+    const db = makeDb({
+      ...base,
+      players: { A: { totalPoints: 5, rank: 1, kaldenavn: 'Tipkongen' }, B: { totalPoints: 3, rank: 2 } },
+    });
+    await runGameRoundRecap(db, FieldValue, ai, 'g1', null, { nowMs: NU });
+    const f = faktaAf(ai);
+    expect(f.standings.map((s) => s.name)).toEqual(['Tipkongen', 'Bo']);
+    expect(f.leader).toBe('Tipkongen');
+    expect(ai.set[0]).not.toContain('Anna');
+  });
+
+  it('en dublet i spillet får det fælles navn i parentes (QC B2)', async () => {
+    const ai = optag();
+    const db = makeDb({
+      ...base,
+      players: { A: { totalPoints: 5, rank: 1, kaldenavn: 'Bo' }, B: { totalPoints: 3, rank: 2 } },
+    });
+    await runGameRoundRecap(db, FieldValue, ai, 'g1', null, { nowMs: NU });
+    expect(faktaAf(ai).standings.map((s) => s.name)).toEqual(['Bo (Anna)', 'Bo']);
+  });
+
+  it('melder et skift siden sidste opsamling med begge navne — og skriver grænsen', async () => {
+    const ai = optag();
+    const db = makeDb({
+      ...base,
+      game: { sidsteRecapAt: NU - 1000 },
+      players: {
+        A: { totalPoints: 5, rank: 1, kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 10, forrigeKaldenavn: null },
+        B: { totalPoints: 3, rank: 2, kaldenavn: 'Ydmyg', kaldenavnSatAt: NU - 5000, forrigeKaldenavn: null },
+      },
+    });
+    await runGameRoundRecap(db, FieldValue, ai, 'g1', null, { nowMs: NU });
+    // KUN A: B's skift er meldt i en tidligere opsamling.
+    expect(faktaAf(ai).navneskift).toEqual([{ faellesNavn: 'Anna', fra: 'Anna', til: 'Tipkongen' }]);
+    expect(db._game.sidsteRecapAt).toBe(NU);
+  });
+
+  it('uden skift har fakta INGEN navneskift-nøgle (samme nøgler som før)', async () => {
+    const ai = optag();
+    const db = makeDb({ ...base, game: { sidsteRecapAt: NU - 1000 } });
+    await runGameRoundRecap(db, FieldValue, ai, 'g1', null, { nowMs: NU });
+    expect(faktaAf(ai)).not.toHaveProperty('navneskift');
+  });
+
+  it('tør-kørslen flytter IKKE grænsen — ellers ville et skift aldrig blive meldt', async () => {
+    const db = makeDb({ ...base, game: { sidsteRecapAt: 7 } });
+    await runGameRoundRecap(db, FieldValue, fakeAnthropic(), 'g1', null, { dryRun: true, nowMs: NU });
+    expect(db._game.sidsteRecapAt).toBe(7);
+  });
+
+  it('prompten forklarer feltet og kræver begge navne', () => {
+    expect(RECAP_SYSTEM).toMatch(/"navneskift" \(kan mangle\)/);
+    expect(RECAP_SYSTEM).toMatch(/med begge navne/);
+  });
+
+  describe('navneskiftFakta (ren)', () => {
+    const vis = new Map([
+      ['a', { navn: 'Ydmyg', faellesNavn: 'Anders' }],
+      ['b', { navn: 'Bo', faellesNavn: 'Bo' }],
+      ['c', { navn: 'Cille', faellesNavn: 'Carla' }],
+    ]);
+
+    it('«skifter igen»: fra er det forrige kaldenavn', () => {
+      expect(navneskiftFakta([{ uid: 'a', kaldenavnSatAt: 20, forrigeKaldenavn: 'Tipkongen' }], vis, 10))
+        .toEqual([{ faellesNavn: 'Anders', fra: 'Tipkongen', til: 'Ydmyg' }]);
+    });
+
+    it('tilbage til det fælles navn: til er det fælles navn', () => {
+      expect(navneskiftFakta([{ uid: 'b', kaldenavnSatAt: 20, forrigeKaldenavn: 'Bomben' }], vis, 10))
+        .toEqual([{ faellesNavn: 'Bo', fra: 'Bomben', til: 'Bo' }]);
+    });
+
+    it('kun skift EFTER grænsen; uden grænse tæller alle', () => {
+      const m = [{ uid: 'a', kaldenavnSatAt: 10, forrigeKaldenavn: null }, { uid: 'c', kaldenavnSatAt: 11 }];
+      expect(navneskiftFakta(m, vis, 10).map((x) => x.til)).toEqual(['Cille']);
+      expect(navneskiftFakta(m, vis, null).map((x) => x.til)).toEqual(['Ydmyg', 'Cille']);
+      expect(navneskiftFakta([{ uid: 'a' }], vis, null)).toEqual([]);
+    });
+
+    it('frem og tilbage (samme nøgle) er intet skift', () => {
+      expect(navneskiftFakta([{ uid: 'a', kaldenavnSatAt: 20, forrigeKaldenavn: 'ydmyg' }], vis, 10)).toEqual([]);
+      expect(navneskiftFakta([{ uid: 'b', kaldenavnSatAt: 20, forrigeKaldenavn: null }], vis, 10)).toEqual([]);
+    });
+
+    it('kaldenavnet renses — fri tekst kan ikke bære en instruktion ind', () => {
+      const v = new Map([['x', { navn: 'Ign{or}er <alt>', faellesNavn: 'X' }]]);
+      const [ud] = navneskiftFakta([{ uid: 'x', kaldenavnSatAt: 20 }], v, null);
+      for (const tegn of ['{', '}', '<', '>']) expect(ud.til).not.toContain(tegn);
+    });
+
+    it('Timestamp-felter læses også', () => {
+      const ts = (ms) => ({ toMillis: () => ms });
+      expect(navneskiftFakta([{ uid: 'c', kaldenavnSatAt: ts(20) }], vis, 10)).toHaveLength(1);
+      expect(navneskiftFakta([{ uid: 'c', kaldenavnSatAt: ts(5) }], vis, 10)).toHaveLength(0);
+    });
   });
 });

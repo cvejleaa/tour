@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Avatar from '../../components/Avatar';
+import NavnMedFaellesNavn from './FaellesNavn';
 import { useAuth } from '../../context/AuthContext';
 import { useVisibleGameStandings } from './useVisibleGameStandings';
 import { rankDelta, ligaRanking } from './gameStandings';
@@ -492,7 +493,9 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
               uid={r.uid} name={r.name} emoji={r.emoji} favoriteTeam={r.favoriteTeam}
               klubFarver={klubFarver(r.favoriteTeam)} size={26}
             />
-            <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={toggleUid} />
+            <NavnMedFaellesNavn r={r}>
+              <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={toggleUid} />
+            </NavnMedFaellesNavn>
             {isMe && <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}> (dig)</span>}
           </span>
         </td>
@@ -759,7 +762,9 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
                 uid={r.uid} name={r.name} emoji={r.emoji} favoriteTeam={r.favoriteTeam}
                 klubFarver={klubFarver(r.favoriteTeam)} size={r.rank === 1 ? 44 : 34}
               />
-              <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={toggleUid} className="link-btn podium__name" />
+              <NavnMedFaellesNavn r={r}>
+                <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={toggleUid} className="link-btn podium__name" />
+              </NavnMedFaellesNavn>
               <span className="podium__pts">
                 {visning === 'runde' ? rundeTal(r.rundePoint) : formatPoints(r.totalPoints)} p
               </span>

@@ -1,0 +1,253 @@
+'use strict';
+// ---------------------------------------------------------------------------
+// spilProfil.js — navn PR. SPIL: callablen, der ejer kaldenavnet, og
+// serverens ene vej til at slå spillernes viste navne op.
+//
+// HVORFOR EN CALLABLE OG IKKE EN REGEL. Navnet skal være unikt i spillet, og
+// rules kan ikke spørge «er navnet taget?». Derfor skriver KUN serveren
+// players/{uid}.kaldenavn (reglerne forbyder klienten feltet), og unikheden
+// holdes af ét indeks-dokument pr. navn: games/{g}/navne/{nøgle} = {uid, satAt}.
+// To samtidige krav på samme navn rammer samme dokument, og Firestore lader
+// det ene forsøg tage om — det ser så navnet som taget. Samme idiom som bets'
+// entydige dokument-id: «præcis én af slagsen» er et id, ikke et tjek.
+//
+// DOVEN FRIGIVELSE. Ingen trigger rydder indekset op. Et indeks-dokument er
+// kun gyldigt, hvis holderens players-dokument findes, ikke er `slettet`, og
+// stadig bærer et kaldenavn med samme nøgle. Alt andet tæller som ledigt ved
+// næste krav. Admin kan derfor fjerne et krænkende navn med «Nulstil
+// spil-navn» (eller ved at slette ÉT felt i konsollen).
+//
+// `forladt` BEHOLDER NAVNET. Arkivet består (forladSpil.js), og joinGame rører
+// ikke kaldenavnet, så hun får det tilbage, hvis hun vender tilbage. Derfor
+// siger fejlteksten «bruger eller har brugt».
+// ---------------------------------------------------------------------------
+
+const {
+  navneNoegle, kaldenavnFejl, normaliserKaldenavn, spilVisning, skelnDubletter,
+} = require('./spilNavn');
+
+/**
+ * Fejlkoderne, kernen kaster, oversat til HttpsError-kode + dansk besked.
+ * Bor HER (ikke i index.js), så en test kan holde listen op mod de throws,
+ * der faktisk findes i filen. «{spil}» udfyldes af `spilNavnFejl`.
+ */
+const SPILNAVN_ERR = {
+  unauthenticated: ['unauthenticated', 'Log ind for at vælge et navn.'],
+  'bad-input': ['invalid-argument', 'Mangler spil-id.'],
+  'not-approved': ['permission-denied', 'Din bruger er ikke godkendt.'],
+  'not-admin': ['permission-denied', 'Kun en administrator kan nulstille en andens spil-navn.'],
+  'no-game': ['not-found', 'Spillet findes ikke.'],
+  'not-player': ['failed-precondition', 'Du deltager ikke i spillet.'],
+  'no-target': ['not-found', 'Spilleren findes ikke i spillet.'],
+  // Beskeden kommer fra kaldenavnFejl (err.besked) — samme tekst som fladen.
+  'bad-name': ['invalid-argument', 'Navnet er ikke gyldigt.'],
+  // «bruger eller har brugt»: navnet kan holdes af en, der har forladt
+  // spillet, eller af en uden for ens egne ligaer — et navn, spilleren ikke
+  // kan se nogen steder. «Optaget» alene ville lyde som en fejl (QC).
+  'navn-optaget': ['already-exists', 'En anden spiller i {spil} bruger eller har brugt navnet — vælg et andet.'],
+};
+
+/** [httpCode, dansk besked] for en kastet fejl — ukendte bliver `internal`. */
+function spilNavnFejl(err) {
+  const post = SPILNAVN_ERR[err?.message];
+  if (!post) return ['internal', 'Kunne ikke gemme navnet.'];
+  const [kode, tekst] = post;
+  if (err.message === 'bad-name' && err.besked) return [kode, err.besked];
+  return [kode, tekst.replace('{spil}', err.spil || 'spillet')];
+}
+
+function fejl(kode, ekstra = {}) {
+  return Object.assign(new Error(kode), ekstra);
+}
+
+const erAdmin = (bruger) => bruger?.role === 'owner' || bruger?.role === 'globalAdmin';
+
+/** Millisekunder fra tal/Timestamp — null, hvis feltet ikke kan læses. */
+function somMs(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (v && typeof v.toMillis === 'function') return v.toMillis();
+  return null;
+}
+
+/**
+ * Sæt (eller ryd) et kaldenavn i ét spil. Kaster Error med en nøgle fra
+ * SPILNAVN_ERR.
+ *
+ * Én kerne for BEGGE veje: spilleren selv (maalUid udeladt) og admins
+ * «Nulstil spil-navn» (maalUid = en anden, kaldenavn = ''). Adgangen afgøres
+ * ÉT sted — se `admin`-grenen — så en mutation af den bliver rød.
+ *
+ * UNIKHED (QC B1). Afvis, hvis nøglen er lig en ANDEN spillers kaldenavn
+ * ELLER fælles navn — ikke kun det effektive navn. Ellers kunne A tage
+ * «Anders», mens B (fælles navn «Anders») bar et andet kaldenavn, og B's
+ * rydning ville bagefter give to «Anders». Eget fælles navn er tilladt.
+ * Kredsen er alle ikke-slettede spillere i spillet, også dem, der har
+ * forladt det: de beholder deres navn, hvis de vender tilbage.
+ *
+ * NAVNESKIFT TIL RUNDE-BOTTEN. `forrigeKaldenavn` er det navn, ligaen sidst
+ * KENDTE — ikke nødvendigvis det seneste. Skifter man to gange mellem to
+ * opsamlinger, har ligaen aldrig set mellemnavnet, så forrige bevares, til
+ * botten har meldt skiftet (games/{g}.sidsteRecapAt). null = det fælles navn.
+ *
+ * @param {object} db         Admin-Firestore (eller en fake med samme form)
+ * @param {object} FieldValue
+ * @param {{uid:string, gameId:string, kaldenavn:string, maalUid?:string, nowMs?:number}} args
+ * @returns {Promise<{ok:true, kaldenavn:string|null, uaendret?:boolean}>}
+ */
+async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUid = null, nowMs = Date.now() }) {
+  if (!uid) throw fejl('unauthenticated');
+  if (!gameId || typeof gameId !== 'string') throw fejl('bad-input');
+  const maal = maalUid || uid;
+  const raa = typeof kaldenavn === 'string' ? kaldenavn : '';
+  const ny = normaliserKaldenavn(raa);
+
+  const callerSnap = await db.collection('users').doc(uid).get();
+  const caller = callerSnap.exists ? callerSnap.data() : null;
+  if (!caller || caller.status !== 'approved') throw fejl('not-approved');
+  // ÉN VAGT: en anden end en selv kræver admin — og admin kan kun NULSTILLE.
+  // Et navn, admin satte på en spiller, ville være et øgenavn, ingen kan
+  // tage ansvaret for på væggen.
+  const admin = maal !== uid;
+  if (admin && (!erAdmin(caller) || ny !== '')) throw fejl('not-admin');
+
+  const gameRef = db.collection('games').doc(gameId);
+  const gameSnap = await gameRef.get();
+  if (!gameSnap.exists) throw fejl('no-game');
+  const game = gameSnap.data() || {};
+  const spil = typeof game.name === 'string' && game.name ? game.name : 'spillet';
+
+  const playerRef = gameRef.collection('players').doc(maal);
+  const playerSnap = await playerRef.get();
+  const player = playerSnap.exists ? playerSnap.data() : null;
+  if (!player || player.slettet === true) throw fejl(admin ? 'no-target' : 'not-player');
+  // Spilleren selv skal være AKTIV deltager (samme gate som erAktivDeltager i
+  // reglerne). Admin må nulstille også en, der har forladt spillet — det
+  // krænkende navn står stadig i de gamle opslag og i arkivet.
+  if (!admin && player.forladt === true) throw fejl('not-player');
+
+  if (ny) {
+    const besked = kaldenavnFejl(ny);
+    if (besked) throw fejl('bad-name', { besked });
+  }
+  const nyNoegle = ny ? navneNoegle(ny) : '';
+
+  // Uden for transaktionen: de andres kaldenavne OG fælles navne. Det fælles
+  // navn er en fri klient-skrivning på users/{uid}, så ingen transaktion kan
+  // gøre det tjek atomart alligevel; kaldenavnene dækkes atomart af indekset.
+  if (nyNoegle) {
+    const spillerSnap = await gameRef.collection('players').get();
+    const andre = spillerSnap.docs.filter((d) => d.id !== maal && d.data()?.slettet !== true);
+    const brugerDocs = andre.length
+      ? await db.getAll(...andre.map((d) => db.collection('users').doc(d.id)))
+      : [];
+    const brugere = new Map(brugerDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+    const optaget = andre.some((d) => {
+      const k = d.data()?.kaldenavn;
+      const dn = brugere.get(d.id)?.displayName;
+      return (typeof k === 'string' && navneNoegle(k) === nyNoegle)
+        || (typeof dn === 'string' && navneNoegle(dn) === nyNoegle);
+    });
+    if (optaget) throw fejl('navn-optaget', { spil });
+  }
+
+  const sidsteRecapAt = somMs(game.sidsteRecapAt);
+
+  return db.runTransaction(async (tx) => {
+    // ALLE læsninger før skrivningerne (Firestores transaktionsregel).
+    const pSnap = await tx.get(playerRef);
+    const p = pSnap.exists ? pSnap.data() : null;
+    if (!p || p.slettet === true) throw fejl(admin ? 'no-target' : 'not-player');
+    const gammel = typeof p.kaldenavn === 'string' ? p.kaldenavn : '';
+    if (gammel === ny) return { ok: true, kaldenavn: ny || null, uaendret: true };
+    const gammelNoegle = navneNoegle(gammel);
+
+    const navneCol = gameRef.collection('navne');
+    let nyRef = null;
+    if (nyNoegle) {
+      nyRef = navneCol.doc(nyNoegle);
+      const idx = await tx.get(nyRef);
+      const holder = idx.exists ? idx.data()?.uid : null;
+      if (holder && holder !== maal) {
+        const hSnap = await tx.get(gameRef.collection('players').doc(holder));
+        const h = hSnap.exists ? hSnap.data() : null;
+        const gyldig = !!h && h.slettet !== true && navneNoegle(h.kaldenavn) === nyNoegle;
+        if (gyldig) throw fejl('navn-optaget', { spil });
+      }
+    }
+    // Det gamle indeks slettes kun, hvis det peger på MIG — et forældet
+    // dokument, en anden siden har overtaget, er hans nu.
+    let gammelRef = null;
+    if (gammelNoegle && gammelNoegle !== nyNoegle) {
+      const ref = navneCol.doc(gammelNoegle);
+      const g = await tx.get(ref);
+      if (g.exists && g.data()?.uid === maal) gammelRef = ref;
+    }
+
+    if (nyRef) tx.set(nyRef, { uid: maal, satAt: nowMs });
+    if (gammelRef) tx.delete(gammelRef);
+
+    const forrigeSatAt = somMs(p.kaldenavnSatAt);
+    const meldt = forrigeSatAt == null || (sidsteRecapAt != null && forrigeSatAt <= sidsteRecapAt);
+    const opdatering = {
+      kaldenavn: ny || FieldValue.delete(),
+      kaldenavnSatAt: nowMs,
+    };
+    if (meldt) opdatering.forrigeKaldenavn = gammel || null;
+    tx.update(playerRef, opdatering);
+    return { ok: true, kaldenavn: ny || null };
+  });
+}
+
+/**
+ * Viste navne for et sæt spillere i ÉT spil — REN, så kalderne kan genbruge
+ * de dokumenter, de allerede har læst. Dubletter (samme nøgle blandt de
+ * viste) får det fælles navn i parentes — se skelnDubletter.
+ * @param {string[]} uids
+ * @param {Map<string,object>} spillere – uid → players-data
+ * @param {Map<string,object>} brugere  – uid → users-data
+ * @param {{fallback?:string}} [o]
+ * @returns {Map<string, {navn:string, emoji:string|null, faellesNavn:string, harKaldenavn:boolean, dublet:boolean, skelt:boolean}>}
+ */
+function visningsKort(uids, spillere, brugere, { fallback = 'Spiller' } = {}) {
+  const liste = (uids || []).map((u) => ({
+    uid: u, ...spilVisning(spillere.get(u), brugere.get(u), { fallback }),
+  }));
+  return new Map(skelnDubletter(liste).map((v) => [v.uid, v]));
+}
+
+/**
+ * players-dokumenterne fra en læsning, som Map uid → data. Tolerant over for
+ * et dokument uden data (samme greb som aktiveSpillere).
+ */
+function spillerKort(docs) {
+  return new Map((docs || []).map((d) => [d.id, typeof d.data === 'function' ? (d.data() || {}) : {}]));
+}
+
+/**
+ * Den ene server-vej til viste navne: ét getAll over players- og
+ * users-dokumenterne → visningsKort. Erstatter de syv kopier af
+ * `getAll(users…) → brugere`, der hver slog `displayName` op selv.
+ * @returns {Promise<Map<string, object>>}
+ */
+async function hentSpilVisning(db, gameId, uids, { fallback = 'Spiller' } = {}) {
+  const unikke = [...new Set((uids || []).filter((u) => typeof u === 'string' && u))];
+  if (unikke.length === 0) return new Map();
+  const gameRef = db.collection('games').doc(gameId);
+  const docs = await db.getAll(
+    ...unikke.map((u) => gameRef.collection('players').doc(u)),
+    ...unikke.map((u) => db.collection('users').doc(u)),
+  );
+  const spillere = new Map();
+  const brugere = new Map();
+  unikke.forEach((u, i) => {
+    const p = docs[i];
+    const b = docs[unikke.length + i];
+    if (p?.exists) spillere.set(u, p.data());
+    if (b?.exists) brugere.set(u, b.data());
+  });
+  return visningsKort(unikke, spillere, brugere, { fallback });
+}
+
+module.exports = {
+  SPILNAVN_ERR, spilNavnFejl, saetSpilNavnCore, visningsKort, spillerKort, hentSpilVisning,
+};

@@ -63,6 +63,10 @@ export function useGames() {
   // Spil, jeg har forladt (arkivet ligger der): kortet under "Åbne spil" skal
   // sige "Vend tilbage", ikke "Deltag" — det er to forskellige løfter.
   const [myForladt, setMyForladt] = useState(() => new Set());
+  // Mit navn og min avatar PR. SPIL (kaldenavn/spilAvatar) — fra SAMME
+  // snapshot som medlemskabet, så profilsiden kan liste spil-navnene uden en
+  // ny forespørgsel. gameId → { kaldenavn, spilAvatar } (null, hvis ikke valgt).
+  const [myNavne, setMyNavne] = useState({});
   const [gamesLoading, setGamesLoading] = useState(true);
   const [membershipLoading, setMembershipLoading] = useState(true);
 
@@ -100,6 +104,7 @@ export function useGames() {
       setMyGameIds(new Set());
       setMyPoints({});
       setMyForladt(new Set());
+      setMyNavne({});
       setMembershipLoading(false);
       return undefined;
     }
@@ -107,6 +112,7 @@ export function useGames() {
     const present = new Map(); // gameId -> boolean (er jeg medlem?)
     const points = new Map(); // gameId -> totalPoints
     const forladt = new Set();
+    const navne = new Map(); // gameId -> { kaldenavn, spilAvatar }
     let settled = 0;
     const recompute = () => {
       setMyGameIds(new Set(
@@ -114,6 +120,7 @@ export function useGames() {
       ));
       setMyPoints(Object.fromEntries(points));
       setMyForladt(new Set(forladt));
+      setMyNavne(Object.fromEntries(navne));
     };
     const unsubs = gameIds.map((gid) =>
       onSnapshot(
@@ -126,6 +133,10 @@ export function useGames() {
           present.set(gid, !!data && data.forladt !== true);
           points.set(gid, Number(data?.totalPoints) || 0);
           if (data?.forladt === true) forladt.add(gid); else forladt.delete(gid);
+          navne.set(gid, {
+            kaldenavn: typeof data?.kaldenavn === 'string' && data.kaldenavn ? data.kaldenavn : null,
+            spilAvatar: typeof data?.spilAvatar === 'string' && data.spilAvatar ? data.spilAvatar : null,
+          });
           recompute();
           settled += 1;
           if (settled >= gameIds.length) setMembershipLoading(false);
@@ -146,5 +157,5 @@ export function useGames() {
   // Genbrug samme Set-reference mellem renders når indholdet er uændret.
   const stableMyGameIds = useMemo(() => myGameIds, [myGameIds]);
 
-  return { games, myGameIds: stableMyGameIds, myPoints, myForladt, loading };
+  return { games, myGameIds: stableMyGameIds, myPoints, myForladt, myNavne, loading };
 }

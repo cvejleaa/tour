@@ -302,7 +302,7 @@ export default function FootballHelp({ game }) {
             <strong>Løbende:</strong> {game?.pulje
               ? <>Afgiv dit <Tab fane="pulje">🎖️ Pulje</Tab>-tip før deadline (én gang), dyst i</>
               : <>Dyst i</>}
-            {' '}<Tab fane="ligaer">👥 Ligaer</Tab> med vennerne, og vælg dit hold under <Tab fane="profil">🙂 Mit hold</Tab>.
+            {' '}<Tab fane="ligaer">👥 Ligaer</Tab> med vennerne, og vælg dit navn og hold under <Tab fane="profil">🙂 Navn og hold</Tab>.
           </li>
           {/* En LIGA-regel: en sæson kan være i gang, når spillet åbner. En
               turnering med fasekalender begynder på dag 1 (formkontrollen
@@ -824,7 +824,7 @@ export default function FootballHelp({ game }) {
           <>i Elo-tabellen{game?.standings ? ', i den officielle tabel' : ''}{grupper ? ', i grupperne' : ''} eller på et kampkort</>
         ) : (
           <>i Elo-tabellen,{game?.standings ? ' i den officielle tabel,' : ''}{grupper ? ' i grupperne,' : ''} i
-            trøjeoversigten under <Tab fane="profil">🙂 Mit hold</Tab> eller på et kampkort</>
+            trøjeoversigten under <Tab fane="profil">🙂 Navn og hold</Tab> eller på et kampkort</>
         )} — så får du
         holdets egne tal i dette spil: form, {hjemme ? 'hjemme og ude, ' : ''}mål, og hvor stort holdet vinder,
         når det vinder. Nederst står holdets kampe i dette spil — klik på en række, og du lander
@@ -920,7 +920,19 @@ export default function FootballHelp({ game }) {
         </p>
       </Section>
 
-      <Section emoji="🙂" title="Dit hold">
+      <Section emoji="🙂" title="Dit navn og dit hold">
+        {/* NAVN OG AVATAR PR. SPIL. Samme løfter som fladen (GameProfile) og
+            serveren (spilProfil.js) holder: unikt i spillet, fælles navn som
+            fallback, fælles navn som undertekst, botten melder skiftet. */}
+        <span data-testid="hjaelp-spil-navn">
+          Under <Tab fane="profil">🙂 Navn og hold</Tab> kan du give dig selv et <strong>andet navn og en anden
+          emoji i dette spil</strong> — fx «Tipkongen» her og dit eget navn i de andre spil. Navnet er dit eget
+          i spillet: ingen andre her kan hedde det samme. Vælger du intet, bruges navnet og avataren fra din
+          profil. Så alle kan se hvem der er hvem, står dit fælles navn med småt under dit spil-navn i
+          stillingen og ligaerne, og Runde-Botten fortæller ligaen det i næste opsamling, når du skifter navn.
+          Bottens gamle opslag beholder det navn, du havde, da de blev skrevet.
+        </span>
+        {' '}
         {/* SAMME ORDLYD SOM GameProfile. De to tekster beskriver den samme
             funktion, og stod der forskelligt, ville den ene være forkert —
             præcis den fælde, CLAUDE.md navngiver. Begge sagde "holdets farve",
@@ -928,7 +940,7 @@ export default function FootballHelp({ game }) {
             rettet, blev den her stående og sagde så noget andet. Sætningen
             om ring og tema kommer derfor nu fra ÉN funktion til begge
             (yndlingsholdTekst.js), med en ordlyd for flag-spil. */}
-        Under <Tab fane="profil">🙂 Mit hold</Tab> vælger du dit <strong>yndlingshold i dette spil</strong>.
+        Samme sted vælger du dit <strong>yndlingshold i dette spil</strong>.
         {' '}{ringOgTemaTekst(flag)} Holdet gælder kun her — andre spil har deres egne hold, og resten af
         appen bliver grøn.
         {/* EN HENVISNING, IKKE EN KOPI. Reglen for tredjetrøjen er formuleret ÉT sted

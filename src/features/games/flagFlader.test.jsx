@@ -319,7 +319,7 @@ describe('guiden', () => {
 
   it('Superligaen: alt står som før', () => {
     const t = guide(SL);
-    expect(t).toContain('i Elo-tabellen, i trøjeoversigten under 🙂 Mit hold eller på et kampkort');
+    expect(t).toContain('i Elo-tabellen, i trøjeoversigten under 🙂 Navn og hold eller på et kampkort');
     expect(t).toContain('Nederst på fanen står alle holdenes tre trøjer');
     expect(t).toContain(ringOgTemaTekst(false));
     expect(t).not.toContain(ringOgTemaTekst(true));

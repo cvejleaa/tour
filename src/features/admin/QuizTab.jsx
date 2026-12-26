@@ -24,6 +24,7 @@ import { ligaRanking } from '../games/gameStandings';
 import { ligaPointFor, harRundeVektor, vektorStemmer } from '../../lib/ligaPoint';
 import { fetchLegacyResults } from './legacyResults';
 import { lavQuiz } from './quiz';
+import { faellesNavnAf } from '../../lib/spilNavn';
 
 const BOGSTAVER = ['A', 'B', 'C', 'D'];
 const norm = (s) => String(s || '').trim().toLocaleLowerCase('da');
@@ -60,8 +61,11 @@ async function medPlatformNavne(legacy) {
         // ny konto oprettet med en tidligere deltagers e-mail står som
         // «pending», indtil en admin har godkendt den (Security-fund).
         const u = d.data() || {};
-        if (u.status === 'approved' && typeof u.displayName === 'string' && u.displayName.trim()) {
-          navne[d.id] = u.displayName;
+        // Det FÆLLES navn (VM/Tour har ingen spil-navne) — samme typevagt som
+        // resten af spillene (spilNavn.faellesNavnAf).
+        const navn = faellesNavnAf(u, null);
+        if (u.status === 'approved' && navn) {
+          navne[d.id] = navn;
         }
       });
     }
@@ -88,8 +92,14 @@ function LevendeLiga({ gameId, ligaNavn, onData }) {
     () => leagues.find((l) => norm(l.name) === norm(ligaNavn)) || null,
     [leagues, ligaNavn],
   );
+  // DET FÆLLES NAVN, ikke spil-navnet. Quizzen sammenligner personer PÅ TVÆRS
+  // af spil, og `noeglerFor` (quiz.js) låner et uid ud fra ens navn — et
+  // kaldenavn i ét spil ville bryde lånet og gøre én person til to.
   const rows = useMemo(
-    () => (liga && game ? ligaRanking(standings, liga, ligaPointFor(game), harRundeVektor, vektorStemmer) : []),
+    () => (liga && game
+      ? ligaRanking(standings, liga, ligaPointFor(game), harRundeVektor, vektorStemmer)
+        .map((r) => ({ ...r, name: r.faellesNavn ?? r.name }))
+      : []),
     [standings, liga, game],
   );
   // Effekten følger INDHOLD, ikke objekt-identitet: et nyt array med samme

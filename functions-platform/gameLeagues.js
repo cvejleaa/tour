@@ -13,6 +13,8 @@
 // ---------------------------------------------------------------------------
 
 const { aktiveSpillere } = require('./forladSpil');
+const { hentSpilVisning, visningsKort, spillerKort } = require('./spilProfil');
+const { beggeNavne } = require('./spilNavn');
 
 function normalizeCode(code) {
   return String(code || '').trim().toUpperCase();
@@ -158,7 +160,12 @@ function tjekMedlemsstyringAdgang(bruger) {
   if (bruger.role !== 'owner' && bruger.role !== 'globalAdmin') throw new Error('not-admin');
 }
 
-function byggSpoergsmaalStatus({ spoergsmaal, memberUids, harSvaret, brugere, nowMs }) {
+/**
+ * @param {{visning:Map<string,{navn:string}>}} o – navnet I SPILLET pr. uid
+ *   (hentSpilVisning): listen ses af ligaens medlemmer, så den viser samme
+ *   navn som stillingen.
+ */
+function byggSpoergsmaalStatus({ spoergsmaal, memberUids, harSvaret, visning, nowMs }) {
   const aabne = (spoergsmaal || [])
     .filter((q) => erAabent(q, nowMs))
     .sort((a, b) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity));
@@ -167,10 +174,11 @@ function byggSpoergsmaalStatus({ spoergsmaal, memberUids, harSvaret, brugere, no
     const mangler = memberUids
       .filter((uid) => !svaret.has(uid))
       .map((uid) => {
-        const dn = (brugere.get(uid) || {}).displayName;
-        // users-reglen type-tjekker ikke displayName, så et tal eller objekt må
-        // ikke kunne vælte kortet for hele ligaen (localeCompare ville kaste).
-        return { uid, navn: (typeof dn === 'string' && dn.trim() ? dn : 'Spiller').slice(0, 60) };
+        // Typevagten bor i spilVisning: users-reglen type-tjekker ikke
+        // displayName, så et tal eller objekt må ikke kunne vælte kortet for
+        // hele ligaen (localeCompare ville kaste).
+        const navn = visning.get(uid)?.navn;
+        return { uid, navn: (typeof navn === 'string' && navn ? navn : 'Spiller').slice(0, 60) };
       })
       .sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
     return {
@@ -235,15 +243,12 @@ async function hentSpoergsmaalStatus(db, { gameId, leagueId, uid, nowMs = Date.n
     }
   }
 
-  const userDocs = memberUids.length
-    ? await db.getAll(...memberUids.map((uid) => db.collection('users').doc(uid)))
-    : [];
-  const brugere = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+  const visning = await hentSpilVisning(db, gameId, memberUids);
 
   return {
     leagueName: leagueSnap.data().name || leagueId,
     memberUids,
-    spoergsmaal: byggSpoergsmaalStatus({ spoergsmaal, memberUids, harSvaret, brugere, nowMs }),
+    spoergsmaal: byggSpoergsmaalStatus({ spoergsmaal, memberUids, harSvaret, visning, nowMs }),
   };
 }
 
@@ -278,13 +283,25 @@ async function hentLigaMedlemmer(db, { uid, gameId }) {
   const uids = new Set();
   for (const d of ligaSnap.docs) for (const u of (d.data().memberUids || [])) uids.add(u);
   for (const d of spillerSnap.docs) uids.add(d.id);
-  const navne = new Map();
+  // BEGGE navne til admin («Tipkongen (Anders J.)»), en dublet-markør (QC B2:
+  // to viste rækker med samme navn er en fejl, der ellers kun kan opstå
+  // tavst) og harKaldenavn, så fladen ved, hvem «Nulstil spil-navn» gælder.
+  const brugere = new Map();
   for (const del of [...uids]) {
     const u = await db.collection('users').doc(del).get();
-    const dn = u.exists ? u.data()?.displayName : null;
-    navne.set(del, (typeof dn === 'string' && dn.trim() ? dn : 'Spiller').slice(0, 60));
+    if (u.exists) brugere.set(del, u.data());
   }
-  const navnFor = (u) => ({ uid: u, navn: navne.get(u) || 'Spiller' });
+  const spillere = spillerKort(spillerSnap.docs);
+  const visning = visningsKort([...uids], spillere, brugere, { fallback: 'Spiller' });
+  const navnFor = (u) => {
+    const v = visning.get(u);
+    return {
+      uid: u,
+      navn: (beggeNavne(v) || 'Spiller').slice(0, 60),
+      harKaldenavn: !!v?.harKaldenavn,
+      dublet: !!v?.dublet,
+    };
+  };
 
   return {
     // `code` udelades med vilje: en admin skal kunne styre medlemmer uden at

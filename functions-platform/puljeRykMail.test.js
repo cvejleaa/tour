@@ -83,7 +83,10 @@ describe('index.js: gamePuljeStatus sender spillet, konfigurationen og deadlinen
 
   it('ét kald med alle felter — game og konfig fra spillet selv', () => {
     expect(kald.match(/puljeRykMail\(/g)).toHaveLength(1);
-    expect(kald).toMatch(/const \{ subject, html \} = puljeRykMail\(\{\s*navn: m\.name, gameName, deadlineTxt, game, konfig, appUrl: APP_URL, escapeHtml,\s*\}\);/);
+    // navn er navnet I SPILLET (m.spilNavn) — mailen handler om ét spil. m.name
+    // er admin-listens «begge navne» og må ikke stå i en mail til spilleren.
+    expect(kald).not.toMatch(/navn: m\.name/);
+    expect(kald).toMatch(/const \{ subject, html \} = puljeRykMail\(\{\s*navn: m\.spilNavn, gameName, deadlineTxt, game, konfig, appUrl: APP_URL, escapeHtml,\s*\}\);/);
     // konfig er spillets egen — ikke en tom eller en anden pulje.
     expect(kald).toMatch(/const konfig = puljeKonfig\(game\);/);
     // deadlineTxt er den formaterede lås — eller null uden lås.

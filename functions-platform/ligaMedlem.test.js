@@ -45,7 +45,12 @@ function fakeDb({ users = {}, spil = {} } = {}) {
         const ligaer = g?.ligaer || {};
         const spillere = g?.spillere || [];
         const forladte = g?.forladte || [];
-        const spillerData = (id) => ({ uid: id, ...(forladte.includes(id) ? { forladt: true } : {}) });
+        const kaldenavne = g?.kaldenavne || {};
+        const spillerData = (id) => ({
+          uid: id,
+          ...(forladte.includes(id) ? { forladt: true } : {}),
+          ...(kaldenavne[id] ? { kaldenavn: kaldenavne[id] } : {}),
+        });
         if (sub === 'leagues') {
           return {
             doc: (id) => ({
@@ -86,8 +91,8 @@ function fakeDb({ users = {}, spil = {} } = {}) {
 }
 
 /** Kortform: ét spil med id 'g'. */
-function dbMedDoc({ users = {}, ligaer = {}, spillere = [], forladte = [], spilFindes = true } = {}) {
-  return fakeDb({ users, spil: spilFindes ? { g: { ligaer, spillere, forladte } } : {} });
+function dbMedDoc({ users = {}, ligaer = {}, spillere = [], forladte = [], kaldenavne = {}, spilFindes = true } = {}) {
+  return fakeDb({ users, spil: spilFindes ? { g: { ligaer, spillere, forladte, kaldenavne } } : {} });
 }
 
 const ADMIN = { status: 'approved', role: 'globalAdmin' };
@@ -291,11 +296,47 @@ describe('hentLigaMedlemmer', () => {
     const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
     expect(r.ligaer[0].navn).toBe('Vennerne');
     expect(r.ligaer[0].medlemmer).toEqual([
-      { uid: 'ejer', navn: 'Anne' }, { uid: 'med', navn: 'Bo' },
+      { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
+      { uid: 'med', navn: 'Bo', harKaldenavn: false, dublet: false },
     ]);
     expect(r.deltagere.map((d) => d.navn)).toEqual(['Anne', 'Bo', 'Carl']);
     expect(JSON.stringify(r)).not.toContain('HEMMELIG');
     expect(JSON.stringify(r)).not.toContain('code');
+  });
+
+  // Ejerens beslutning: admin ser BEGGE navne. Og en dublet (QC B2: tilmelding
+  // kan give en ny spiller samme fælles navn som et eksisterende kaldenavn) er
+  // en fejl, der ellers kun kan opstå tavst — den markeres.
+  it('viser begge navne, markerer kaldenavnet og en dublet', async () => {
+    const db = dbMedDoc({
+      users: {
+        adm: ADMIN,
+        a: { status: 'approved', displayName: 'Anders J.' },
+        b: { status: 'approved', displayName: 'Tipkongen' },
+        c: { status: 'approved', displayName: 'Carl' },
+      },
+      ligaer: { L1: { name: 'Vennerne', ownerUid: 'a', memberUids: ['a', 'b', 'c'] } },
+      spillere: ['a', 'b', 'c'],
+      kaldenavne: { a: 'Tipkongen' },
+    });
+    const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
+    const m = Object.fromEntries(r.ligaer[0].medlemmer.map((x) => [x.uid, x]));
+    // Dubletten skelnes med det fælles navn i parentes — én gang, ikke to.
+    expect(m.a).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: true });
+    expect(m.b).toEqual({ uid: 'b', navn: 'Tipkongen', harKaldenavn: false, dublet: true });
+    expect(m.c).toEqual({ uid: 'c', navn: 'Carl', harKaldenavn: false, dublet: false });
+  });
+
+  it('begge navne uden dublet: «Kaldenavn (Fælles navn)»', async () => {
+    const db = dbMedDoc({
+      users: { adm: ADMIN, a: { status: 'approved', displayName: 'Anders J.' } },
+      ligaer: { L1: { name: 'V', ownerUid: 'a', memberUids: ['a'] } },
+      spillere: ['a'],
+      kaldenavne: { a: 'Tipkongen' },
+    });
+    const r = await hentLigaMedlemmer(db, { uid: 'adm', gameId: 'g' });
+    expect(r.ligaer[0].medlemmer[0]).toEqual({ uid: 'a', navn: 'Tipkongen (Anders J.)', harKaldenavn: true, dublet: false });
+    expect(r.deltagere[0].navn).toBe('Tipkongen (Anders J.)');
   });
 
   it('tilbyder IKKE en forladt spiller som deltager i vælgeren', async () => {

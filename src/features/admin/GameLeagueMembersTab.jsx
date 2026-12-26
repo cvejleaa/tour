@@ -13,10 +13,15 @@
  * ud over "fjern præcis mig selv". Reglerne er ikke åbnet — det er dem, der
  * forhindrer et medlem i at skrive en ny medlemsliste og lukke fremmede ind.
  * Fanens egen gate er derfor kosmetik; autoriteten er vagten i callable'en.
+ *
+ * NAVNE PR. SPIL. Serveren sender begge navne («Tipkongen (Anders J.)»), en
+ * dublet-markør og om spilleren har et kaldenavn. Her sidder også admins
+ * nødbremse, «Nulstil spil-navn» — dér, hvor begge navne står, og hvor en
+ * administrator leder efter spillerne i et spil.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useGames } from '../games/useGames';
-import { callHentLigaMedlemmer, callSaetLigaMedlem } from './adminActions';
+import { callHentLigaMedlemmer, callSaetLigaMedlem, callNulstilSpilNavn } from './adminActions';
 
 export default function GameLeagueMembersTab() {
   const { games, loading } = useGames();
@@ -68,6 +73,30 @@ export default function GameLeagueMembersTab() {
     setBusy('');
   }
 
+  async function nulstil(m) {
+    const spilNavn = spil.find((g) => g.id === gameId)?.name || 'spillet';
+    const ok = window.confirm(
+      `Nulstil spil-navnet for ${m.navn} i ${spilNavn}?\n\n`
+      + 'Spilleren vises igen med sit fælles navn overalt i spillet, og Runde-Botten '
+      + 'melder skiftet i næste opsamling. Gamle opslag på ligavæggen beholder det gamle navn.\n\n'
+      + 'Spilleren kan selv vælge et nyt navn bagefter.',
+    );
+    if (!ok) return;
+    setBusy(`navn:${m.uid}`);
+    setBesked(null);
+    const r = await callNulstilSpilNavn({ gameId, maalUid: m.uid });
+    if (!r.ok) setBesked({ kind: 'err', text: r.error });
+    else {
+      setBesked({ kind: 'ok', text: `Spil-navnet for ${m.navn} er nulstillet.` });
+      await hent(gameId);
+    }
+    setBusy('');
+  }
+
+  // Dubletter (samme navn to gange i spillet) — en fejl, der ellers kun kan
+  // opstå tavst: tilmelding og det fælles navn er frie skrivninger (QC B2).
+  const harDubletter = (data?.deltagere || []).some((d) => d.dublet);
+
   if (loading) return <p style={{ color: 'var(--c-muted)' }}>Henter spil…</p>;
   if (!spil.length) return <p style={{ color: 'var(--c-muted)' }}>Der findes ingen spil endnu.</p>;
 
@@ -92,6 +121,13 @@ export default function GameLeagueMembersTab() {
           style={{ display: 'inline-block' }}
         >
           {besked.text}
+        </p>
+      )}
+
+      {!henter && harDubletter && (
+        <p role="status" className="badge badge--red mb-2" style={{ display: 'inline-block' }} data-testid="navne-dubletter">
+          ⚠ To spillere vises med samme navn i dette spil. Kaldenavnet får det fælles navn i parentes,
+          men overvej at nulstille spil-navnet.
         </p>
       )}
 
@@ -127,7 +163,19 @@ export default function GameLeagueMembersTab() {
                 return (
                   <li key={m.uid} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
                     <span>{m.navn}</span>
+                    {m.dublet && <span className="badge badge--red" title="Samme navn som en anden spiller i spillet">dublet</span>}
                     {erEjer && <span className="badge badge--muted">ejer</span>}
+                    {m.harKaldenavn && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        style={erEjer ? { marginLeft: 'auto' } : undefined}
+                        disabled={busy === `navn:${m.uid}`}
+                        onClick={() => nulstil(m)}
+                      >
+                        Nulstil spil-navn
+                      </button>
+                    )}
                     {/* Ejeren kan ikke fjernes — en ejerløs liga er en tilstand,
                         ingen flade kan rette. Serveren afviser det også. */}
                     {!erEjer && (

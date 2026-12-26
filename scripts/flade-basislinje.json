@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-02T16:50:19.578Z",
+ "generatedAt": "2026-12-26T18:51:00.104Z",
  "noegler": [
   "src/components/Layout.jsx|Layout|NavLink|#1",
   "src/components/Layout.jsx|Layout|NavLink|#2",
@@ -123,7 +123,6 @@
   "src/features/games/GameLeagues.jsx|LeagueWall|button|Send#1",
   "src/features/games/GameLeagues.jsx|LeagueWall|form|#1",
   "src/features/games/GameLeagues.jsx|LeagueWall|input|Skriv til ligaen…#1",
-  "src/features/games/GameProfile.jsx|GameProfile|button|#1",
   "src/features/games/GameProfile.jsx|GameProfile|select|#1",
   "src/features/games/GameTabLink.jsx|GameTabLink|Link|#1",
   "src/features/games/LeagueQuestions.jsx|LeagueQuestions|button|Opret#1",

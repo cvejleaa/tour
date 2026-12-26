@@ -190,6 +190,7 @@ describe('redeemLeagueCodeCore', () => {
 // kan ikke tælle med, og svar-data forlader aldrig databasen.
 // ---------------------------------------------------------------------------
 const { byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang } = require('./gameLeagues.js');
+const { visningsKort } = require('./spilProfil.js');
 
 describe('byggSpoergsmaalStatus', () => {
   const NU = 1_000_000;
@@ -198,6 +199,9 @@ describe('byggSpoergsmaalStatus', () => {
     ['b', { displayName: 'Bo' }],
     ['c', { displayName: 'Carla' }],
   ]);
+  // Navnene går gennem den fælles helper (spilProfil.visningsKort) — samme vej
+  // som hentSpoergsmaalStatus.
+  const vis = (b, spillere = new Map()) => visningsKort([...b.keys()], spillere, b);
 
   it('åbent følger skrivereglen: facit lukker, passeret deadline lukker — uden deadline er åbent', () => {
     const ud = byggSpoergsmaalStatus({
@@ -209,7 +213,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a', 'b'],
       harSvaret: new Map([['q1', new Set(['a'])]]),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q1', 'q4']); // sorteret: deadline før ingen-deadline
@@ -225,7 +229,7 @@ describe('byggSpoergsmaalStatus', () => {
       // 'vaek' har et gammelt svar — men er ikke medlem og må hverken tælle
       // i besvaret eller optræde i mangler.
       harSvaret: new Map([['q1', new Set(['a', 'vaek'])]]),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud[0].besvaret).toBe(1);
@@ -244,7 +248,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a'],
       harSvaret: new Map(),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q1']); // q2 er lukket — '' er et sat facit
@@ -263,7 +267,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a'],
       harSvaret: new Map(),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q3']);
@@ -276,10 +280,22 @@ describe('byggSpoergsmaalStatus', () => {
       harSvaret: new Map(),
       // users-reglen type-tjekker ikke displayName — en spiller kan skrive 42
       // på sig selv, og localeCompare på et tal kaster (Security-fund).
-      brugere: new Map([['a', { displayName: 'Anna' }], ['tal', { displayName: 42 }]]),
+      visning: vis(new Map([['a', { displayName: 'Anna' }], ['tal', { displayName: 42 }]])),
       nowMs: NU,
     });
     expect(ud[0].mangler).toEqual([{ uid: 'a', navn: 'Anna' }, { uid: 'tal', navn: 'Spiller' }]);
+  });
+
+  it('mangler-listen viser navnet I SPILLET — ligaen ser samme navn som stillingen', () => {
+    const ud = byggSpoergsmaalStatus({
+      spoergsmaal: [{ id: 'q1', label: 'x', facit: null, deadline: NU + 100 }],
+      memberUids: ['a', 'b'],
+      harSvaret: new Map(),
+      visning: vis(brugere, new Map([['b', { kaldenavn: 'Tipkongen' }]])),
+      nowMs: NU,
+    });
+    expect(ud[0].mangler).toEqual([{ uid: 'a', navn: 'Anna' }, { uid: 'b', navn: 'Tipkongen' }]);
+    expect(ud[0].mangler.map((m) => m.navn)).not.toContain('Bo');
   });
 });
 

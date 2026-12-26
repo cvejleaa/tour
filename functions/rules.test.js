@@ -2638,6 +2638,85 @@ describe('games/{gameId}/players — favoriteTeam', () => {
 });
 
 // ---------------------------------------------------------------------------
+// TESTS: navn og avatar PR. SPIL — kaldenavnet ejes af serveren, spil-avataren
+// er hvidlistet, og navne-indekset er lukket for alle klienter.
+// ---------------------------------------------------------------------------
+describe('games/{gameId}/players — navn og avatar pr. spil', () => {
+  async function seedSpiller(uid, data = {}) {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').collection('players').doc(uid)
+        .set({ uid, joinedAt: Timestamp.now(), ...data });
+    });
+  }
+
+  it('en spiller KAN IKKE selv skrive kaldenavn eller navneskift-felterne — hverken ved create eller update', async () => {
+    await createUser('kn', 'player', 'approved');
+    await createGame('sl');
+    const fs = testEnv.authenticatedContext('kn').firestore();
+    const ref = doc(fs, 'games', 'sl', 'players', 'kn');
+    // Create (Deltag) med et selvvalgt navn: afvist — callablen ejer unikheden.
+    await assertFails(setDoc(ref, { uid: 'kn', kaldenavn: 'Runde-Botten' }));
+    await assertFails(setDoc(ref, { uid: 'kn', forrigeKaldenavn: 'X' }));
+    await assertFails(setDoc(ref, { uid: 'kn', kaldenavnSatAt: 1 }));
+    // QC: create forbød ikke `name` før — nu gør det.
+    await assertFails(setDoc(ref, { uid: 'kn', name: 'Ejeren' }));
+    await assertSucceeds(setDoc(ref, { uid: 'kn' }));
+    // Update: samme tre felter afvist, også sammen med et lovligt felt.
+    await assertFails(updateDoc(ref, { kaldenavn: 'Tipkongen' }));
+    await assertFails(updateDoc(ref, { favoriteTeam: 'AGF', kaldenavn: 'Tipkongen' }));
+    await assertFails(updateDoc(ref, { forrigeKaldenavn: 'Tipkongen' }));
+    await assertFails(updateDoc(ref, { kaldenavnSatAt: 999 }));
+    await assertSucceeds(updateDoc(ref, { favoriteTeam: 'AGF' }));
+  });
+
+  it('et SERVER-sat kaldenavn kan hverken ændres eller slettes af spilleren — men står ikke i vejen for holdet', async () => {
+    await createUser('kn2', 'player', 'approved');
+    await createGame('sl');
+    await seedSpiller('kn2', { kaldenavn: 'Tipkongen', kaldenavnSatAt: 5, forrigeKaldenavn: null });
+    const ref = doc(testEnv.authenticatedContext('kn2').firestore(), 'games', 'sl', 'players', 'kn2');
+    await assertFails(updateDoc(ref, { kaldenavn: 'Andet' }));
+    await assertFails(updateDoc(ref, { kaldenavn: deleteField() }));
+    await assertFails(updateDoc(ref, { kaldenavnSatAt: 1 }));
+    await assertSucceeds(updateDoc(ref, { favoriteTeam: 'AGF', spilAvatar: '🦁' }));
+  });
+
+  it('spilAvatar: KUN det neutrale sæt eller null — ikke 🤖, tekst, tal eller map', async () => {
+    await createUser('sa', 'player', 'approved');
+    await createGame('sl');
+    const fs = testEnv.authenticatedContext('sa').firestore();
+    const ref = doc(fs, 'games', 'sl', 'players', 'sa');
+    await assertFails(setDoc(ref, { uid: 'sa', spilAvatar: '🤖' }));
+    await assertSucceeds(setDoc(ref, { uid: 'sa', spilAvatar: '🦁' }));
+    for (const ond of ['🤖', 'Admin', 'x'.repeat(17), 7, { a: 1 }, '']) {
+      await assertFails(updateDoc(ref, { spilAvatar: ond }));
+    }
+    // Varianter med variation selector skal matche sættet byte for byte.
+    await assertSucceeds(updateDoc(ref, { spilAvatar: '🎖️' }));
+    await assertSucceeds(updateDoc(ref, { spilAvatar: '❤️' }));
+    await assertSucceeds(updateDoc(ref, { spilAvatar: null }));
+    await assertSucceeds(updateDoc(ref, { spilAvatar: deleteField() }));
+  });
+
+  it('navne-indekset (games/{g}/navne/*) er lukket for spiller OG admin-klient', async () => {
+    await createUser('ni', 'player', 'approved');
+    await createUser('niAdm', 'globalAdmin', 'approved');
+    await createGame('sl');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').collection('navne').doc('tlpkongen')
+        .set({ uid: 'ni', satAt: 1 });
+    });
+    for (const uid of ['ni', 'niAdm']) {
+      const fs = testEnv.authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(fs, 'games', 'sl', 'navne', 'tlpkongen')));
+      await assertFails(getDocs(collection(fs, 'games', 'sl', 'navne')));
+      await assertFails(setDoc(doc(fs, 'games', 'sl', 'navne', 'ydmyg'), { uid, satAt: 2 }));
+      await assertFails(updateDoc(doc(fs, 'games', 'sl', 'navne', 'tlpkongen'), { uid }));
+      await assertFails(deleteDoc(doc(fs, 'games', 'sl', 'navne', 'tlpkongen')));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // TESTS: games/{gameId}/leagues — private mini-ligaer + liga-spørgsmål
 // ---------------------------------------------------------------------------
 describe('games/{gameId}/leagues — sikkerhedsregler', () => {
@@ -3926,6 +4005,13 @@ describe('sæsoneftersyn — uforanderlige felter og lukkede bagdøre', () => {
       await seedDeltager('se9c', { uid: 'se9c', joinedAt: Timestamp.now() });
       // Navnet slås op i users-profilen; her ville det vinde over opslaget.
       await assertFails(updateDoc(pDoc('se9c'), { name: 'Ejeren' }));
+    });
+
+    // Tvilling til ovenstående for NAVN PR. SPIL: kaldenavnet står på
+    // deltager-dokumentet, men KUN serveren skriver det (saetSpilNavn).
+    it('KAN IKKE give sig selv et kaldenavn på deltager-dokumentet', async () => {
+      await seedDeltager('se9k', { uid: 'se9k', joinedAt: Timestamp.now() });
+      await assertFails(updateDoc(pDoc('se9k'), { kaldenavn: 'Ejeren' }));
     });
 
     // FUNDET AF SECURITY REVIEWER: `perRound` er grundlaget for LIGAENS

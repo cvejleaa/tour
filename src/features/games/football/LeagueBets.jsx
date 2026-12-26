@@ -157,10 +157,12 @@ function HvemKolonne({ udfald, rows, facit }) {
  * @param {string[]} o.leagueIds – mine ligaer i spillet
  * @param {() => void} [o.onHentet] – kaldes, når hentningen er færdig (kortet
  *   er vokset) — FootballTip bruger det til at rulle ?kamp=-kortet ind igen
+ * @param {Record<string,string>} [o.navne] – uid → navnet I SPILLET, fra
+ *   stillingen. Uden det vises det fælles navn (fallback i hooken).
  */
-export default function LeagueBets({ gameId, match, myUid, myBet, leagueIds, onHentet }) {
+export default function LeagueBets({ gameId, match, myUid, myBet, leagueIds, onHentet, navne }) {
   const harLiga = Boolean(leagueIds?.length);
-  const { bets, loading, error } = useMatchLeagueBets(gameId, match?.id, leagueIds, harLiga);
+  const { bets, loading, error } = useMatchLeagueBets(gameId, match?.id, leagueIds, harLiga, navne);
 
   // Når hentningen går fra "i gang" til "færdig", er kortet vokset.
   const varIGang = useRef(false);

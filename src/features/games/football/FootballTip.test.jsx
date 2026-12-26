@@ -14,8 +14,11 @@ vi.mock('../../../firebase', () => ({ db: {} }));
 
 const mockBets = vi.fn(() => ({ betsByMatch: {}, loading: false }));
 vi.mock('../useGameBets', () => ({ useGameBets: () => mockBets() }));
+// Stillingen kan sættes pr. test (mockStilling.rows) — navne-kortet til
+// «hvem tippede hvad» kommer derfra.
+const mockStilling = { rows: [] };
 vi.mock('../useVisibleGameStandings', () => ({
-  useVisibleGameStandings: () => ({ standings: [], leagues: [], leagueCount: 0, loading: false, error: null }),
+  useVisibleGameStandings: () => ({ standings: mockStilling.rows, leagues: [], leagueCount: 0, loading: false, error: null }),
 }));
 vi.mock('../betActions', () => ({
   setBet: vi.fn().mockResolvedValue({ ok: true }),
@@ -281,6 +284,20 @@ describe('FootballTip — Elo på kampkortene', () => {
     vi.setSystemTime(new Date('2026-09-01T19:00:00Z'));
     setup({}, '/spil/sl?runde=1', MATCHES, { uid: 'me', totalPoints: 100, leagueIds: ['L1', 'L2'] });
     expect(screen.getAllByTestId('liga-tips').map((p) => p.dataset.ligaer)).toEqual(['L1,L2', 'L1,L2']);
+  });
+
+  // NAVN PR. SPIL: panelet får stillingens navne (kaldenavnet, dublet-skel),
+  // så «hvem tippede hvad» siger det samme som stillingen.
+  it('sender stillingens navne I SPILLET med til panelet', () => {
+    vi.setSystemTime(new Date('2026-09-01T19:00:00Z'));
+    mockStilling.rows = [{ uid: 'u1', name: 'Tipkongen', totalPoints: 3 }, { uid: 'me', name: 'Mig', totalPoints: 1 }];
+    try {
+      setup({}, '/spil/sl?runde=1', MATCHES, { uid: 'me', totalPoints: 100, leagueIds: ['L1'] });
+      const props = mockLigaTips.mock.calls.at(-1)[0];
+      expect(props.navne).toEqual({ u1: 'Tipkongen', me: 'Mig' });
+    } finally {
+      mockStilling.rows = [];
+    }
   });
 
   it('viser intet liga-panel før kickoff', () => {

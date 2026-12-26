@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  joinGame, leaveGame, setGameSchedule, setGameStatus, setGameJoinable,
+  joinGame, leaveGame, saetSpilNavn, setGameSchedule, setGameStatus, setGameJoinable,
   setPlayerFavoriteTeam,
   setTeamStyles,
 } from './gameActions';
@@ -105,6 +105,28 @@ describe('joinGame', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+describe('saetSpilNavn — navnet i ét spil går gennem serveren', () => {
+  it('kalder callablen med spil og navn — tom streng rydder', async () => {
+    mockCallable.mockResolvedValue({ data: { ok: true, kaldenavn: 'Tipkongen' } });
+    expect(await saetSpilNavn('sl', 'Tipkongen')).toEqual({ ok: true, kaldenavn: 'Tipkongen' });
+    expect(mockCallable).toHaveBeenCalledWith('saetSpilNavn', { gameId: 'sl', kaldenavn: 'Tipkongen' });
+    mockCallable.mockResolvedValue({ data: { ok: true, kaldenavn: null } });
+    expect(await saetSpilNavn('sl', '')).toEqual({ ok: true, kaldenavn: null });
+    expect(mockCallable).toHaveBeenLastCalledWith('saetSpilNavn', { gameId: 'sl', kaldenavn: '' });
+  });
+
+  it('serverens danske besked vises uændret (optaget, reserveret)', async () => {
+    const besked = 'En anden spiller i Superligaen bruger eller har brugt navnet — vælg et andet.';
+    mockCallable.mockRejectedValue(Object.assign(new Error(besked), { code: 'functions/already-exists' }));
+    expect(await saetSpilNavn('sl', 'Bo')).toEqual({ ok: false, error: besked });
+  });
+
+  it('uden spil-id: ingen kald', async () => {
+    expect((await saetSpilNavn('', 'X')).ok).toBe(false);
+    expect(mockCallable).not.toHaveBeenCalled();
+  });
+});
 
 describe('leaveGame — gennem serveren', () => {
   it('returnerer fejl uden uid', async () => {
@@ -341,6 +363,16 @@ describe('setPlayerFavoriteTeam', () => {
     await setPlayerFavoriteTeam('uid-1', 'superliga2627', '');
     const [, data] = mockSetDoc.mock.calls[0];
     expect(data.favoriteTeam).toBeNull();
+  });
+
+  // Spil-avataren gemmes i SAMME skrivning — og kun når den er givet.
+  it('gemmer spil-avataren med, når den er givet — null rydder, udeladt rører ikke', async () => {
+    await setPlayerFavoriteTeam('uid-1', 'sl', 'AGF', '🦁');
+    expect(mockSetDoc.mock.calls[0][1]).toMatchObject({ favoriteTeam: 'AGF', spilAvatar: '🦁' });
+    await setPlayerFavoriteTeam('uid-1', 'sl', 'AGF', null);
+    expect(mockSetDoc.mock.calls[1][1].spilAvatar).toBeNull();
+    await setPlayerFavoriteTeam('uid-1', 'sl', 'AGF');
+    expect(mockSetDoc.mock.calls[2][1]).not.toHaveProperty('spilAvatar');
   });
 });
 

@@ -768,6 +768,13 @@ service cloud.firestore {
       allow create, update: if isGlobalAdmin() && gyldigtTeamStyles();
       allow delete: if false;
 
+      // games/{gameId}/navne/{nøgle} — navne-indekset bag unikke spil-navne
+      // (spilProfil.js). HAR MED VILJE INGEN match: der er ingen catch-all i
+      // reglerne, så klienter (også admin) hverken kan læse eller skrive det.
+      // Kun serveren (Admin SDK) gør. En regel her ville lade nogen «reservere»
+      // et navn uden at bære det — eller slette en andens. rules.test.js
+      // beviser afvisningen.
+
       // games/{gameId}/players/{uid} — deltagelse + per-spil-point.
       // "Deltag i dette spil" = opret sit EGET players-dokument.
       match /players/{uid} {
@@ -790,12 +797,36 @@ service cloud.firestore {
             || request.resource.data.favoriteTeam is string;
         }
 
+        // Spil-avataren (navn og avatar PR. SPIL) — klienten skriver den selv,
+        // for der er ingen unikhed at håndhæve. Men den går forud for
+        // profilens avatar hos ALLE liga-fæller, så den er HVIDLISTET til
+        // NEUTRAL_AVATAR_SET (src/data/avatarSet.jsx) i stedet for "enhver
+        // kort streng": ellers kunne en spiller tage 🤖 og ligne Runde-Botten
+        // på væggen, eller skrive tekst som avatar og få et andet navn (QC).
+        // Listen SKAL følge sættet — paritetstesten i src/data/avatarSet.test.js
+        // læser begge filer. null = brug profilens avatar.
+        function spilAvatarGyldigt() {
+          return !('spilAvatar' in request.resource.data)
+            || request.resource.data.spilAvatar == null
+            || request.resource.data.spilAvatar in [
+              '🏆', '🥇', '🥈', '🥉', '🎖️', '👑', '⭐', '🔥',
+              '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🥅',
+              '😀', '😎', '🤩', '🥳', '🤓', '🧠', '💪', '🫶',
+              '🦁', '🐯', '🐻', '🦊', '🐺', '🦅', '🦈', '🐐',
+              '🚀', '⚡', '💥', '🎯', '🎲', '🎮', '🏅', '🎩',
+              '🍀', '🌟', '❤️', '💙', '💚', '💛', '🧡', '💜'
+            ];
+        }
+
         allow create: if isApproved()
           && request.auth.uid == uid
           && request.resource.data.uid == uid
           && holdGyldigt()
+          && spilAvatarGyldigt()
+          // kaldenavn + navneskift-felterne ejes af serveren (saetSpilNavn):
+          // navnet skal være unikt i spillet, og det kan reglerne ikke afgøre.
           && !request.resource.data.keys().hasAny(
-              ['totalPoints', 'stagePoints', 'matchPoints', 'bonusPoints', 'roundBonus', 'previousRank', 'rank', 'points', 'opdeling', 'perRound', 'opdelingPerRunde', 'leagueIds', 'forladt', 'forladtAt', 'slettet']);
+              ['totalPoints', 'stagePoints', 'matchPoints', 'bonusPoints', 'roundBonus', 'previousRank', 'rank', 'points', 'opdeling', 'perRound', 'opdelingPerRunde', 'leagueIds', 'forladt', 'forladtAt', 'slettet', 'name', 'kaldenavn', 'forrigeKaldenavn', 'kaldenavnSatAt']);
 
         // Opdatér eget medlemskab, men aldrig point-/placerings-/liga-felterne.
         //
@@ -812,6 +843,15 @@ service cloud.firestore {
         // og slås op derfra. Stod det på players-dokumentet, ville det vinde
         // samme sted og give et selvvalgt navn i stilling og opsamling.
         //
+        // NAVN PR. SPIL vender IKKE den beslutning om: `kaldenavn` står her,
+        // men KUN serveren skriver det (callablen saetSpilNavn, spilProfil.js),
+        // efter at have tjekket format, reserverede navne og unikhed i spillet.
+        // Klienten må hverken skrive kaldenavn, forrigeKaldenavn eller
+        // kaldenavnSatAt (sidstnævnte to driver Runde-Bottens navneskift).
+        // Listen var før en forbudsliste uden feltet, så en klient KUNNE skrive
+        // et kaldenavn, ingen havde valideret — derfor lukkes den her, i samme
+        // udrulning som feltet får en læser.
+        //
         // get('uid', uid) og ikke .uid: et players-dokument kan være DANNET
         // uden uid-felt — afregningen af puljen skriver { bonusPoints } med
         // merge på en spiller, der ikke har et players-dokument endnu. Krævede
@@ -821,6 +861,7 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.get('uid', uid) == uid
           && holdGyldigt()
+          && spilAvatarGyldigt()
           // forladt SÆTTES kun af serveren (forladSpil). Kunne klienten sætte
           // det selv, kunne hun skjule sig for rang-snapshot og opsamling, mens
           // hun stadig stod i ligastillingen — og alle andres rang-pile blev
@@ -838,7 +879,7 @@ service cloud.firestore {
           // enhver liga med en startrunde — mens spil-stillingen så normal ud,
           // fordi totalPoints var urørt. Fundet af Security Reviewer.
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-              ['totalPoints', 'stagePoints', 'matchPoints', 'bonusPoints', 'roundBonus', 'previousRank', 'rank', 'points', 'opdeling', 'perRound', 'opdelingPerRunde', 'leagueIds', 'name', 'slettet']);
+              ['totalPoints', 'stagePoints', 'matchPoints', 'bonusPoints', 'roundBonus', 'previousRank', 'rank', 'points', 'opdeling', 'perRound', 'opdelingPerRunde', 'leagueIds', 'name', 'slettet', 'kaldenavn', 'forrigeKaldenavn', 'kaldenavnSatAt']);
 
         // Man kan fortryde en tilmelding (forlade spillet) SÅ LÆNGE der endnu
         // ikke er tildelt point — så en placering ikke kan gå tabt ved uheld.

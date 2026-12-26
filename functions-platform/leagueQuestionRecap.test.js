@@ -9,6 +9,10 @@ const require = createRequire(import.meta.url);
 const {
   LQ_RECAP_SYSTEM, skalAfsloere, byggSpoergsmaalRecapFakta, runLeagueQuestionRecap,
 } = require('./leagueQuestionRecap.js');
+const { visningsKort } = require('./spilProfil.js');
+
+// Navnene går gennem den fælles helper — samme vej som runLeagueQuestionRecap.
+const vis = (b, spillere = new Map()) => visningsKort([...b.keys()], spillere, b);
 
 const FieldValue = { serverTimestamp: () => ({ __ts: true }) };
 
@@ -50,7 +54,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
       spoergsmaal: q,
       svar: [{ uid: 'a', answer: 'Haaland' }, { uid: 'b', answer: 'Isak' }],
       memberUids: ['a', 'b', 'c'],
-      brugere,
+      visning: vis(brugere),
     });
     expect(fakta.svar).toEqual([
       { navn: 'Anna', svar: 'Haaland', point: 10 },
@@ -75,15 +79,27 @@ describe('byggSpoergsmaalRecapFakta', () => {
         { uid: 'vaek', answer: '11' }, // har forladt ligaen
       ],
       memberUids: ['a', 'b'],
-      brugere,
+      visning: vis(brugere),
     });
     expect(fakta.vindere).toEqual(['et tidligere medlem']);
     expect(fakta.svar.find((s) => s.navn === 'Anna').point).toBe(0);
     expect(JSON.stringify(fakta)).not.toContain('vaek'); // uid'et lækker ikke
   });
 
+  it('svarene står under navnet I SPILLET — kaldenavnet, ikke det fælles navn', () => {
+    const fakta = byggSpoergsmaalRecapFakta({
+      ligaNavn: 'Buddy',
+      spoergsmaal: q,
+      svar: [{ uid: 'a', answer: 'Haaland' }, { uid: 'b', answer: 'Isak' }],
+      memberUids: ['a', 'b', 'c'],
+      visning: vis(brugere, new Map([['a', { kaldenavn: 'Tipkongen' }]])),
+    });
+    expect(fakta.vindere).toEqual(['Tipkongen']);
+    expect(JSON.stringify(fakta)).not.toContain('Anna');
+  });
+
   it('under 2 svar fra NUVÆRENDE medlemmer → null (eks-medlemmer tæller ikke med i vagten)', () => {
-    const base = { ligaNavn: 'B', spoergsmaal: q, memberUids: ['a', 'b'], brugere };
+    const base = { ligaNavn: 'B', spoergsmaal: q, memberUids: ['a', 'b'], visning: vis(brugere) };
     expect(byggSpoergsmaalRecapFakta({ ...base, svar: [{ uid: 'a', answer: 'x' }] })).toBeNull();
     expect(byggSpoergsmaalRecapFakta({
       ...base, svar: [{ uid: 'a', answer: 'x' }, { uid: 'vaek', answer: 'y' }],
@@ -94,7 +110,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
     expect(byggSpoergsmaalRecapFakta({
       ligaNavn: 'B', spoergsmaal: { ...q, facit: null },
       svar: [{ uid: 'a', answer: 'x' }, { uid: 'b', answer: 'y' }],
-      memberUids: ['a', 'b'], brugere,
+      memberUids: ['a', 'b'], visning: vis(brugere),
     })).toBeNull();
   });
 
@@ -107,7 +123,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
         { uid: 'b', answer: 'facit `x`' },
       ],
       memberUids: ['a', 'b'],
-      brugere: new Map([['a', { displayName: 'Anna<injektion>' }], ['b', { displayName: 'Bo' }]]),
+      visning: vis(new Map([['a', { displayName: 'Anna<injektion>' }], ['b', { displayName: 'Bo' }]])),
     });
     const json = JSON.stringify(fakta);
     for (const farligt of ['<', '>', '{', '}', '[', ']', '`']) {

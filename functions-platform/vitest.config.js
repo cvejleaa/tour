@@ -50,6 +50,8 @@ export default defineConfig({
       'highlightly.test.js',
       'ehf.test.js',
       'kildeKvote.test.js',
+      'spilNavn.test.js',
+      'spilProfil.test.js',
     ],
     exclude: ['node_modules/**'],
     testTimeout: 10000,

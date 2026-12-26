@@ -9,6 +9,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Avatar from '../../components/Avatar';
+import NavnMedFaellesNavn from './FaellesNavn';
 import { useAuth } from '../../context/AuthContext';
 import { useGameLeagues } from './useGameLeagues';
 import { useGameStandings } from './useGameStandings';
@@ -42,7 +43,8 @@ function LeagueTable({ rows, meUid, klubFarver }) {
                   uid={r.uid} name={r.name} emoji={r.emoji} favoriteTeam={r.favoriteTeam}
                   klubFarver={klubFarver(r.favoriteTeam)} size={22}
                 />
-                {r.name}{r.uid === meUid && <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}> (dig)</span>}
+                <NavnMedFaellesNavn r={r}>{r.name}</NavnMedFaellesNavn>
+                {r.uid === meUid && <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}> (dig)</span>}
               </span>
             </td>
             <td style={{ padding: '0.35rem 0.4rem', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>

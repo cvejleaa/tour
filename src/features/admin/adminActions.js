@@ -915,6 +915,26 @@ export async function callSaetLigaMedlem({ gameId, leagueId, maalUid, medlem }) 
 }
 
 /**
+ * «Nulstil spil-navn» — admins nødbremse for et krænkende kaldenavn i ét spil.
+ * Spilleren vender tilbage til sit fælles navn, og Runde-Botten melder skiftet
+ * som ethvert andet. Samme serverkerne som spillerens egen vej
+ * (saetSpilNavnCore); den afgør selv, at kun admin og kun nulstilling er lov.
+ * @param {{gameId:string, maalUid:string}} o
+ */
+export async function callNulstilSpilNavn({ gameId, maalUid }) {
+  try {
+    const fn = httpsCallable(functions, 'adminNulstilSpilNavn', { timeout: 60000 });
+    const res = await fn({ gameId, maalUid });
+    return { ok: true, data: res.data };
+  } catch (err) {
+    const msg = err?.code === 'functions/not-found'
+      ? 'Cloud Function "adminNulstilSpilNavn" er ikke udrullet endnu.'
+      : err?.message || 'Kunne ikke nulstille navnet.';
+    return { ok: false, error: msg };
+  }
+}
+
+/**
  * «📨 Send alarm-mail nu» — kør alarm-postbudet med det samme (manuel kilde,
  * rører ikke skemaets puls). Idempotent i praksis: kun umailede alarmer
  * sendes — knappen låses, mens kaldet kører, men to kørsler, der OVERLAPPER i

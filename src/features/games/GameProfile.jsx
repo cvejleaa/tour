@@ -1,5 +1,6 @@
 /**
- * GameProfile — din profil I DETTE spil. Pt. dit yndlingshold, som er
+ * GameProfile — din profil I DETTE spil: dit navn og din avatar i spillet
+ * (valgfrit — uden valg bruges den fælles profil) og dit yndlingshold, som er
  * spil-specifikt (holdene er forskellige fra spil til spil). Vælget gemmes på
  * games/{gameId}/players/{uid}.favoriteTeam og giver din avatar en RING i
  * holdets farve i spillets stilling og ligaer — se `football/useKlubFarver.js`.
@@ -13,7 +14,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import Avatar from '../../components/Avatar';
 import ClubBadge from '../../components/ClubBadge';
-import { setPlayerFavoriteTeam } from './gameActions';
+import EmojiPicker from '../comments/EmojiPicker';
+import { NEUTRAL_AVATAR_SET } from '../../data/avatarSet';
+import { setPlayerFavoriteTeam, saetSpilNavn } from './gameActions';
+import {
+  spilVisning, faellesNavnAf, kaldenavnFejl, normaliserKaldenavn, KALDENAVN_MAKS,
+} from '../../lib/spilNavn';
 import { teamsOf, harLandeflag } from './football/teamInfo';
 import { ringOgTemaTekst } from './football/yndlingsholdTekst';
 import { badgeFor } from './football/badges';
@@ -45,10 +51,28 @@ export default function GameProfile({ game, me }) {
   // det er meningen — se `klubAccentAf` ved siden af `klubFarverAf`.
   const klubTema = useKlubTema(game);
   const [team, setTeam] = useState(me?.favoriteTeam ?? '');
+  const [kaldenavn, setKaldenavn] = useState(typeof me?.kaldenavn === 'string' ? me.kaldenavn : '');
+  const [spilAvatar, setSpilAvatar] = useState(typeof me?.spilAvatar === 'string' ? me.spilAvatar : null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null); // 'saved' | string | null
+  // Navnets fejl står VED navnefeltet (fejl pr. felt): navnet går gennem
+  // serveren, holdet og avataren gennem én skrivning — de kan fejle hver for sig.
+  const [navnFejl, setNavnFejl] = useState(null);
 
   useEffect(() => { setTeam(me?.favoriteTeam ?? ''); }, [me?.favoriteTeam]);
+  useEffect(() => { setKaldenavn(typeof me?.kaldenavn === 'string' ? me.kaldenavn : ''); }, [me?.kaldenavn]);
+  useEffect(() => { setSpilAvatar(typeof me?.spilAvatar === 'string' ? me.spilAvatar : null); }, [me?.spilAvatar]);
+
+  // Det fælles navn: users-profilen, ellers auth-brugerens navn, mens
+  // profilen hentes (ellers blinker "?" ved hver indlæsning).
+  const faellesNavn = faellesNavnAf(profile, null) || faellesNavnAf(user, '');
+  // Avataren som spillet viser den: det GEMTE kaldenavn, den VALGTE avatar
+  // (så man kan se den, før man trykker Gem). Samme helper som stillingen.
+  const vis = spilVisning(
+    { kaldenavn: me?.kaldenavn, spilAvatar },
+    { displayName: faellesNavn, avatarEmoji: profile?.avatarEmoji },
+    { fallback: '' },
+  );
 
   const chosen = teams.find((t) => t.name === team) || null;
   const temafarve = klubTema(team);
@@ -64,9 +88,22 @@ export default function GameProfile({ game, me }) {
   );
 
   async function save() {
-    setBusy(true); setStatus(null);
-    const res = await setPlayerFavoriteTeam(uid, gameId, team);
-    setStatus(res.ok ? 'saved' : (res.error || 'error'));
+    setBusy(true); setStatus(null); setNavnFejl(null);
+    // NAVNET: kun når det er ændret — og gennem serveren, der ejer unikheden.
+    // Formatet tjekkes først her med SAMME funktion som serveren, så en
+    // åbenlys fejl ikke koster et kald.
+    const nyt = normaliserKaldenavn(kaldenavn);
+    const gammelt = typeof me?.kaldenavn === 'string' ? me.kaldenavn : '';
+    let navnOk = true;
+    if (nyt !== gammelt) {
+      const fejl = nyt ? kaldenavnFejl(nyt) : null;
+      const r = fejl ? { ok: false, error: fejl } : await saetSpilNavn(gameId, nyt);
+      if (!r.ok) { setNavnFejl(r.error); navnOk = false; } else setKaldenavn(nyt);
+    }
+    const res = await setPlayerFavoriteTeam(uid, gameId, team, spilAvatar);
+    // «Gemt ✓» KUN når alt lykkedes — ellers står den ved siden af en fejl.
+    if (!res.ok) setStatus(res.error || 'error');
+    else if (navnOk) setStatus('saved');
     setBusy(false);
   }
 
@@ -83,33 +120,77 @@ export default function GameProfile({ game, me }) {
           TRØJEN (FCK hvid), temaet er KLUBFARVEN (FCK marineblå). Nævnes kun
           den ene, ser den anden ud som en fejl. Se `klubFarverAf` og
           `klubAccentAf` i football/badges.js. */}
+      {/* NAVN OG AVATAR PR. SPIL — øverst, for det er det, en spiller, der vil
+          skifte navn, leder efter (fanen hedder «Navn og hold»). */}
+      <div className="form-group">
+        <label className="form-label" htmlFor="game-kaldenavn">Dit navn i {game?.name || 'spillet'}</label>
+        <input
+          id="game-kaldenavn"
+          className="input"
+          type="text"
+          value={kaldenavn}
+          maxLength={KALDENAVN_MAKS}
+          placeholder={faellesNavn || 'Dit navn'}
+          onChange={(e) => { setKaldenavn(e.target.value); setNavnFejl(null); setStatus(null); }}
+          style={{ maxWidth: 280 }}
+          aria-describedby="game-kaldenavn-hjaelp"
+          aria-invalid={navnFejl ? 'true' : undefined}
+        />
+        {navnFejl && <p className="form-error" role="alert" data-testid="navn-fejl" style={{ margin: '0.3rem 0 0' }}>{navnFejl}</p>}
+        <p id="game-kaldenavn-hjaelp" style={{ color: 'var(--c-muted)', margin: '0.3rem 0 0', fontSize: '0.85rem' }} data-testid="kaldenavn-tekst">
+          Du kan vælge et andet navn og en anden emoji i hvert spil. Navnet er dit eget i spillet —
+          ingen andre i {game?.name || 'spillet'} kan hedde det samme.
+          {' '}Uden et navn her ser de andre i {game?.name || 'spillet'} dit fælles navn «{faellesNavn}».
+          {' '}De andre kan altid se dit fælles navn under dit spil-navn i stillingen, og Runde-Botten fortæller ligaen, når du skifter.
+        </p>
+      </div>
+
+      <div className="form-group">
+        <span className="form-label">Din avatar i {game?.name || 'spillet'}</span>
+        <div className="flex gap-1" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <EmojiPicker
+            onSelect={(e) => { setSpilAvatar(e); setStatus(null); }}
+            emojis={NEUTRAL_AVATAR_SET}
+            triggerLabel="😀"
+            label="Vælg avatar i spillet"
+          />
+          <span style={{ fontSize: '1.5rem' }} data-testid="spil-avatar">{spilAvatar || '—'}</span>
+          {spilAvatar && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setSpilAvatar(null); setStatus(null); }}>
+              Brug min profil-avatar
+            </button>
+          )}
+          {!spilAvatar && (
+            <span style={{ fontSize: '0.8rem', color: 'var(--c-muted)' }}>(uden valg bruges avataren fra din profil)</span>
+          )}
+        </div>
+      </div>
+
       <p style={{ color: 'var(--c-muted)', marginTop: 0 }} data-testid="yndlingshold-tekst">
         Vælg dit <strong>yndlingshold</strong> i dette spil. {ringOgTemaTekst(flagSpil)}
         {' '}Holdet gælder kun her — andre spil har deres egne hold, og resten af appen bliver grøn.
       </p>
 
       <div className="flex items-center" style={{ gap: '0.75rem', margin: '0.5rem 0 1rem' }}>
-        {/* NAVN OG EMOJI KOMMER FRA users/{uid}, IKKE FRA SPILLER-DOKUMENTET.
-            Her stod `me?.displayName` og `me?.avatarEmoji`. `me` er
-            games/{id}/players/{uid}, som kun har `favoriteTeam` — intet i
-            koden skriver et navn dertil, og `gameStandings.js` henter da også
-            navnene fra en separat users-opslagstabel. Begge felter var derfor
-            ALTID undefined, så kortet viste `initials('')` = "?" på en
-            hash-farvet cirkel for hver eneste spiller, og en valgt avatar-emoji
-            dukkede aldrig op. Ens egen profil var det ene sted i spillet, hvor
-            man ikke kunne se sig selv. */}
+        {/* NAVN OG EMOJI GÅR GENNEM spilVisning — kaldenavn og spil-avatar
+            fra spiller-dokumentet, ellers users-profilen. Profilens felter
+            (navn og avatar-emoji) læses ALDRIG fra spiller-dokumentet: dér
+            stod de engang, ALTID undefined, så kortet viste "?" for hver
+            eneste spiller, og en valgt avatar-emoji dukkede aldrig op
+            (GameProfileAvatar.test.jsx). */}
         {/* `favoriteTeam` sendes IKKE med. Den prop betyder et CYKELHOLD i
             Tour-appen, og `team` her er et fodboldhold — i Tour-tilstand ville
             "Viborg FF" blive slået op i cykelholdene. Klubfarverne har deres
             egen prop netop derfor. */}
         <Avatar
           uid={uid}
-          name={profile?.displayName || user?.displayName}
-          emoji={profile?.avatarEmoji}
+          name={vis.navn}
+          emoji={vis.emoji}
           klubFarver={ring}
           size={48}
         />
         <div>
+          <div style={{ fontWeight: 700 }} data-testid="vist-navn">{vis.navn || faellesNavn}</div>
           <div style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
             {/* TRØJEN VIA `badgeFor`, ikke via rådata. Her stod
                 `chosen.troejer?.hjemme?.…` direkte, og så slog en admin-rettet

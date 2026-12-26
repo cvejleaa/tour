@@ -112,6 +112,19 @@ describe('QuizTab', () => {
     expect(screen.queryByText(/Ukendt spiller/)).toBeNull();
   });
 
+  // NAVN PR. SPIL: quizzen sammenligner personer PÅ TVÆRS af spil, så den
+  // skal bruge det FÆLLES navn. Et kaldenavn i Superligaen («Tipkongen») ville
+  // ellers gøre Joe til to personer og stå som svar på et spørgsmål om ligaen.
+  it('bruger det fælles navn — ikke spil-navnet — fra stillingen', async () => {
+    mockStilling = STILLING.map((r) => (r.uid === 'a'
+      ? { ...r, name: 'Tipkongen', faellesNavn: 'Joe', harKaldenavn: true } : { ...r, faellesNavn: r.name }));
+    await lav();
+    fireEvent.click(screen.getByRole('button', { name: 'Vis alle svar' }));
+    const q = screen.getByText('Hvem fører ligaen i Superligaen lige nu?').closest('[data-testid="quiz-spoergsmaal"]');
+    expect(within(q).getByTestId('quiz-svar').textContent).toBe('Svar: Joe');
+    expect(screen.queryByText(/Tipkongen/)).toBeNull();
+  });
+
   // Hændelsen 28/11: Tour-vinderen hed «Nr. 1» i den gamle app, VM-vinderen
   // «No1.» — samme person. Med platform-uid'et fra eksporten står hans navn
   // på platformen begge steder, og «top 5 i begge» tæller ham med.

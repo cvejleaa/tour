@@ -216,7 +216,7 @@ export default function TeamStylesTab() {
               skal beskrive den samme regel ens. */}
           {' '}Ligger ingen af dem langt nok væk, bliver udefarven stående, og de to badges ligner
           {' '}stadig hinanden — spilleren kan se hvilke hold det gælder under
-          {' '}<strong>🙂 Mit hold</strong>.
+          {' '}<strong>🙂 Navn og hold</strong>.
           {' '}Under <strong>Vises som</strong> kan du give klubben et kortere navn til skærmen —
           {' '}fx <em>Brighton</em> i stedet for <em>Brighton and Hove Albion</em>. Klubbens rigtige navn
           {' '}står som overskrift og kan ikke ændres: det er nøglen, resultater og Elo matches på.

@@ -267,6 +267,12 @@ export default function FootballTip({ game, me, matches }) {
   // `leagues` kommer med fra samme hook — intet ekstra abonnement. Den bruges
   // til at give facit-blokken ligaens skala, når man kun er i én liga.
   const { standings, leagues } = useVisibleGameStandings(gameId);
+  // Navnene I SPILLET til «hvem tippede hvad» — samme navne som stillingen
+  // (kaldenavn, dublet-skel). LeagueBets sætter dem på ved render.
+  const navneIStillingen = useMemo(
+    () => Object.fromEntries((standings || []).map((r) => [r.uid, r.name])),
+    [standings],
+  );
   const bank = playerBank(me);
   const nowMs = Date.now();
 
@@ -1346,6 +1352,7 @@ export default function FootballTip({ game, me, matches }) {
                 myBet={bet}
                 leagueIds={me?.leagueIds || []}
                 onHentet={rulIgen}
+                navne={navneIStillingen}
               />
             )}
           </div>

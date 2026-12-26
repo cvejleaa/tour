@@ -68,14 +68,21 @@ describe('Hold-farver — teksten følger evnen', () => {
       expect(c.dataset.flag).toBe('nej');
       expect(c.dataset.variant).toBe('cirkel');
     }
-    // Det, der IKKE må stå: reglen om ude/3. farve og henvisningen til Mit hold.
+    // Det, der IKKE må stå: reglen om ude/3. farve og henvisningen til fanen
+    // (VENDT BEVIDST: fanen hedder nu «Navn og hold» — en fraværs-assertion på
+    // det gamle navn ville blive tom og bestå, uanset hvad der stod).
     expect(t).not.toMatch(/udeholdet i udefarve/);
     expect(t).not.toMatch(/de to badges ligner/);
+    expect(t).not.toMatch(/Navn og hold/);
     expect(t).not.toMatch(/Mit hold/);
   });
 
   it('Superligaen: kampkortets regel står som før', async () => {
     const t = await vis(SL);
+    // Modprøven til fraværs-assertionen ovenfor: her SKAL fanen nævnes — med
+    // sit nye navn. Uden den kunne flag-testen bestå på en tekst, der aldrig
+    // nævner fanen nogen steder.
+    expect(t).toContain('🙂 Navn og hold');
     expect(screen.queryByTestId('teamstyles-flag-tekst')).toBeNull();
     expect(t).toContain('I en kamp vises hjemmeholdet i hjemmefarve og udeholdet i udefarve');
     expect(t).not.toMatch(/landeflag/);

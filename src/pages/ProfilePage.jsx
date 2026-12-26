@@ -13,6 +13,7 @@ import ThemeToggle from '../features/leaderboard/ThemeToggle';
 import TeamThemePicker from '../features/profile/TeamThemePicker';
 import { TOUR_TEAMS, prettyTeam } from '../data/tourTeams2026';
 import { PLATFORM_MODE } from '../lib/platform';
+import DineSpilNavne from '../features/profile/DineSpilNavne';
 
 const teamOptions = [...TOUR_TEAMS].sort((a, b) =>
   prettyTeam(a).localeCompare(prettyTeam(b), 'da'));
@@ -92,6 +93,10 @@ export default function ProfilePage() {
               style={{ maxWidth: 280 }}
               data-testid="profile-name"
             />
+            {/* LIGE UNDER NAVNET (QC): gemmer man et nyt fælles navn, skal det
+                stå her, at et spil med eget navn stadig viser det — ellers
+                siger siden «Gemt», mens spillet viser noget andet. */}
+            {PLATFORM_MODE && <DineSpilNavne />}
           </div>
 
           {/* Avatar-emoji */}

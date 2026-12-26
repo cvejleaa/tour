@@ -9,6 +9,8 @@ const { escapeHtml, sendEmail, emailByUidMap, APP_URL } = require('./mailer');
 const { gatedeKampe, startRundeFor } = require('./startGate');
 const { kickoffMs } = require('./pointOpdeling');
 const { aktiveSpillere } = require('./forladSpil');
+const { visningsKort, spillerKort } = require('./spilProfil');
+const { beggeNavne } = require('./spilNavn');
 
 const DAY_MS = 24 * 3600 * 1000;
 // 'in' tager højst 30 værdier pr. forespørgsel.
@@ -94,6 +96,10 @@ async function runGameTipReminders(db, transporter, gameId, now = new Date()) {
   // Kun deltagernes profiler — ikke hele brugerkartoteket.
   const userDocs = await db.getAll(...memberUids.map((uid) => db.collection('users').doc(uid)));
   const userById = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+  // Mailen handler om ÉT spil, så den hilser med navnet I spillet (ejerens
+  // beslutning: spil-navnet vises overalt i spillet, også i mails om det).
+  const spillerData = spillerKort(playersSnap.docs);
+  const visning = visningsKort(memberUids, spillerData, userById, { fallback: 'spiller' });
   const gameName = (gameSnap.exists && gameSnap.data().name) || 'spillet';
 
   let sent = 0;
@@ -109,7 +115,7 @@ async function runGameTipReminders(db, transporter, gameId, now = new Date()) {
     const list = missing.map((m) => `<li>${escapeHtml(m.home || '')} – ${escapeHtml(m.away || '')}</li>`).join('');
     const n = missing.length;
     const html = `
-      <p>Hej ${escapeHtml(u.displayName || 'spiller')} 👋</p>
+      <p>Hej ${escapeHtml(visning.get(uid)?.navn || 'spiller')} 👋</p>
       <p>Du mangler at tippe på <strong>${n}</strong> kamp${n === 1 ? '' : 'e'} i ${escapeHtml(gameName)} det næste døgn:</p>
       <ul>${list}</ul>
       <p><a href="${APP_URL}">Afgiv dine tips på tip.vejleaa.dk</a> inden kampstart.</p>
@@ -232,7 +238,11 @@ async function koerPaamindelserForSpil(db, transporter, game, { now = new Date()
  * En manglende kamp med passeret kickoff kan ikke længere tippes: den er
  * "naaedeDetIkke", ikke "mangler" — der er ingen at rykke.
  */
-function byggTipStatus({ game, matches, memberUids, betByUid, brugere, emails, round, now = new Date() }) {
+function byggTipStatus({
+  game, matches, memberUids, betByUid, brugere, spillerDocs = new Map(), emails, round, now = new Date(),
+}) {
+  // Admin ser BEGGE navne («Tipkongen (Anders J.)») — se beggeNavne.
+  const visning = visningsKort(memberUids, spillerDocs, brugere, { fallback: 'Spiller' });
   const gatede = gatedeKampe(matches, startRundeFor(game, matches));
   const rundens = matches
     .filter((m) => m.round === round && !gatede.has(m.id))
@@ -257,7 +267,7 @@ function byggTipStatus({ game, matches, memberUids, betByUid, brugere, emails, r
     });
     return {
       uid,
-      navn: u.displayName || 'Spiller',
+      navn: beggeNavne(visning.get(uid)) || 'Spiller',
       tippet: rundens.length - manglende.length,
       ialt: rundens.length,
       manglende,
@@ -325,7 +335,10 @@ async function hentTipStatus(db, gameId, round, now = new Date()) {
 
   return {
     gameNavn: gameSnap.data().name || gameId,
-    ...byggTipStatus({ game: gameSnap.data(), matches, memberUids, betByUid, brugere, emails, round, now }),
+    ...byggTipStatus({
+      game: gameSnap.data(), matches, memberUids, betByUid, brugere, emails, round, now,
+      spillerDocs: spillerKort(playersSnap.docs),
+    }),
   };
 }
 

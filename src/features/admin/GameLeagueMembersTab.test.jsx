@@ -7,9 +7,11 @@ vi.mock('../games/useGames', () => ({ useGames: () => mockGames() }));
 
 const mockHent = vi.fn();
 const mockSaet = vi.fn();
+const mockNulstil = vi.fn();
 vi.mock('./adminActions', () => ({
   callHentLigaMedlemmer: (...a) => mockHent(...a),
   callSaetLigaMedlem: (...a) => mockSaet(...a),
+  callNulstilSpilNavn: (...a) => mockNulstil(...a),
 }));
 
 const SPIL = [{ id: 'sl', name: 'Superligaen' }, { id: 'pl', name: 'Premier League' }];
@@ -30,7 +32,77 @@ beforeEach(() => {
   mockGames.mockReturnValue({ games: SPIL, loading: false });
   mockHent.mockResolvedValue({ ok: true, data: DATA });
   mockSaet.mockResolvedValue({ ok: true, data: { aendret: true, medlem: true } });
+  mockNulstil.mockResolvedValue({ ok: true, data: { ok: true, kaldenavn: null } });
   vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+
+// NAVN PR. SPIL: serveren sender begge navne, dublet-markøren og
+// harKaldenavn. Fanen er admins nødbremse for et krænkende navn.
+describe('GameLeagueMembersTab — navne pr. spil', () => {
+  const MED_NAVNE = {
+    ligaer: [{
+      id: 'L1',
+      navn: 'Vennerne',
+      ownerUid: 'ejer',
+      medlemmer: [
+        { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
+        { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true },
+        { uid: 'd', navn: 'Tipkongen', harKaldenavn: false, dublet: true },
+      ],
+    }],
+    deltagere: [
+      { uid: 'ejer', navn: 'Anne', dublet: false },
+      { uid: 'k', navn: 'Tipkongen (Kurt)', dublet: true },
+      { uid: 'd', navn: 'Tipkongen', dublet: true },
+    ],
+  };
+
+  it('viser begge navne og markerer dubletten — og advarer øverst', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
+    render(<GameLeagueMembersTab />);
+    expect(await screen.findByText('Tipkongen (Kurt)')).toBeInTheDocument();
+    expect(screen.getAllByText('dublet')).toHaveLength(2);
+    expect(screen.getByTestId('navne-dubletter')).toHaveTextContent('To spillere vises med samme navn i dette spil.');
+  });
+
+  it('«Nulstil spil-navn» står KUN ud for en spiller med kaldenavn', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Tipkongen (Kurt)');
+    expect(screen.getAllByRole('button', { name: 'Nulstil spil-navn' })).toHaveLength(1);
+  });
+
+  it('nulstiller efter en dialog, der siger konsekvensen — og henter listen igen', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Tipkongen (Kurt)');
+    fireEvent.click(screen.getByRole('button', { name: 'Nulstil spil-navn' }));
+    const tekst = window.confirm.mock.calls[0][0];
+    expect(tekst).toContain('Nulstil spil-navnet for Tipkongen (Kurt) i Superligaen?');
+    expect(tekst).toContain('vises igen med sit fælles navn overalt i spillet');
+    expect(tekst).toContain('Runde-Botten melder skiftet i næste opsamling');
+    expect(tekst).toContain('Gamle opslag på ligavæggen beholder det gamle navn');
+    await waitFor(() => expect(mockNulstil).toHaveBeenCalledWith({ gameId: 'sl', maalUid: 'k' }));
+    expect(await screen.findByText('Spil-navnet for Tipkongen (Kurt) er nulstillet.')).toBeInTheDocument();
+    expect(mockHent).toHaveBeenCalledTimes(2);
+  });
+
+  it('fortryder man dialogen, sker der intet', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
+    window.confirm.mockReturnValue(false);
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Tipkongen (Kurt)');
+    fireEvent.click(screen.getByRole('button', { name: 'Nulstil spil-navn' }));
+    expect(mockNulstil).not.toHaveBeenCalled();
+  });
+
+  it('uden dubletter: ingen advarsel og ingen markør', async () => {
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    expect(screen.queryByTestId('navne-dubletter')).not.toBeInTheDocument();
+    expect(screen.queryByText('dublet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nulstil spil-navn' })).not.toBeInTheDocument();
+  });
 });
 
 describe('GameLeagueMembersTab', () => {

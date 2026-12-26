@@ -62,15 +62,21 @@ const ANDRE = [
 describe('LeagueBets — altid fremme efter kickoff', () => {
   it('henter med det samme — der er ingen fold-knap at trykke på', () => {
     renderIt();
-    expect(mockHook).toHaveBeenLastCalledWith('sl', 'm1', ['L1'], true);
+    expect(mockHook).toHaveBeenLastCalledWith('sl', 'm1', ['L1'], true, undefined);
     // VENDT: før skulle knappen findes og hentningen vente på den.
     expect(screen.queryByRole('button', { name: /ligaens tips/i })).not.toBeInTheDocument();
+  });
+
+  it('giver stillingens navne-kort videre til hooken — navnene I SPILLET', () => {
+    const navne = { u1: 'Tipkongen' };
+    renderIt({ navne });
+    expect(mockHook).toHaveBeenLastCalledWith('sl', 'm1', ['L1'], true, navne);
   });
 
   it('henter IKKE uden liga — og forklarer, at man skal være i en', () => {
     // Uden liga ville forespørgslen blive afvist af reglen.
     renderIt({ leagueIds: [] });
-    expect(mockHook).toHaveBeenLastCalledWith('sl', 'm1', [], false);
+    expect(mockHook).toHaveBeenLastCalledWith('sl', 'm1', [], false, undefined);
     const link = screen.getByRole('link', { name: /Bliv med i en liga/i });
     expect(link).toHaveAttribute('href', '/spil/sl?fane=ligaer');
     // .hvem-blok er e2e-specsenes greb om panelet (tip.spec.js: "intet panel på
