@@ -6,7 +6,7 @@ on:
   pull_request:
 
 # Alle fire jobs læser kun. GITHUB_TOKEN arver ellers repoets default, og to af
-# jobbene installerer hele firebase-tools-træet upinnet — jo mindre tokenet kan,
+# jobbene installerer hele firebase-tools-træet (nu pinnet) — jo mindre tokenet kan,
 # jo mindre kan en afhængighed.
 permissions:
   contents: read
@@ -81,7 +81,10 @@ jobs:
           java-version: '21'
       - run: npm ci
       - run: cd functions && npm ci
-      - run: npm install -g firebase-tools
+      # Pinnet: firebase-tools 16 kræver Java 25 til emulatoren (lib/emulator/
+      # commandUtils.js) og gjorde jobbet rødt på Java 21. Samme version som
+      # test-report.yml. Hæv Java og pin sammen, når der opgraderes.
+      - run: npm install -g firebase-tools@15.29.0
       - name: Kør rules-tests mod Firestore-emulator
         run: firebase emulators:exec --only firestore "npm run test:rules" --project demo-vm2026
 
@@ -101,7 +104,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
-      - run: npm install -g firebase-tools
+      # Pinnet: firebase-tools 16 kræver Java 25 til emulatoren (lib/emulator/
+      # commandUtils.js) og gjorde jobbet rødt på Java 21. Samme version som
+      # test-report.yml. Hæv Java og pin sammen, når der opgraderes.
+      - run: npm install -g firebase-tools@15.29.0
       - name: Skriv dummy .env
         run: |
           cat > .env <<'EOF'
