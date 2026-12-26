@@ -3,26 +3,31 @@
  * Slår deltagere sammen med deres bruger-profil (navn/avatar) og tildeler
  * placering med korrekt tie-håndtering (1, 2, 2, 4). Ingen Firebase-afhængighed.
  */
+import { spilVisning, skelnDubletter } from '../../lib/spilNavn';
 
 /**
  * @param {Array<{uid:string, totalPoints?:number, previousRank?:number}>} players
  * @param {Record<string, {displayName?:string, avatarEmoji?:string, favoriteTeam?:string}>} usersById
- * @returns {Array<{uid,name,emoji,favoriteTeam,totalPoints,rank,previousRank}>}
+ * @returns {Array<{uid,name,emoji,faellesNavn,harKaldenavn,dublet,skelt,favoriteTeam,totalPoints,rank,previousRank}>}
  */
 export function rankStandings(players, usersById = {}) {
-  const rows = (players || []).map((p) => {
+  const raa = (players || []).map((p) => {
     const u = usersById[p.uid] || {};
+    // NAVN OG AVATAR PR. SPIL. Kaldenavnet og spil-avataren (players-doc) går
+    // forud for profilens — via den ene helper, så stilling, ligaer, liga-væg,
+    // puljen og facit viser det samme navn. Typevagterne (Security-fund: et
+    // objekt som navn eller emoji kaster i React og hvidner Stilling- OG
+    // Pulje-fanen for alle liga-fæller) bor nu i spilVisning.
+    const v = spilVisning(p, u);
     return {
       uid: p.uid,
-      // KUN en ikke-tom streng er et navn. Reglen kræver nu en streng ved
-      // skrivning, men gamle dokumenter og konsollen er ikke underlagt den —
-      // og et objekt her kaster i React og hvidner Stilling- OG Pulje-fanen
-      // for alle liga-fæller (Security-fund). `||` alene lod alt sandt igennem.
-      name: (typeof u.displayName === 'string' && u.displayName) || 'Ukendt spiller',
-      // Samme vagt på de to andre felter fra SAMME dokument: et map som emoji
-      // kaster i Avatar, et map som hold i holdopslaget — hos alle liga-fæller
-      // og i admin-fladen, der skulle fjerne griefer'en (Security-fund).
-      emoji: typeof u.avatarEmoji === 'string' ? u.avatarEmoji : null,
+      navn: v.navn,
+      emoji: v.emoji,
+      // Det fælles navn — vises som lille grå undertekst under et kaldenavn
+      // (ejerens «hvem er hvem»), og quizzen bruger det til at sammenligne
+      // personer PÅ TVÆRS af spil.
+      faellesNavn: v.faellesNavn,
+      harKaldenavn: v.harKaldenavn,
       // Yndlingshold pr. spil (players-doc) har forrang for den globale profil.
       favoriteTeam: [p.favoriteTeam, u.favoriteTeam].find((t) => typeof t === 'string') ?? null,
       totalPoints: Number(p.totalPoints) || 0,
@@ -43,6 +48,10 @@ export function rankStandings(players, usersById = {}) {
       opdelingPerRunde: p.opdelingPerRunde ?? null,
     };
   });
+  // To viste rækker med samme navn (QC B2: tilmelding kan give en ny spiller
+  // samme fælles navn som et eksisterende kaldenavn) skelnes med det fælles
+  // navn i parentes. `navn` → `name`, som resten af fladen kender.
+  const rows = skelnDubletter(raa).map(({ navn, ...r }) => ({ ...r, name: navn }));
 
   // Faldende efter point; ens point sorteres alfabetisk (dansk) for stabil orden.
   rows.sort((a, b) => (b.totalPoints - a.totalPoints)

@@ -167,7 +167,50 @@ function routedGetDocs(navneKald) {
 }
 
 describe('navnecachen', () => {
-  it('MÅLT: ti låste kort med de samme fem navne giver 11 forespørgsler — ikke 20', async () => {
+  // VENDT BEVIDST (navn pr. spil): før var 11 det mindste, man kunne nå. Nu
+  // har FootballTip stillingens navne-kort, og når det dækker alle fem
+  // venner, slås INGEN navne op — 10 forespørgsler. Testen herunder (11) er
+  // nu fallback-vejen: et kort uden navne, fx tidligere liga-fæller.
+  it('MÅLT: ti låste kort, hvor stillingen har navnene, giver 10 forespørgsler — ingen navne-opslag', async () => {
+    const navneKald = [];
+    routedGetDocs(navneKald);
+    const navne = { u1: 'Tipkongen', u2: 'Navn u2', u3: 'Navn u3', u4: 'Navn u4', u5: 'Navn u5' };
+    const kort = Array.from({ length: 10 }, (_, i) => `m${i}`);
+    const hooks = kort.map((m) => renderHook(() => useMatchLeagueBets('pl', m, ['L1'], true, navne)));
+    await waitFor(() => hooks.forEach((h) => expect(h.result.current.loading).toBe(false)));
+    hooks.forEach((h) => expect(h.result.current.bets.map((r) => r.name))
+      .toEqual(['Navn u2', 'Navn u3', 'Navn u4', 'Navn u5', 'Tipkongen']));
+    expect(mockGetDocs).toHaveBeenCalledTimes(10);
+    expect(navneKald).toEqual([]);
+  });
+
+  it('kun de uid\'er, stillingen IKKE har, slås op — med det fælles navn', async () => {
+    const navneKald = [];
+    routedGetDocs(navneKald);
+    const navne = { u1: 'Tipkongen', u2: 'B', u3: 'C' };
+    const { result } = renderHook(() => useMatchLeagueBets('pl', 'm1', ['L1'], true, navne));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(navneKald).toEqual([['u4', 'u5']]);
+    expect(result.current.bets.map((r) => r.name)).toEqual(['B', 'C', 'Navn u4', 'Navn u5', 'Tipkongen']);
+  });
+
+  it('navnene sættes på VED RENDER: en stilling, der lander sent, omdøber OG omsorterer', async () => {
+    const navneKald = [];
+    routedGetDocs(navneKald);
+    const { result, rerender } = renderHook(
+      ({ navne }) => useMatchLeagueBets('pl', 'm1', ['L1'], true, navne),
+      { initialProps: { navne: null } },
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.bets[0].name).toBe('Navn u1');
+    rerender({ navne: { u1: 'Ø-manden', u2: 'Anne' } });
+    expect(result.current.bets.map((r) => r.name))
+      .toEqual(['Anne', 'Navn u3', 'Navn u4', 'Navn u5', 'Ø-manden']);
+    // Ingen ny hentning — kortet er ikke en afhængighed af forespørgslen.
+    expect(mockGetDocs).toHaveBeenCalledTimes(2);
+  });
+
+  it('MÅLT (fallback): ti låste kort UDEN stillingens navne giver 11 forespørgsler — ikke 20', async () => {
     const navneKald = [];
     routedGetDocs(navneKald);
     const kort = Array.from({ length: 10 }, (_, i) => `m${i}`);

@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import ProfilePage from './ProfilePage';
 import { TOUR_TEAMS, prettyTeam } from '../data/tourTeams2026';
 
@@ -36,6 +37,19 @@ vi.mock('../features/comments/EmojiPicker', () => ({
   default: () => null,
 }));
 
+// Mine spil MED et spil-navn — så «Dine navne i spillene» VILLE have noget at
+// vise, hvis PLATFORM_MODE-gaten forsvandt. Uden data ville fraværs-testen
+// nedenfor bestå af sig selv (TM-fund).
+vi.mock('../features/games/useGames', () => ({
+  useGames: () => ({
+    games: [{ id: 'superliga2627', name: 'Superligaen' }],
+    myGameIds: new Set(['superliga2627']),
+    myNavne: { superliga2627: { kaldenavn: 'Tipkongen', spilAvatar: null } },
+    loading: false,
+  }),
+  splitGames: (games) => ({ mine: games, open: [], external: [] }),
+}));
+
 // ThemeToggle kræver window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -51,6 +65,12 @@ describe('ProfilePage', () => {
   beforeEach(() => {
     localStorage.clear();
     updateProfileMock.mockClear();
+  });
+
+  it('Tour-appen viser IKKE «Dine navne i spillene» — navne pr. spil findes kun på platformen', () => {
+    render(<MemoryRouter><ProfilePage /></MemoryRouter>);
+    expect(screen.queryByTestId('dine-spil-navne')).toBeNull();
+    expect(screen.queryByText(/Tipkongen/)).toBeNull();
   });
 
   it('viser yndlingshold-dropdown med cykelhold (ikke landshold)', () => {

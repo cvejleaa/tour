@@ -9,6 +9,10 @@ const require = createRequire(import.meta.url);
 const {
   LQ_RECAP_SYSTEM, skalAfsloere, byggSpoergsmaalRecapFakta, runLeagueQuestionRecap,
 } = require('./leagueQuestionRecap.js');
+const { visningsKort } = require('./spilProfil.js');
+
+// Navnene går gennem den fælles helper — samme vej som runLeagueQuestionRecap.
+const vis = (b, spillere = new Map()) => visningsKort([...b.keys()], spillere, b);
 
 const FieldValue = { serverTimestamp: () => ({ __ts: true }) };
 
@@ -50,7 +54,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
       spoergsmaal: q,
       svar: [{ uid: 'a', answer: 'Haaland' }, { uid: 'b', answer: 'Isak' }],
       memberUids: ['a', 'b', 'c'],
-      brugere,
+      visning: vis(brugere),
     });
     expect(fakta.svar).toEqual([
       { navn: 'Anna', svar: 'Haaland', point: 10 },
@@ -75,15 +79,27 @@ describe('byggSpoergsmaalRecapFakta', () => {
         { uid: 'vaek', answer: '11' }, // har forladt ligaen
       ],
       memberUids: ['a', 'b'],
-      brugere,
+      visning: vis(brugere),
     });
     expect(fakta.vindere).toEqual(['et tidligere medlem']);
     expect(fakta.svar.find((s) => s.navn === 'Anna').point).toBe(0);
     expect(JSON.stringify(fakta)).not.toContain('vaek'); // uid'et lækker ikke
   });
 
+  it('svarene står under navnet I SPILLET — kaldenavnet, ikke det fælles navn', () => {
+    const fakta = byggSpoergsmaalRecapFakta({
+      ligaNavn: 'Buddy',
+      spoergsmaal: q,
+      svar: [{ uid: 'a', answer: 'Haaland' }, { uid: 'b', answer: 'Isak' }],
+      memberUids: ['a', 'b', 'c'],
+      visning: vis(brugere, new Map([['a', { kaldenavn: 'Tipkongen' }]])),
+    });
+    expect(fakta.vindere).toEqual(['Tipkongen']);
+    expect(JSON.stringify(fakta)).not.toContain('Anna');
+  });
+
   it('under 2 svar fra NUVÆRENDE medlemmer → null (eks-medlemmer tæller ikke med i vagten)', () => {
-    const base = { ligaNavn: 'B', spoergsmaal: q, memberUids: ['a', 'b'], brugere };
+    const base = { ligaNavn: 'B', spoergsmaal: q, memberUids: ['a', 'b'], visning: vis(brugere) };
     expect(byggSpoergsmaalRecapFakta({ ...base, svar: [{ uid: 'a', answer: 'x' }] })).toBeNull();
     expect(byggSpoergsmaalRecapFakta({
       ...base, svar: [{ uid: 'a', answer: 'x' }, { uid: 'vaek', answer: 'y' }],
@@ -94,7 +110,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
     expect(byggSpoergsmaalRecapFakta({
       ligaNavn: 'B', spoergsmaal: { ...q, facit: null },
       svar: [{ uid: 'a', answer: 'x' }, { uid: 'b', answer: 'y' }],
-      memberUids: ['a', 'b'], brugere,
+      memberUids: ['a', 'b'], visning: vis(brugere),
     })).toBeNull();
   });
 
@@ -107,7 +123,7 @@ describe('byggSpoergsmaalRecapFakta', () => {
         { uid: 'b', answer: 'facit `x`' },
       ],
       memberUids: ['a', 'b'],
-      brugere: new Map([['a', { displayName: 'Anna<injektion>' }], ['b', { displayName: 'Bo' }]]),
+      visning: vis(new Map([['a', { displayName: 'Anna<injektion>' }], ['b', { displayName: 'Bo' }]])),
     });
     const json = JSON.stringify(fakta);
     for (const farligt of ['<', '>', '{', '}', '[', ']', '`']) {
@@ -142,6 +158,7 @@ function makeDb({
     { uid: 'b', answer: 'Isak', questionId: 'q1' },
   ],
   beskedFejler = false, // messages.add kaster — netværk/kvote/regel-afvisning
+  players = {}, // games/g/players/{uid} — navnet I SPILLET
 } = {}) {
   const state = { beskeder: [], qUpdates: [] };
   const qRef = {
@@ -179,9 +196,20 @@ function makeDb({
         if (navn === 'users') {
           return { get: async () => ({ id, exists: true, data: () => ({ displayName: `Navn-${id}` }) }) };
         }
+        // Spil-id'et og subcollection-navnet skal RAMME (TM-fund): navnet
+        // I SPILLET slås op i games/g/players.
+        if (navn !== 'games' || id !== 'g') throw new Error(`uventet ${navn}/${id}`);
         return {
           get: async () => ({ exists: game != null, data: () => game }),
-          collection: () => ({ doc: () => leagueRef }),
+          collection: (sub) => {
+            if (sub === 'players') {
+              return {
+                doc: (u) => ({ get: async () => ({ id: u, exists: players[u] != null, data: () => players[u] }) }),
+              };
+            }
+            if (sub !== 'leagues') throw new Error(`uventet subcollection ${sub}`);
+            return { doc: () => leagueRef };
+          },
         };
       },
     }),
@@ -235,6 +263,16 @@ describe('runLeagueQuestionRecap', () => {
   // TM-fund: questionId-filteret var aldrig bevist — intet fixture havde svar
   // på TO spørgsmål i samme liga. Uden filteret ville q2's svar tælle med i
   // q1's afsløring (og i 'nærmest vinder'-konkurrencen).
+  it('facit-opslaget skriver kaldenavnet fra spillets players-dokument (TM-fund)', async () => {
+    const db = makeDb({ players: { a: { uid: 'a', kaldenavn: 'Tipkongen' } } });
+    const anthropic = okAnthropic();
+    await runLeagueQuestionRecap(db, FieldValue, anthropic, IDS, { dryRun: true });
+    const fakta = JSON.parse(anthropic.messages.create.mock.calls[0][0].messages[0].content);
+    expect(fakta.vindere).toEqual(['Tipkongen']);
+    expect(fakta.svar.map((x) => x.navn).sort()).toEqual(['Navn-b', 'Tipkongen']);
+    expect(JSON.stringify(fakta)).not.toContain('Navn-a');
+  });
+
   it('svar på ANDRE spørgsmål i ligaen holdes ude af afsløringen', async () => {
     const db = makeDb({
       answers: [

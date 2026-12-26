@@ -32,7 +32,7 @@ import { rundeOrdene } from '../lib/faser';
 
 // Faner i spillet. football: true = kun for fodbold-spil. Rækkefølgen er
 // visnings-rækkefølgen; navnene er valgt så de ikke kolliderer med top-nav
-// ("Mit hold" vs. global Profil, "Guide" vs. platform-Hjælp).
+// ("Navn og hold" vs. global Profil, "Guide" vs. platform-Hjælp).
 // Eksporteret, så testene kan gate-teste de RIGTIGE fane-definitioner — en
 // lokal kopi i testen ville forblive grøn, når en `kraever` fjernes her.
 export const GAME_TABS = [
@@ -58,7 +58,10 @@ export const GAME_TABS = [
   { key: 'grupper', label: '📊 Grupper', football: true, evne: harGrupper },
   { key: 'elo', label: '📈 Elo', football: true },
   { key: 'ligaer', label: '👥 Ligaer' },
-  { key: 'profil', label: '🙂 Mit hold' },
+  // «Navn og hold», ikke «Mit hold»: fanen rummer også dit navn og din avatar
+  // i spillet, og en funktion, ingen finder, giver intet drilleri (Spilfører).
+  // Nøglen er stadig `profil`, så gamle links (?fane=profil) virker.
+  { key: 'profil', label: '🙂 Navn og hold' },
   { key: 'hjaelp', label: '❓ Guide', football: true },
 ];
 

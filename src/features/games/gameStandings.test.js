@@ -124,6 +124,49 @@ describe('rankStandings', () => {
     const rows = rankStandings([{ uid: 'c', totalPoints: 2, favoriteTeam: 'Brøndby' }], users);
     expect(rows.find((r) => r.uid === 'c').favoriteTeam).toBe('Brøndby');
   });
+
+  // NAVN OG AVATAR PR. SPIL — samme mønster som holdet: spillets felt først.
+  it('kaldenavn og spil-avatar (players-doc) går forud for profilen — fælles navn følger med', () => {
+    const rows = rankStandings([{ uid: 'a', totalPoints: 2, kaldenavn: 'Tipkongen', spilAvatar: '🐻' }], users);
+    expect(rows[0]).toMatchObject({
+      name: 'Tipkongen', emoji: '🐻', faellesNavn: 'Anna', harKaldenavn: true, dublet: false,
+    });
+    expect(rows[0]).not.toHaveProperty('navn');
+  });
+
+  it('uden kaldenavn: det fælles navn og profilens avatar', () => {
+    const rows = rankStandings([{ uid: 'a', totalPoints: 2 }], users);
+    expect(rows[0]).toMatchObject({ name: 'Anna', emoji: '🦊', faellesNavn: 'Anna', harKaldenavn: false });
+  });
+
+  it('kaldenavn/spilAvatar, der ikke er strenge, falder tilbage — de må ikke kaste i fladen', () => {
+    const rows = rankStandings([{ uid: 'a', totalPoints: 2, kaldenavn: { x: 1 }, spilAvatar: 7 }], users);
+    expect(rows[0]).toMatchObject({ name: 'Anna', emoji: '🦊', harKaldenavn: false });
+  });
+
+  it('displayName/avatarEmoji PÅ spiller-dokumentet læses aldrig', () => {
+    const rows = rankStandings([{ uid: 'b', totalPoints: 2, displayName: 'Snyder', avatarEmoji: '🤖' }], users);
+    expect(rows[0].name).toBe('Bo');
+    expect(rows[0].emoji).toBeNull();
+  });
+
+  it('to viste rækker med samme navn skelnes: kaldenavnet får det fælles navn i parentes (QC B2)', () => {
+    const rows = rankStandings([
+      { uid: 'a', totalPoints: 3, kaldenavn: 'Bo' },
+      { uid: 'b', totalPoints: 2 },
+      { uid: 'c', totalPoints: 1 },
+    ], users);
+    expect(rows.map((r) => r.name)).toEqual(['Bo (Anna)', 'Bo', 'Cille']);
+    expect(rows.map((r) => r.dublet)).toEqual([true, true, false]);
+  });
+
+  it('ens point sorteres på det VISTE navn — kaldenavnet', () => {
+    const rows = rankStandings([
+      { uid: 'a', totalPoints: 2, kaldenavn: 'Zorro' },
+      { uid: 'b', totalPoints: 2 },
+    ], users);
+    expect(rows.map((r) => r.name)).toEqual(['Bo', 'Zorro']);
+  });
 });
 
 describe('subsetRanking (liga-stilling)', () => {

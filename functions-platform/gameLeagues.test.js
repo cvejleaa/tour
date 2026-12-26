@@ -190,6 +190,7 @@ describe('redeemLeagueCodeCore', () => {
 // kan ikke tælle med, og svar-data forlader aldrig databasen.
 // ---------------------------------------------------------------------------
 const { byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang } = require('./gameLeagues.js');
+const { visningsKort } = require('./spilProfil.js');
 
 describe('byggSpoergsmaalStatus', () => {
   const NU = 1_000_000;
@@ -198,6 +199,9 @@ describe('byggSpoergsmaalStatus', () => {
     ['b', { displayName: 'Bo' }],
     ['c', { displayName: 'Carla' }],
   ]);
+  // Navnene går gennem den fælles helper (spilProfil.visningsKort) — samme vej
+  // som hentSpoergsmaalStatus.
+  const vis = (b, spillere = new Map()) => visningsKort([...b.keys()], spillere, b);
 
   it('åbent følger skrivereglen: facit lukker, passeret deadline lukker — uden deadline er åbent', () => {
     const ud = byggSpoergsmaalStatus({
@@ -209,7 +213,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a', 'b'],
       harSvaret: new Map([['q1', new Set(['a'])]]),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q1', 'q4']); // sorteret: deadline før ingen-deadline
@@ -225,7 +229,7 @@ describe('byggSpoergsmaalStatus', () => {
       // 'vaek' har et gammelt svar — men er ikke medlem og må hverken tælle
       // i besvaret eller optræde i mangler.
       harSvaret: new Map([['q1', new Set(['a', 'vaek'])]]),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud[0].besvaret).toBe(1);
@@ -244,7 +248,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a'],
       harSvaret: new Map(),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q1']); // q2 er lukket — '' er et sat facit
@@ -263,7 +267,7 @@ describe('byggSpoergsmaalStatus', () => {
       ],
       memberUids: ['a'],
       harSvaret: new Map(),
-      brugere,
+      visning: vis(brugere),
       nowMs: NU,
     });
     expect(ud.map((q) => q.id)).toEqual(['q3']);
@@ -276,10 +280,22 @@ describe('byggSpoergsmaalStatus', () => {
       harSvaret: new Map(),
       // users-reglen type-tjekker ikke displayName — en spiller kan skrive 42
       // på sig selv, og localeCompare på et tal kaster (Security-fund).
-      brugere: new Map([['a', { displayName: 'Anna' }], ['tal', { displayName: 42 }]]),
+      visning: vis(new Map([['a', { displayName: 'Anna' }], ['tal', { displayName: 42 }]])),
       nowMs: NU,
     });
     expect(ud[0].mangler).toEqual([{ uid: 'a', navn: 'Anna' }, { uid: 'tal', navn: 'Spiller' }]);
+  });
+
+  it('mangler-listen viser navnet I SPILLET — ligaen ser samme navn som stillingen', () => {
+    const ud = byggSpoergsmaalStatus({
+      spoergsmaal: [{ id: 'q1', label: 'x', facit: null, deadline: NU + 100 }],
+      memberUids: ['a', 'b'],
+      harSvaret: new Map(),
+      visning: vis(brugere, new Map([['b', { kaldenavn: 'Tipkongen' }]])),
+      nowMs: NU,
+    });
+    expect(ud[0].mangler).toEqual([{ uid: 'a', navn: 'Anna' }, { uid: 'b', navn: 'Tipkongen' }]);
+    expect(ud[0].mangler.map((m) => m.navn)).not.toContain('Bo');
   });
 });
 
@@ -324,7 +340,7 @@ describe('tjekSvarStatusAdgang', () => {
 });
 
 describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => {
-  function fakeDb({ callerStatus = 'approved' } = {}) {
+  function fakeDb({ callerStatus = 'approved', players = {} } = {}) {
     const kaldteData = [];
     // Tæller de DYRE læsninger (spørgsmål + svar-opslag), så en test kan
     // bevise, at en afvist kalder stoppes FØR dem (Security-fund: en afvisning
@@ -361,7 +377,24 @@ describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => 
             }),
             __uid: id,
           }
-          : { ...leagueRef, collection: () => ({ doc: () => leagueRef }) }),
+          : {
+            ...leagueRef,
+            // Spil-id'et og subcollection-navnet skal RAMME: navnet I
+            // SPILLET slås op i games/g/players — et forkert gameId eller en
+            // anden samling ville ellers give et tomt navn med grøn suite.
+            collection: (sub) => {
+              if (navn !== 'games' || id !== 'g') throw new Error(`uventet ${navn}/${id}/${sub}`);
+              if (sub === 'players') {
+                return {
+                  doc: (u) => ({
+                    get: async () => ({ id: u, exists: players[u] != null, data: () => players[u] }),
+                  }),
+                };
+              }
+              if (sub !== 'leagues') throw new Error(`uventet subcollection ${sub}`);
+              return { doc: () => leagueRef };
+            },
+          }),
       }),
       getAll: async (...args) => {
         // Opts genkendes POSITIVT på fieldMask-nøglen — ikke på fravær af
@@ -390,6 +423,15 @@ describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => 
     expect(ud.spoergsmaal[0].mangler.map((m) => m.uid)).toEqual(['b']);
     expect(JSON.stringify(ud)).not.toContain('HEMMELIGT');
     expect(db._kaldteData).toEqual([]); // ingen svar-data rørt
+  });
+
+  it('mangler-listen viser spil-navnet fra games/{g}/players (TM-fund)', async () => {
+    // Gennem hentSpoergsmaalStatus — ikke kun den rene byggSpoergsmaalStatus:
+    // et forkert gameId i opslaget gav før det fælles navn med grøn suite.
+    const db = fakeDb({ players: { b: { uid: 'b', kaldenavn: 'Tipkongen' } } });
+    const ud = await hentSpoergsmaalStatus(db, { gameId: 'g', leagueId: 'l', uid: 'a', nowMs: 1000 });
+    expect(ud.spoergsmaal[0].mangler).toEqual([{ uid: 'b', navn: 'Tipkongen' }]);
+    expect(JSON.stringify(ud)).not.toContain('Navn-b');
   });
 
   it('en afvist kalder stoppes FØR spørgsmål og svar overhovedet læses', async () => {

@@ -18,6 +18,7 @@
 const { rensTekst } = require('./rensTekst');
 const { lqSettled, lqPoints, scoreLeagueQuestion } = require('./leagueQuestionScoring');
 const { generateRecapText } = require('./gameRecap');
+const { hentSpilVisning } = require('./spilProfil');
 
 const LQ_RECAP_SYSTEM = `Du er "Runde-Botten" i et privat tippespil for en vennekreds.
 Du afslører facit på ET af LIGAENS EGNE spørgsmål (liga-ejerens spørgsmål — ikke spillets pulje eller kampene). Du får fakta som JSON.
@@ -56,9 +57,11 @@ function skalAfsloere(before, after) {
  *   et spørgsmål, én person svarede på, er ikke en afsløring, det er spam).
  *
  * @param {{ligaNavn:string, spoergsmaal:object, svar:Array<{uid:string,answer:*}>,
- *          memberUids:Array<string>, brugere:Map<string,object>}} args
+ *          memberUids:Array<string>, visning:Map<string,{navn:string}>}} args
+ *   visning: navnet I SPILLET pr. uid (hentSpilVisning) — samme navn som
+ *   stillingen og Runde-Botten viser.
  */
-function byggSpoergsmaalRecapFakta({ ligaNavn, spoergsmaal, svar, memberUids, brugere }) {
+function byggSpoergsmaalRecapFakta({ ligaNavn, spoergsmaal, svar, memberUids, visning }) {
   if (!lqSettled(spoergsmaal)) return null;
   const medlemmer = new Set((memberUids || []).filter((u) => typeof u === 'string'));
   const alleSvar = (svar || []).filter((a) => a && typeof a.uid === 'string');
@@ -66,7 +69,7 @@ function byggSpoergsmaalRecapFakta({ ligaNavn, spoergsmaal, svar, memberUids, br
 
   const point = scoreLeagueQuestion(spoergsmaal, alleSvar);
   const navn = (uid) => (medlemmer.has(uid)
-    ? rensTekst((brugere.get(uid) || {}).displayName)
+    ? rensTekst(visning.get(uid)?.navn)
     : 'et tidligere medlem');
 
   const svarListe = alleSvar.map((a) => ({
@@ -130,14 +133,11 @@ async function runLeagueQuestionRecap(db, FieldValue, anthropic, { gameId, leagu
   });
 
   const memberUids = (leagueSnap.data().memberUids || []).filter((u) => typeof u === 'string');
-  const userDocs = memberUids.length
-    ? await db.getAll(...memberUids.map((uid) => db.collection('users').doc(uid)))
-    : [];
-  const brugere = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+  const visning = await hentSpilVisning(db, gameId, memberUids);
 
   const fakta = byggSpoergsmaalRecapFakta({
     ligaNavn: leagueSnap.data().name || leagueId,
-    spoergsmaal: q, svar, memberUids, brugere,
+    spoergsmaal: q, svar, memberUids, visning,
   });
   if (!fakta) return { posted: 0, reason: 'too-few-answers' };
 

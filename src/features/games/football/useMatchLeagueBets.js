@@ -7,11 +7,18 @@
  * tippene kan alligevel ikke ændre sig, når kampen er i gang. Facit kan — men
  * farverne følger kampens `result`, som kortet allerede har; ingen ny hentning.
  *
- * PRIS. Hvert låst kort laver én forespørgsel på tips. Navnene slås op gennem
- * en fælles cache på modulniveau (`hentNavne`), så de samme venner ikke slås
- * op én gang pr. kort. `useMatchLeagueBets.test.js` måler det: ti låste kort
- * med de samme fem navne giver 11 forespørgsler (10 på tips + 1 på navne),
- * hvor det uden cachen var 20.
+ * NAVNENE ER SPILLETS. Hvem tippede hvad viser navnet I SPILLET (kaldenavn),
+ * som stillingen. FootballTip sender derfor et navne-kort fra sin stilling
+ * (`navne`: uid → navn) ned gennem LeagueBets. Navnene sættes på VED RENDER,
+ * ikke ved hentning, så en stilling, der lander efter tippene, slår igennem.
+ *
+ * PRIS. Hvert låst kort laver én forespørgsel på tips. Navne, stillingen ikke
+ * har (tidligere liga-fæller), slås op gennem en fælles cache på modulniveau
+ * (`hentNavne`) — det FÆLLES navn, for deres players-dokument kan de andre
+ * ikke længere læse. `useMatchLeagueBets.test.js` måler det: ti låste kort
+ * med de samme fem navne giver 10 forespørgsler, når stillingen dækker
+ * navnene, og 11 (10 på tips + 1 på navne), når den ikke gør — hvor det uden
+ * cachen var 20.
  *
  * Forespørgslen på tips bliver PR. KAMP. En samlet `matchId in [...]` ville
  * spare flere, men reglens get()-sti afhænger af `resource.data.matchId`
@@ -22,10 +29,11 @@
  * dokument, får hele forespørgslen til at fejle — ikke bare de dokumenter, man
  * ikke må se. (Se "Regler er ikke filtre" i CLAUDE.md.)
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, documentId, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../../firebase';
 import { COL } from '../../../lib/constants';
+import { faellesNavnAf } from '../../../lib/spilNavn';
 
 // Firestore tillader højst 30 værdier i array-contains-any / in.
 const MAX_IN = 30;
@@ -64,7 +72,9 @@ export async function hentNavne(uids) {
     const klump = getDocs(query(collection(db, COL.USERS), where(documentId(), 'in', ids)))
       .then((snap) => {
         const fundet = {};
-        snap.forEach((d) => { fundet[d.id] = d.data()?.displayName || null; });
+        // Det FÆLLES navn — fallbacken for dem, stillingen ikke har. Samme
+        // typevagt som stillingen (spilNavn.faellesNavnAf).
+        snap.forEach((d) => { fundet[d.id] = faellesNavnAf(d.data(), null); });
         return fundet;
       });
     for (const u of ids) {
@@ -87,15 +97,23 @@ export async function hentNavne(uids) {
  * @param {string} matchId
  * @param {string[]} leagueIds – mine ligaer i spillet
  * @param {boolean} enabled    – false: hent ikke (fx uden liga)
+ * @param {Record<string,string>} [navne] – uid → navnet I SPILLET (fra
+ *   stillingen). Kun uid'er UDEN for kortet slås op i users.
  * @returns {{ bets: Array<object>, loading: boolean, error: string }}
  */
-export function useMatchLeagueBets(gameId, matchId, leagueIds, enabled) {
+export function useMatchLeagueBets(gameId, matchId, leagueIds, enabled, navne = null) {
   // Primitiv nøgle, så effekten ikke kører igen på en ny array-reference med
   // samme indhold.
   const key = Array.isArray(leagueIds) ? [...leagueIds].sort().join(',') : '';
   const henter = Boolean(enabled && gameId && matchId && key);
 
-  const [bets, setBets] = useState([]);
+  const [raa, setRaa] = useState([]);
+  // Fælles navne for tidligere liga-fæller (uden for stillingen).
+  const [fallback, setFallback] = useState({});
+  // Kortet læses ved HENTNINGEN gennem en ref — som afhængighed ville hvert
+  // nyt objekt fra forælderen starte en ny forespørgsel.
+  const navneRef = useRef(navne);
+  navneRef.current = navne;
   // QC/RM (BØR): loading starter SAND, når der skal hentes. Startede den
   // falsk, var første billede «ingen tips» (bets=[], loading=false) på hvert
   // låst kort — en forkert sætning og et ekstra layout-hop, før effekten nåede
@@ -105,7 +123,8 @@ export function useMatchLeagueBets(gameId, matchId, leagueIds, enabled) {
 
   useEffect(() => {
     if (!henter) {
-      setBets([]);
+      setRaa([]);
+      setFallback({});
       setLoading(false);
       return undefined;
     }
@@ -130,16 +149,17 @@ export function useMatchLeagueBets(gameId, matchId, leagueIds, enabled) {
             rows.push({ ...d.data(), id: d.id });
           });
         }
-        const names = await hentNavne(rows.map((r) => r.uid).filter(Boolean));
+        const kendte = navneRef.current || {};
+        const mangler = rows.map((r) => r.uid).filter((u) => u && !kendte[u]);
+        const names = mangler.length ? await hentNavne(mangler) : {};
         if (cancelled) return;
-        setBets(rows
-          .map((r) => ({ ...r, name: names[r.uid] || 'Ukendt spiller' }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'da')));
+        setRaa(rows);
+        setFallback(names);
         setLoading(false);
       } catch (err) {
         console.error('useMatchLeagueBets fejl:', err);
         if (cancelled) return;
-        setBets([]);
+        setRaa([]);
         setError('Kunne ikke hente ligaens tips.');
         setLoading(false);
       }
@@ -147,6 +167,12 @@ export function useMatchLeagueBets(gameId, matchId, leagueIds, enabled) {
 
     return () => { cancelled = true; };
   }, [gameId, matchId, key, henter]);
+
+  // Navnene sættes på VED RENDER — og sorteringen følger med (QC): en
+  // stilling, der lander sent, skal både omdøbe og omsortere.
+  const bets = useMemo(() => raa
+    .map((r) => ({ ...r, name: (navne && navne[r.uid]) || fallback[r.uid] || 'Ukendt spiller' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'da')), [raa, fallback, navne]);
 
   return { bets, loading, error };
 }

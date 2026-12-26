@@ -48,6 +48,7 @@ import {
   callOpretFaseKampe,
   callRetFaseKampKickoff,
   callHentFaseKampe,
+  callNulstilSpilNavn,
   callFrigivFacitTilSynk,
   callSyncGameKampdetaljer,
   callSyncGameKickoffs,
@@ -340,6 +341,28 @@ describe('adminActions', () => {
 
   // 📋 Hent fra EHF: navnet = serverens export, timeout = dens 120 s, og KUN
   // gameId sendes (serveren vælger selv kilde, faser og kamp-id'er).
+  describe('callNulstilSpilNavn', () => {
+    it('kalder adminNulstilSpilNavn med spil og spiller', async () => {
+      const mockFn = vi.fn().mockResolvedValue({ data: { ok: true, kaldenavn: null } });
+      mockHttpsCallable.mockReturnValue(mockFn);
+      expect(await callNulstilSpilNavn({ gameId: 'sl', maalUid: 'b' })).toEqual({ ok: true, data: { ok: true, kaldenavn: null } });
+      expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'adminNulstilSpilNavn', { timeout: 60000 });
+      expect(mockFn).toHaveBeenCalledWith({ gameId: 'sl', maalUid: 'b' });
+    });
+    it('ikke udrullet ≠ spilleren findes ikke — begge er functions/not-found (TM-fund)', async () => {
+      const udrul = Object.assign(new Error('not-found'), { code: 'functions/not-found' });
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(udrul));
+      expect(await callNulstilSpilNavn({ gameId: 'sl', maalUid: 'b' }))
+        .toEqual({ ok: false, error: 'Cloud Function "adminNulstilSpilNavn" er ikke udrullet endnu.' });
+      const ingen = Object.assign(new Error('Spilleren findes ikke i spillet.'), { code: 'functions/not-found' });
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(ingen));
+      expect(await callNulstilSpilNavn({ gameId: 'sl', maalUid: 'b' }))
+        .toEqual({ ok: false, error: 'Spilleren findes ikke i spillet.' });
+      mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue({}));
+      expect((await callNulstilSpilNavn({ gameId: 'sl', maalUid: 'b' })).error).toBe('Kunne ikke nulstille navnet.');
+    });
+  });
+
   describe('callHentFaseKampe', () => {
     it('kalder hentFaseKampeFraKilde med 120 s timeout og kun gameId', async () => {
       const mockFn = vi.fn().mockResolvedValue({ data: { forslag: [], meldinger: [] } });

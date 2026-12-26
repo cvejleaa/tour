@@ -997,3 +997,68 @@ describe('GameStandings — pokaler', () => {
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// NAVN PR. SPIL — ejerens «hvem er hvem» (4b): har en spiller et spil-navn,
+// står det fælles navn ALTID som lille grå undertekst under det — i listen og
+// på podiet. Assertér på indholdet, og på at det IKKE står uden kaldenavn.
+// ---------------------------------------------------------------------------
+describe('GameStandings — fælles navn under spil-navnet', () => {
+  const MED_KALDENAVN = ROWS.map((r) => {
+    if (r.uid === 'u1') return { ...r, name: 'Tipkongen', faellesNavn: 'Anne', harKaldenavn: true };
+    if (r.uid === 'u4') return { ...r, name: 'Bjørnen', faellesNavn: 'Dorte', harKaldenavn: true };
+    // Dublet-skellet har allerede sat det fælles navn i parentes — så ikke igen.
+    if (r.uid === 'u5') return { ...r, name: 'Bo (Erik)', faellesNavn: 'Erik', harKaldenavn: true, skelt: true };
+    return { ...r, faellesNavn: r.name, harKaldenavn: false };
+  });
+
+  it('listen viser det fælles navn under spil-navnet — kun for dem med et spil-navn', () => {
+    setup({ standings: MED_KALDENAVN });
+    const tabel = container.querySelector('table');
+    const under = [...tabel.querySelectorAll('[data-testid="faelles-navn"]')].map((e) => e.textContent);
+    expect(under).toEqual(['Dorte']);
+    const dorte = [...tabel.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('Bjørnen'));
+    expect(within(dorte).getByTestId('faelles-navn')).toHaveTextContent('Dorte');
+    // Erik er skelt: «Bo (Erik)» — det fælles navn står ikke to gange.
+    const erik = [...tabel.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes('Bo (Erik)'));
+    expect(within(erik).queryByTestId('faelles-navn')).toBeNull();
+  });
+
+  it('podiet viser også det fælles navn under spil-navnet', () => {
+    setup({ standings: MED_KALDENAVN });
+    const spot = [...container.querySelectorAll('.podium__spot')].find((s) => s.textContent.includes('Tipkongen'));
+    expect(within(spot).getByTestId('faelles-navn')).toHaveTextContent('Anne');
+    const bo = [...container.querySelectorAll('.podium__spot')].find((s) => s.textContent.includes('Bo'));
+    expect(within(bo).queryByTestId('faelles-navn')).toBeNull();
+  });
+
+  it('regnskabet («Hvor kommer pointene fra?») viser også det fælles navn — det erstatter listen (QC)', () => {
+    setup({ standings: MED_KALDENAVN.map((r) => ({ ...r, opdeling: { p1x2: r.totalPoints, chance: 0, combi: 0, pulje: 0 } })) });
+    fireEvent.click(screen.getByRole('button', { name: /Hvor kommer pointene fra/ }));
+    const tabeller = container.querySelectorAll('table');
+    expect(tabeller).toHaveLength(1);
+    const raekker = [...tabeller[0].querySelectorAll('tbody tr')];
+    const dorte = raekker.find((tr) => tr.textContent.includes('Bjørnen'));
+    expect(within(dorte).getByTestId('faelles-navn')).toHaveTextContent('Dorte');
+    const erik = raekker.find((tr) => tr.textContent.includes('Bo (Erik)'));
+    expect(within(erik).queryByTestId('faelles-navn')).toBeNull();
+    // Kun dem med et spil-navn, der ikke allerede er skelt.
+    expect([...tabeller[0].querySelectorAll('[data-testid="faelles-navn"]')].map((e) => e.textContent).sort())
+      .toEqual(['Anne', 'Dorte']);
+  });
+
+  it('et spil-navn, der ER det fælles navn (samme nøgle), får ingen undertekst — ellers stod navnet to gange (TM-fund)', () => {
+    setup({
+      standings: ROWS.map((r) => (r.uid === 'u4'
+        ? { ...r, name: 'anders j', faellesNavn: 'Anders J.', harKaldenavn: true }
+        : { ...r, faellesNavn: r.name, harKaldenavn: false })),
+    });
+    const tabel = container.querySelector('table');
+    expect(tabel.querySelector('[data-testid="faelles-navn"]')).toBeNull();
+  });
+
+  it('uden spil-navne: ingen undertekst nogen steder', () => {
+    setup();
+    expect(container.querySelector('[data-testid="faelles-navn"]')).toBeNull();
+  });
+});

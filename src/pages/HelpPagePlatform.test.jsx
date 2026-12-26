@@ -207,3 +207,20 @@ describe('HelpPage (platform) — licensen for landeflagene', () => {
     expect(pkg.dependencies['flag-icons']).toBe('7.6.0');
   });
 });
+
+// NAVN OG EMOJI PR. SPIL (QC): siden sagde «Profilen følger dig på tværs af
+// alle spillene» — det er ikke længere hele sandheden. Assertér det nye løfte
+// og fraværet af det gamle.
+describe('HelpPage (platform) — profil og navn pr. spil', () => {
+  beforeEach(() => { mockUse.mockReset(); });
+  it('siger, at navn og emoji kan vælges pr. spil under «Navn og hold»', () => {
+    renderMed([SL], []);
+    const t = screen.getByTestId('hjaelp-profil').textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('dit fælles navn og emoji');
+    expect(t).toContain('Dem bruger alle spil, hvor du ikke har valgt andet');
+    expect(t).toContain('«🙂 Navn og hold»');
+    expect(t).toContain('andet navn og en anden emoji i netop dét spil');
+    expect(t).toContain('dit fælles navn med småt under dit spil-navn i stillingen');
+    expect(t).not.toMatch(/følger dig på tværs af alle spillene/);
+  });
+});

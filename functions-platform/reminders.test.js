@@ -80,6 +80,16 @@ describe('påmindelser bruger spillets startrunde', () => {
 // ---------------------------------------------------------------------------
 describe('byggTipStatus — hvem mangler at tippe', () => {
   const { byggTipStatus } = require('./reminders.js');
+  // Admin ser BEGGE navne — ejerens beslutning 2.
+  it('admin ser begge navne: «Kaldenavn (Fælles navn)»', () => {
+    const ud = byggTipStatus({
+      game: {}, matches: [], memberUids: ['a', 'b'], betByUid: new Map(),
+      brugere: new Map([['a', { displayName: 'Anna' }], ['b', { displayName: 'Bo' }]]),
+      spillerDocs: new Map([['a', { kaldenavn: 'Tipkongen' }]]),
+      emails: new Map(), round: 4, now,
+    });
+    expect(ud.spillere.map((s) => s.navn).sort()).toEqual(['Bo', 'Tipkongen (Anna)']);
+  });
   const matches = [
     { id: 'k3', round: 4, home: 'BIF', away: 'FCM', kickoff: ts(NOW - 2 * H) },  // spillet
     { id: 'k1', round: 4, home: 'FCK', away: 'AGF', kickoff: ts(NOW + 3 * H) },  // haster (24t)
@@ -185,7 +195,7 @@ describe('byggTipStatus — hvem mangler at tippe', () => {
 describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () => {
   const { hentTipStatus } = require('./reminders.js');
 
-  function fakeDb() {
+  function fakeDb({ spillerA = {} } = {}) {
     const bets = [
       { uid: 'a', matchId: 'k1', pick: '1', points: 7.7, hemmelig: 'x' },
       { uid: 'c', matchId: 'k2', pick: 'X', points: 0 },
@@ -200,7 +210,7 @@ describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () =
       collection: (navn) => ({
         get: async () => ({
           docs: navn === 'matches' ? docsAf(matches)
-            : navn === 'players' ? [{ id: 'a', data: () => ({}) }, { id: 'c', data: () => ({}) }, { id: 'f', data: () => ({ forladt: true }) }]
+            : navn === 'players' ? [{ id: 'a', data: () => spillerA }, { id: 'c', data: () => ({}) }, { id: 'f', data: () => ({ forladt: true }) }]
               : [],
         }),
         where: () => ({
@@ -232,6 +242,13 @@ describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () =
     expect(raa).not.toContain('"pick"');
     expect(raa).not.toContain('7.7');
     expect(raa).not.toContain('hemmelig');
+  });
+
+  it('admin ser BEGGE navne — spil-navnet kommer fra spillets players-dokumenter (TM-fund)', async () => {
+    // Gennem den ægte læser: uden spillerDocs ville admin kun se «Navn-a».
+    const svar = await hentTipStatus(fakeDb({ spillerA: { kaldenavn: 'Tipkongen' } }), 'spil', 4, now);
+    expect(svar.spillere.find((s) => s.uid === 'a').navn).toBe('Tipkongen (Navn-a)');
+    expect(svar.spillere.find((s) => s.uid === 'c').navn).toBe('Navn-c');
   });
 
   it('en FORLADT spiller står ikke på "hvem mangler at tippe" — arkivet mangler ikke noget', async () => {
@@ -374,6 +391,20 @@ describe('runGameTipReminders — fejlede-tælleren', () => {
     expect(r.sent).toBe(1);
     expect(r.fejlede).toBe(0);
     expect(paamindelsesLinje({ resultat: r }).niveau).toBe('ok');
+  });
+
+  // Ejerens beslutning: mails om spillet bruger navnet I spillet.
+  it('hilser med navnet I SPILLET — ikke det fælles navn', async () => {
+    const sendt = [];
+    const transporter = { sendMail: async (m) => { sendt.push(m.html); } };
+    const db = fakeReminderDb({
+      game: SPIL, matches: [KAMP_I_VINDUET], players: [{ uid: 'u1', kaldenavn: 'Tipkongen' }],
+      contacts: { u1: 'u1@eksempel.dk' }, users: { u1: { displayName: 'Ulla' } },
+    });
+    await runGameTipReminders(db, transporter, 'sl', now);
+    expect(sendt).toHaveLength(1);
+    expect(sendt[0]).toContain('Hej Tipkongen');
+    expect(sendt[0]).not.toContain('Ulla');
   });
 
   it('en spiller, der har FORLADT spillet, får ingen påmindelse — arkivet er ikke en deltager', async () => {

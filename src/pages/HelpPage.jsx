@@ -145,10 +145,14 @@ function PlatformHelp() {
       </Section>
 
       <Section emoji="🙂" title="Din profil & login">
-        Du logger ind med <strong>Google</strong> eller e-mail. På <Link to="/profil">Profil</Link> kan du
-        vælge et <strong>emoji som profilbillede</strong> og styre dine e-mail-påmindelser. Profilen følger
-        dig på tværs af alle spillene — dit <strong>yndlingshold vælger du inde i det enkelte spil</strong>
-        {' '}(holdene er jo forskellige fra spil til spil).
+        <span data-testid="hjaelp-profil">
+          Du logger ind med <strong>Google</strong> eller e-mail. På <Link to="/profil">Profil</Link> vælger du
+          dit <strong>fælles navn og emoji</strong> og styrer dine e-mail-påmindelser. Dem bruger alle spil, hvor
+          du ikke har valgt andet: inde i hvert spil kan du under <strong>«🙂 Navn og hold»</strong> give dig
+          selv et <strong>andet navn og en anden emoji i netop dét spil</strong> — og vælge dit{' '}
+          <strong>yndlingshold</strong> (holdene er jo forskellige fra spil til spil). De andre kan altid se dit
+          fælles navn med småt under dit spil-navn i stillingen.
+        </span>
       </Section>
 
       <Section emoji="💬" title="Skriv sammen">

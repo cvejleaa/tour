@@ -298,18 +298,52 @@ export async function setPuljeBet(uid, gameId, championship, { konfig = null, re
  * ikke et beskyttet point-felt, så spilleren må selv skrive det (security rules).
  * @param {string} uid
  * @param {string} gameId
+ * Spil-avataren gemmes i SAMME skrivning (navn og avatar pr. spil): den har
+ * ingen unikhed at håndhæve, så reglen er nok — den er hvidlistet til det
+ * neutrale sæt (firestore.rules: spilAvatarGyldigt). null = brug profilens.
+ * Udelades argumentet, røres feltet ikke.
+ * @param {string} uid
+ * @param {string} gameId
  * @param {string} team – holdnavn (tom = ryd)
+ * @param {string|null} [spilAvatar] – emoji fra NEUTRAL_AVATAR_SET, null = ryd
  * @returns {Promise<{ok:true}|{ok:false,error:string}>}
  */
-export async function setPlayerFavoriteTeam(uid, gameId, team) {
+export async function setPlayerFavoriteTeam(uid, gameId, team, spilAvatar) {
   if (!uid) return { ok: false, error: 'Du skal være logget ind.' };
   if (!gameId) return { ok: false, error: 'Mangler spil-id.' };
   try {
     const ref = doc(db, COL.GAMES, gameId, COL.GAME_PLAYERS, uid);
-    await setDoc(ref, { favoriteTeam: team || null, updatedAt: serverTimestamp() }, { merge: true });
+    const data = { favoriteTeam: team || null, updatedAt: serverTimestamp() };
+    if (spilAvatar !== undefined) data.spilAvatar = spilAvatar || null;
+    await setDoc(ref, data, { merge: true });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: danishError(err, 'Kunne ikke gemme dit hold.') };
+  }
+}
+
+/**
+ * Sæt (eller ryd) sit navn I ÉT SPIL — gennem serveren (callable
+ * `saetSpilNavn`), fordi navnet skal være unikt i spillet, og det kan
+ * reglerne ikke afgøre: de forbyder klienten feltet. Tom streng rydder navnet,
+ * så det fælles navn vises igen. Serverens beskeder (optaget, reserveret,
+ * format) er dansk og præcise og vises uændret.
+ * @param {string} gameId
+ * @param {string} kaldenavn
+ * @returns {Promise<{ok:true, kaldenavn:string|null}|{ok:false,error:string}>}
+ */
+export async function saetSpilNavn(gameId, kaldenavn) {
+  if (!gameId) return { ok: false, error: 'Mangler spil-id.' };
+  try {
+    const fn = httpsCallable(functions, 'saetSpilNavn');
+    const res = await fn({ gameId, kaldenavn: kaldenavn || '' });
+    return { ok: true, kaldenavn: res.data?.kaldenavn ?? null };
+  } catch (err) {
+    // Serverens beskeder bærer koden «functions/…», som danishError ikke
+    // oversætter — så går serverens danske tekst igennem uændret. (Her stod
+    // en særgren for netop det, men den gjorde det samme som fallbacken og
+    // kunne fjernes med grøn suite — TM-fund.)
+    return { ok: false, error: danishError(err, 'Kunne ikke gemme navnet.') };
   }
 }
 

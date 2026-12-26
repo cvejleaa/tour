@@ -26,6 +26,8 @@ const { aktiveSpillere } = require('./forladSpil');
 const { stadigMed, pulsFor, facitFase } = require('./puljeFacit');
 const { puljeKonfig } = require('./superligaScoring');
 const { puljeTipKomplet } = require('./gameScoring');
+const { visningsKort, spillerKort } = require('./spilProfil');
+const { navneNoegle, kaldenavnFejl } = require('./spilNavn');
 
 // 'in' tager højst 30 værdier pr. forespørgsel.
 const IN_CHUNK = 30;
@@ -69,6 +71,59 @@ function lokaleRanger(medlemmer) {
   }));
 }
 
+/** Millisekunder fra tal/Timestamp — null, hvis feltet ikke kan læses. */
+function somMs(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (v && typeof v.toMillis === 'function') return v.toMillis();
+  return null;
+}
+
+/**
+ * Hvem i ligaen har skiftet navn i spillet siden sidste opsamling? Ren.
+ *
+ * Ejerens «hvem er hvem»: et kaldenavn er kun sjovt, hvis vennerne ved, hvem
+ * der gemmer sig bag det. Botten melder koblingen fælles navn → spil-navn
+ * præcis én gang, på væggen, hvor de læser alligevel (Spilførerens forslag).
+ *
+ * - Kun skift EFTER `sidenMs` — LIGAENS sidste opslag (games/{g}
+ *   .navneskiftMeldt[ligaId]). Uden grænse (ligaen har intet opslag fået,
+ *   siden funktionen kom) er alle skift nye — de er alle sket, efter navnene
+ *   fandtes.
+ * - Og kun skift FØR `nowMs`: et tidspunkt i fremtiden kan kun være skrevet
+ *   af en klient før reglen lukkede feltet, og ville ellers melde skiftet i
+ *   HVER opsamling for altid (Security-fund).
+ * - `fra` er det navn, ligaen sidst KENDTE (forrigeKaldenavn, se callablen);
+ *   null der betyder det fælles navn — og det gør et forrige navn, callablen
+ *   ikke kunne have godkendt (klient-skrevet før reglen), også.
+ *   `til` er det nuværende viste navn.
+ * - Er fra og til samme navn (skiftet frem og tilbage, eller kun store/små
+ *   bogstaver), er der intet at melde.
+ * - Alt brugerskrevet renses (sanitizeName) — kaldenavnet er fri tekst.
+ * @param {Array<{uid:string, kaldenavnSatAt?:*, forrigeKaldenavn?:*}>} medlemmer
+ * @param {Map<string,{navn:string, faellesNavn:string}>} visning
+ * @param {number|null} sidenMs
+ * @param {number} nowMs
+ * @returns {Array<{faellesNavn:string, fra:string, til:string}>}
+ */
+function navneskiftFakta(medlemmer, visning, sidenMs, nowMs) {
+  const ud = [];
+  for (const p of medlemmer || []) {
+    const satAt = somMs(p.kaldenavnSatAt);
+    if (satAt == null || (sidenMs != null && satAt <= sidenMs) || satAt > nowMs) continue;
+    const v = visning.get(p.uid);
+    if (!v) continue;
+    const forrige = typeof p.forrigeKaldenavn === 'string' && kaldenavnFejl(p.forrigeKaldenavn) === null
+      ? p.forrigeKaldenavn : v.faellesNavn;
+    if (navneNoegle(forrige) === navneNoegle(v.navn)) continue;
+    ud.push({
+      faellesNavn: sanitizeName(v.faellesNavn),
+      fra: sanitizeName(forrige),
+      til: sanitizeName(v.navn),
+    });
+  }
+  return ud;
+}
+
 /** Del en liste i grupper af højst `size`. */
 function chunk(list, size) {
   const out = [];
@@ -93,6 +148,7 @@ Felterne betyder:
 - "stoersteGevinst"/"stoersteTab": FORUDBEREGNET største chance-gevinst og -tab (navn + netto); null hvis ingen eller delt. Fremhæv højst disse to — sammenlign ALDRIG selv på tværs af listen.
 - "ingenChancer": true hvis INGEN i ligaen brugte Chancen i runden — det må du nævne som kollektiv observation i ÉN ledsætning ("ingen turde tage Chancen ⚡"), ALDRIG med navne på hvem der ikke satsede.
 - "nextRound": næste rundes nummer (kan mangle, hvis sæsonen er slut).
+- "navneskift" (kan mangle): spillere, der har skiftet navn i spillet siden sidste opslag. Hvert element har "faellesNavn" (det navn, vennerne kender personen under), "fra" (navnet i spillet før) og "til" (navnet nu). Navnene i "standings" og alle andre felter er navnene NU. Nævn HVERT skift i én kort, gerne drillende sætning med begge navne, så alle kan se hvem der er hvem — fx «Anders hedder nu Tipkongen» eller «Tipkongen har skiftet navn igen og hedder nu Ydmyg». Er "til" lig "faellesNavn", er personen vendt tilbage til sit eget navn.
 
 Ufravigelige regler:
 - "points" betyder ALTID totalen; "roundPoints" betyder ALTID pointene i denne runde. Forveksl dem ALDRIG.
@@ -574,13 +630,24 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
     ...chunk(roundMatches.map((m) => m.id), IN_CHUNK)
       .map((ids) => gameRef.collection('bets').where('matchId', 'in', ids).get()),
   ]);
-  const nameOf = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data().displayName]));
+  // NAVNET I SPILLET (kaldenavn), ellers det fælles — via den ene helper, så
+  // botten skriver det samme navn som stillingen. Dubletter får det fælles
+  // navn i parentes (skelnDubletter): regnet over alle aktive spillere, en
+  // overmængde af hver liga, så en dublet i ligaen aldrig slipper igennem.
+  const brugere = new Map(userDocs.filter((d) => d.exists).map((d) => [d.id, d.data()]));
+  const spillerData = spillerKort(playersSnap.docs);
+  const visning = visningsKort(playerUids, spillerData, brugere, { fallback: 'Spiller' });
   // Samme filter som playerUids: en forladt spiller må ikke snige sig ind i
   // ligaens stilling via memberUids (hun står der, til syncPlayerLeagues har
   // set ligaen ændre sig — og i testen for evigt).
   const players = aktiveSpillere(playersSnap.docs).map((d) => ({
-    ...d.data(), uid: d.id, name: nameOf.get(d.id) || 'Spiller',
+    ...d.data(), uid: d.id, name: visning.get(d.id)?.navn || 'Spiller',
   }));
+  // Navneskift: hver ligas egen grænse (se navneskiftFakta) — og de ligaer,
+  // der får et opslag i denne kørsel.
+  const navneskiftMeldt = game.navneskiftMeldt && typeof game.navneskiftMeldt === 'object'
+    ? game.navneskiftMeldt : {};
+  const meldtNu = {};
   const betsByUid = new Map();
   for (const snap of betSnaps) {
     for (const d of snap.docs) {
@@ -715,6 +782,15 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       ? puljeUdeFakta({ overgang, medlemmer: rawMedlemmer, tipAf, konfig: puljeKonfig(game) })
       : null;
     if (puljeUde) facts.puljeUde = puljeUde;
+    // Navneskift siden sidste opsamling (ejerens «hvem er hvem»). Nøglen
+    // udelades helt uden skift, så fakta har de samme nøgler som før.
+    // GRÆNSEN ER LIGAENS EGEN. Et skift meldes i ligaens næste OPSLAG — ikke
+    // i spillets næste kørsel: en liga, der blev sprunget over (runde før
+    // dens startrunde, ingen tekst fra modellen), skal stadig have det at
+    // vide (QC/TM-fund). Mangler ligaens grænse, er intet meldt dér endnu.
+    const ligaSiden = somMs(navneskiftMeldt[ld.id]);
+    const navneskift = navneskiftFakta(rawMedlemmer, visning, ligaSiden, nowMs);
+    if (navneskift.length) facts.navneskift = navneskift;
     const text = await generateRecapText(anthropic, facts, system);
     if (!text) continue;
 
@@ -738,20 +814,29 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       createdAt: FieldValue.serverTimestamp(),
     });
     posted += 1;
+    meldtNu[ld.id] = nowMs;
   }
   if (dryRun) return { posted: 0, dryRun: true, round, udkast };
   // `puljeUdeFortalt` (QC B3b): fasen er fortalt — eller overvejet uden en
   // historie — i et postet opslag, og gentages ikke. Samme skrivning og samme
   // idiom som recappedRounds; tør-kørslen er returneret ovenfor.
+  // `sidsteRecapAt`: spillets seneste opsamling — callablen (forrigeKaldenavn,
+  // spilProfil.js) læser den. `navneskiftMeldt`: pr. liga, KUN for ligaer,
+  // der faktisk fik et opslag; botten (navneskiftFakta) læser den. Set med
+  // merge fletter kortet, så de andre ligaers grænser består.
   await gameRef.set({
     recappedRounds: FieldValue.arrayUnion(round),
+    sidsteRecapAt: nowMs,
+    // Kun med indhold: et TOMT kort er en bladværdi for merge og ville
+    // nulstille alle ligaers grænser.
+    ...(Object.keys(meldtNu).length ? { navneskiftMeldt: meldtNu } : {}),
     ...(puljeUdeFortalt ? { puljeUdeFortalt: FieldValue.arrayUnion(overgang.efter.fase.navn) } : {}),
   }, { merge: true });
   return { posted, round };
 }
 
 module.exports = {
-  RECAP_SYSTEM, sanitizeName, isSurprise, buildRoundRecapFacts, generateRecapText, runGameRoundRecap,
+  navneskiftFakta, RECAP_SYSTEM, sanitizeName, isSurprise, buildRoundRecapFacts, generateRecapText, runGameRoundRecap,
   recapSystem, kalenderFakta, KALENDER_UDSKIFTNING, KNOCKOUT_ANKER,
   PULJE_UDE_ANKER, PULJE_UDE_FORKLARING, puljeUdeOvergang, puljeUdeFakta, ENEGAENGER_MINIMUM, PLACERING_FORKLARING,
 };

@@ -333,8 +333,8 @@ describe('FootballHelp (spil-intern hjælp)', () => {
       .toHaveAttribute('href', '/spil/sl?fane=ligaer');
     expect(screen.getAllByRole('link', { name: '📈 Elo' })[0])
       .toHaveAttribute('href', '/spil/sl?fane=elo');
-    // "Mit hold" hedder profil som fane-nøgle — nem at ramme forkert.
-    expect(screen.getAllByRole('link', { name: '🙂 Mit hold' })[0])
+    // "Navn og hold" hedder profil som fane-nøgle — nem at ramme forkert.
+    expect(screen.getAllByRole('link', { name: '🙂 Navn og hold' })[0])
       .toHaveAttribute('href', '/spil/sl?fane=profil');
   });
 
@@ -737,11 +737,27 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
   const KAMPUR_GAMMEL = 'Under tallet står klokkeslættet for seneste opdatering; holder den op med at komme, siger '
     + 'kortet det i stedet for at lade som ingenting.';
 
+  //   6. Navn pr. spil (26/12 2026): fanen hedder «🙂 Navn og hold» (tre
+  //      henvisninger), Løbende-linjen siger «vælg dit navn og hold», og
+  //      afsnittet «Dit navn og dit hold» har fået ét nyt stykke foran
+  //      yndlingsholdet (data-testid hjaelp-spil-navn — dets indhold bindes af
+  //      «guiden forklarer navn pr. spil» nedenfor). Det ruller vi tilbage.
+  const SPIL_NAVN = /<span data-testid="hjaelp-spil-navn">(Under <a [^>]*>)🙂 Navn og hold<\/a>.*?<\/span> Samme sted vælger du dit/;
+  const navnTilbage = (h0) => {
+    expect(h0.match(new RegExp(SPIL_NAVN.source, 'g'))).toHaveLength(1);
+    let h = h0.replace(SPIL_NAVN, (_, a) => `${a}🙂 Navn og hold</a> vælger du dit`);
+    h = tilbage(h, '🙂 Dit navn og dit hold</h3>', '🙂 Dit hold</h3>');
+    h = tilbage(h, ', og vælg dit navn og hold under ', ', og vælg dit hold under ');
+    expect(h.split('🙂 Navn og hold</a>')).toHaveLength(4);
+    return h.replaceAll('🙂 Navn og hold</a>', '🙂 Mit hold</a>');
+  };
+
   it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret', () => {
     let h = tilbage(html({ ...spil('superliga2627'), standings: { rows: [] } }), RUBRIK_NY, RUBRIK_GAMMEL);
     h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
+    h = navnTilbage(h);
     expect(sha(h)).toBe('627bbe82c683e729b99fd6b9d2eb73509cb153937e012f2ca02d8de531047c96');
   });
 
@@ -751,7 +767,34 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     h = tilbage(h, '— i Elo-tabellen, i trøjeoversigten under', '— i Elo-tabellen, i den officielle tabel, i trøjeoversigten under');
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
+    h = navnTilbage(h);
     expect(sha(h)).toBe('d631d0f77d172840cd7e487a0d8357e84195cf2ca1ba5f135acc7c9f1d785585');
+  });
+});
+
+// NAVN PR. SPIL i guiden: indholdet af det nye stykke (hashen ovenfor fjerner
+// det helt). Husets regel: assertér på indholdet — og på det, der IKKE må stå.
+describe('guiden forklarer navn pr. spil', () => {
+  it('lover præcis det, fladen og serveren holder', () => {
+    render(
+      <MemoryRouter initialEntries={['/spil/superliga2627?fane=hjaelp']}>
+        <Routes><Route path="/spil/:gameId" element={<FootballHelp game={{ ...GAMES.find((g) => g.id === 'superliga2627'), id: 'superliga2627' }} />} /></Routes>
+      </MemoryRouter>,
+    );
+    const t = screen.getByTestId('hjaelp-spil-navn').textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('andet navn og en anden emoji i dette spil');
+    // Løftet er det, serveren HOLDER (QC): ingen kan VÆLGE navnet — men en
+    // tilmelding kan give en dublet, og så står det fælles navn i parentes.
+    expect(t).toContain('Ingen andre her kan vælge det som spil-navn; får en anden senere det samme navn, vises dit fælles navn i parentes.');
+    expect(t).not.toContain('hedder en anden det samme i forvejen');
+    expect(t).not.toContain('kan hedde det samme');
+    expect(t).toContain('Vælger du intet, bruges navnet og avataren fra din profil');
+    expect(t).toContain('dit fælles navn med småt under dit spil-navn');
+    expect(t).toContain('Runde-Botten fortæller ligaen det i næste opsamling');
+    expect(t).toContain('Bottens gamle opslag beholder det navn');
+    // Fanen henvises med sit NYE navn — og det gamle står ingen steder.
+    expect(screen.getAllByRole('link', { name: '🙂 Navn og hold' }).length).toBeGreaterThanOrEqual(3);
+    expect(document.body.textContent).not.toMatch(/Mit hold/);
   });
 });
 

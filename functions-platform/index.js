@@ -36,7 +36,8 @@ const {
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
 const { fetchForSpil, sweepKvote, erKvoteFejl } = require('./kildeKvote');
 const { adminDeleteUserCore, SLET_ERR, sletFejl } = require('./adminDeleteUser');
-const { forladSpilCore, FORLAD_ERR, aktiveSpillere } = require('./forladSpil');
+const { forladSpilCore, FORLAD_ERR } = require('./forladSpil');
+const { saetSpilNavnCore, nulstilSpilNavnCore, tilHttpsFejl } = require('./spilProfil');
 const {
   statusSamler, meldAlarm, loesDriftAlarmer, kvitteringFor, naesteKoerselFoerMs,
 } = require('./driftlog');
@@ -83,7 +84,7 @@ const { puljeKonfig } = require('./superligaScoring');
 const { membershipDelta, applyMembershipDelta, rebuildGamePlayerLeagues } = require('./playerLeagues');
 const { hentSpoergsmaalStatus } = require('./gameLeagues');
 const { invitationsHtml, ligaProfil, invitationsFejl } = require('./inviteTemplate');
-const { puljeRykMail } = require('./puljeRykMail');
+const { puljeRykMail, puljeStatusRaekker } = require('./puljeRykMail');
 const { validerBroadcastBillede, broadcastBilledeSti } = require('./broadcastImage');
 
 initializeApp();
@@ -1470,6 +1471,41 @@ exports.forladSpil = onCall({ region: REGION }, async (request) => {
   }
 });
 
+// saetSpilNavn — spillerens navn I ÉT SPIL (kaldenavn). Callable, fordi navnet
+// skal være unikt i spillet, og det kan reglerne ikke afgøre: de forbyder
+// klienten feltet, og serveren ejer både navnet og navne-indekset (se
+// spilProfil.js). Tom streng rydder navnet, så det fælles navn vises igen.
+// Fejlene oversættes af tilHttpsFejl (testet i spilProfil.test.js).
+exports.saetSpilNavn = onCall({ region: REGION }, async (request) => {
+  const uid = request.auth?.uid;
+  const gameId = String(request.data?.gameId || '').trim();
+  const kaldenavn = typeof request.data?.kaldenavn === 'string' ? request.data.kaldenavn : '';
+  try {
+    return await saetSpilNavnCore(getFirestore(), FieldValue, { uid, gameId, kaldenavn });
+  } catch (err) {
+    throw tilHttpsFejl(err, HttpsError, 'saetSpilNavn');
+  }
+});
+
+// adminNulstilSpilNavn — admins nødbremse for et krænkende spil-navn
+// (GameLeagueMembersTab, «Nulstil spil-navn»). SAMME kerne som spillerens egen
+// vej (nulstilSpilNavnCore kræver en spiller og sender maalUid videre):
+// adgangen (kun admin, kun nulstilling) afgøres i kernen, ét sted. Spilleren
+// vender tilbage til sit fælles navn. Runde-Botten melder det IKKE — et
+// navneskift ville gentage det fjernede navn på ligavæggene.
+exports.adminNulstilSpilNavn = onCall({ region: REGION }, async (request) => {
+  const uid = request.auth?.uid;
+  const gameId = String(request.data?.gameId || '').trim();
+  const maalUid = request.data?.maalUid;
+  try {
+    const res = await nulstilSpilNavnCore(getFirestore(), FieldValue, { uid, gameId, maalUid });
+    console.log(`adminNulstilSpilNavn(${gameId}, ${maalUid}) af ${uid}:`, JSON.stringify(res));
+    return res;
+  } catch (err) {
+    throw tilHttpsFejl(err, HttpsError, 'adminNulstilSpilNavn');
+  }
+});
+
 // redeemGameLeagueCode — deltag i en privat mini-liga via invitationskode.
 // Fejltabellen bor i gameLeagues.js, sammen med de throws den oversætter.
 exports.redeemGameLeagueCode = onCall({ region: REGION }, async (request) => {
@@ -1870,7 +1906,6 @@ exports.gamePuljeStatus = onCall(
         : (typeof lockRaw.toMillis === 'function' ? lockRaw.toMillis() : Date.parse(lockRaw)));
     const locked = lockMs != null && lockMs <= Date.now();
 
-    const nameOf = new Map(usersSnap.docs.map((d) => [d.id, d.data().displayName || 'Spiller']));
     const optOut = new Set(usersSnap.docs.filter((d) => d.data().emailOptOut).map((d) => d.id));
     const emailOf = new Map(contactsSnap.docs.map((d) => [d.id, d.data().email]));
     // "Har tippet" måles mod KONFIGURATIONEN, ikke mod "listen er ikke tom":
@@ -1882,15 +1917,11 @@ exports.gamePuljeStatus = onCall(
     const hasPulje = new Set(
       puljeSnap.docs.filter((d) => puljeTipKomplet(d.data(), konfig)).map((d) => d.id),
     );
-    const tipped = [];
-    const missing = [];
-    // Forladte spillere får ingen pulje-rykker og tæller ikke i mangler/total.
-    for (const p of aktiveSpillere(playersSnap.docs)) {
-      const row = { uid: p.id, name: nameOf.get(p.id) || 'Spiller' };
-      (hasPulje.has(p.id) ? tipped : missing).push(row);
-    }
-    const byName = (a, b) => a.name.localeCompare(b.name, 'da');
-    tipped.sort(byName); missing.sort(byName);
+    // Begge navne til admin, navnet I SPILLET til ryk-mailen — se
+    // puljeStatusRaekker (ren, testet i puljeRykMail.test.js).
+    const { tipped, missing } = puljeStatusRaekker({
+      playersDocs: playersSnap.docs, usersDocs: usersSnap.docs, hasPulje,
+    });
 
     let reminded = 0;
     if (remind && missing.length > 0) {
@@ -1905,7 +1936,7 @@ exports.gamePuljeStatus = onCall(
         const email = emailOf.get(m.uid);
         if (!email || optOut.has(m.uid)) continue;
         const { subject, html } = puljeRykMail({
-          navn: m.name, gameName, deadlineTxt, game, konfig, appUrl: APP_URL, escapeHtml,
+          navn: m.spilNavn, gameName, deadlineTxt, game, konfig, appUrl: APP_URL, escapeHtml,
         });
         try {
           await sendEmail(db, transporter, {

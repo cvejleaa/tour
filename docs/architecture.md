@@ -45,11 +45,15 @@ læse. Adskilt netop for at ingen kan trække alle deltageres adresser ud.
 **`games/{gameId}`** — `name`, `type` (`football` \| `cycling`), `status`,
 `season`, `order`, `startRound` (gaten — se invariant 1), `startAt` (kun
 fald-tilbage for spil uden `startRound`), `puljeLockAt`, `standings` (officiel
-tabel), `teamStyles`, `recappedRounds`, `snapshottedRounds`.
+tabel), `teamStyles`, `recappedRounds`, `snapshottedRounds`, `sidsteRecapAt`
+(seneste opsamling — callablen `saetSpilNavn` læser den) og `navneskiftMeldt`
+(ligaId → tidspunkt for ligaens seneste opslag; Runde-Botten melder et
+navneskift i den liga, når det er sket efter dette).
 
 | Subcollection | Doc-id | Indhold |
 |---|---|---|
-| `players/{uid}` | uid | deltagelse + point: `totalPoints`, `roundBonus`, `bonusPoints`, `rank`, `previousRank`, **`leagueIds`** |
+| `players/{uid}` | uid | deltagelse + point: `totalPoints`, `roundBonus`, `bonusPoints`, `rank`, `previousRank`, **`leagueIds`**. Navn pr. spil: `kaldenavn`, `forrigeKaldenavn`, `kaldenavnSatAt` (**kun serveren**, callablen `saetSpilNavn`) og `spilAvatar` (klienten, hvidlistet i reglen) — se `src/lib/spilNavn.js` |
+| `navne/{nøgle}` | navneNoegle(kaldenavn) | `{ uid, satAt }` — indekset, der gør spil-navne unikke. Ingen regel: kun serveren læser og skriver |
 | `matches/{matchId}` | | `round`, `home`, `away`, `kickoff`, `odds`, `result`, `homeGoals`, `awayGoals` |
 | `bets/{uid_matchId}` | **skal** være `uid_matchId` | `pick` (1/X/2), `chanceStake`, `points`, **`leagueIds`** |
 | `puljeBets/{uid}` | uid | `championship` (6 hold), `correct`, `points` |
