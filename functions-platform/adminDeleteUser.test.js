@@ -3,7 +3,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { adminDeleteUserCore, SLET_ERR, sletFejl } = require('./adminDeleteUser');
 
-const FieldValue = { arrayRemove: (...v) => ({ __op: 'remove', v }), serverTimestamp: () => 'TS' };
+const FieldValue = { arrayRemove: (...v) => ({ __op: 'remove', v }), serverTimestamp: () => 'TS', delete: () => 'DEL' };
 const NU = 1_000_000;
 
 /**
@@ -137,7 +137,9 @@ describe('adminDeleteUserCore — oprydningen', () => {
     expect(db.log).not.toContain('delete games/sl/players/x');
     // Arkivet beholder puljetippet: afregnes det, lander bonussen i arkivet (som ved Forlad).
     expect(db.log).not.toContain('delete games/sl/puljeBets/x');
-    expect(db.log).toContain('set games/sl/players/x {"uid":"x","forladt":true,"forladtAt":"TS","slettet":true} merge');
+    // …men IKKE spil-navn og -avatar: de er personlige og ryddes med kontoen
+    // (TM-fund) — se de fire "DEL" i arkiv-skrivningen nedenfor.
+    expect(db.log).toContain('set games/sl/players/x {"uid":"x","forladt":true,"forladtAt":"TS","slettet":true,"kaldenavn":"DEL","spilAvatar":"DEL","forrigeKaldenavn":"DEL","kaldenavnSatAt":"DEL"} merge');
     expect(r.spil[0]).toMatchObject({ slettedeTips: 1, beholdteTips: 1, ligaer: 1, dokument: 'arkiveret' });
   });
 
@@ -178,7 +180,7 @@ describe('adminDeleteUserCore — oprydningen', () => {
     const db = fakeDb({ sl: { name: 'Superligaen', spiller: null, kampe, bets: [{ id: 'x_spillet', uid: 'x', matchId: 'spillet' }, { id: 'x_aaben', uid: 'x', matchId: 'aaben' }] } });
     const r = await kald(db).res;
     expect(db.log).toContain('delete games/sl/bets/x_aaben');
-    expect(db.log).toContain('set games/sl/players/x {"uid":"x","forladt":true,"forladtAt":"TS","slettet":true} merge');
+    expect(db.log).toContain('set games/sl/players/x {"uid":"x","forladt":true,"forladtAt":"TS","slettet":true,"kaldenavn":"DEL","spilAvatar":"DEL","forrigeKaldenavn":"DEL","kaldenavnSatAt":"DEL"} merge');
     expect(db.log).not.toContain('delete games/sl/puljeBets/x');
     expect(r.spil[0]).toMatchObject({ slettedeTips: 1, beholdteTips: 1, puljetipSlettet: false, dokument: 'arkiveret' });
   });

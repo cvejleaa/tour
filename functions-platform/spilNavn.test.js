@@ -139,6 +139,20 @@ describe('kaldenavnFejl — hvidliste, længde og reserverede', () => {
     expect(kaldenavnFejl('a1')).toBeNull();
   });
 
+  it('løse kombinerende tegn afvises — homoglyf og zalgo (Security-fund)', () => {
+    const tegnFejl = /Brug kun bogstaverne a-z, æ, ø og å/;
+    // o + kombinerende skråstreg LIGNER ø, men nøglen er «soren» — ikke
+    // «søren». Uden afvisningen kunne den stå som «Søren» ved siden af Søren.
+    expect(navneNoegle('So\u0338ren')).not.toBe(navneNoegle('Søren'));
+    expect(kaldenavnFejl('So\u0338ren')).toMatch(tegnFejl);
+    expect(kaldenavnFejl(`Bo${'\u0336'.repeat(20)}`)).toMatch(tegnFejl);
+    // De legitime accenter sammensættes af NFKC og består — også skrevet med
+    // et kombinerende tegn (e + ´, a + ring).
+    expect(kaldenavnFejl('Ande\u0301rs')).toBeNull();
+    expect(kaldenavnFejl('A\u030Ase')).toBeNull();
+    expect(kaldenavnFejl('José')).toBeNull();
+  });
+
   it('reserverede navne afvises — eksakt og i forklædning', () => {
     for (const n of [...RESERVEREDE, 'runde botten', 'RUNDE-BOTTEN', 'Dlg', 'Admln', 'Spi11er']) {
       expect(kaldenavnFejl(n), n).toBe('Navnet er reserveret.');
@@ -181,6 +195,22 @@ describe('spilVisning — kaldenavn først, ellers den fælles profil', () => {
   it('fallback kan vælges (serveren siger «Spiller»)', () => {
     expect(spilVisning(null, null, { fallback: 'Spiller' }).navn).toBe('Spiller');
     expect(faellesNavnAf({ displayName: '  ' }, 'Spiller')).toBe('Spiller');
+  });
+
+  it('valideret ved LÆSNING: et navn eller en avatar, callablen/reglen ikke kunne godkende, vises ikke (Security-fund)', () => {
+    // Skrevet med devtools FØR reglen lukkede felterne — ingen regel retter
+    // et dokument, der allerede står der.
+    for (const k of ['Runde-Botten', 'x'.repeat(500), 'Tip<b>', 'So\u0338ren', 'A']) {
+      const v = spilVisning({ kaldenavn: k }, anders);
+      expect(v.navn, k).toBe('Anders J.');
+      expect(v.harKaldenavn, k).toBe(false);
+    }
+    for (const a of ['🤖', 'Runde-Botten', '❤', 'xx']) {
+      expect(spilVisning({ spilAvatar: a }, anders).emoji, a).toBe('🦁');
+    }
+    // Kontrol: gyldige værdier vises stadig.
+    expect(spilVisning({ kaldenavn: 'Tipkongen', spilAvatar: '❤️' }, anders))
+      .toMatchObject({ navn: 'Tipkongen', emoji: '❤️', harKaldenavn: true });
   });
 
   it('displayName/avatarEmoji PÅ spiller-dokumentet læses aldrig', () => {
@@ -272,7 +302,7 @@ describe('alle læsere af et navn i spillet går gennem spilNavn', () => {
     const kilde = uden(readFileSync(resolve(HER, 'index.js'), 'utf8'));
     const blok = kilde.split('exports.gamePuljeStatus')[1].split('exports.')[0];
     expect(blok).not.toMatch(/displayName/);
-    expect(blok).toMatch(/visningsKort\(/);
+    expect(blok).toMatch(/puljeStatusRaekker\(/);
   });
 
   it('stillingen (rankStandings) bruger spilVisning', () => {

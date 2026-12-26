@@ -29,6 +29,21 @@ const RESERVEREDE = ['Runde-Botten', 'Bot', 'Tidligere medlem', 'Spiller', 'Uken
 // så meget (QC-fund). Prisen er, at et navn som «Abbott» afvises — bevidst.
 const RESERVEREDE_DELE = ['bot', 'runde'];
 
+// Spil-avatarerne: præcis NEUTRAL_AVATAR_SET (src/data/avatarSet.jsx), som
+// reglen også hvidlister (spilAvatarGyldigt i firestore.rules). Listen står
+// her, fordi serveren ikke kan importere en .jsx-fil, og fordi LÆSEREN skal
+// kunne afvise en avatar, reglen ikke har set: et felt skrevet før reglen
+// kom (Security-fund), eller en avatar, der senere tages ud af sættet.
+// Paritetstesten i src/data/avatarSet.test.js holder de tre lister ens.
+const SPIL_AVATARER = [
+  '🏆', '🥇', '🥈', '🥉', '🎖️', '👑', '⭐', '🔥',
+  '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🥅',
+  '😀', '😎', '🤩', '🥳', '🤓', '🧠', '💪', '🫶',
+  '🦁', '🐯', '🐻', '🦊', '🐺', '🦅', '🦈', '🐐',
+  '🚀', '⚡', '💥', '🎯', '🎲', '🎮', '🏅', '🎩',
+  '🍀', '🌟', '❤️', '💙', '💚', '💛', '🧡', '💜',
+];
+
 /**
  * Den form, et kaldenavn GEMMES i: NFKC (fuldbredde-«Ａ» bliver «A»), uden
  * usynlige formattegn (\p{Cf}: ZWSP, retningsmarkører), med sammenklappede
@@ -105,7 +120,12 @@ function kaldenavnFejl(s) {
     return `Navnet skal være ${KALDENAVN_MIN}-${KALDENAVN_MAKS} tegn.`;
   }
   const bogstaver = udenAccenter(navn).toLocaleLowerCase('da');
-  if (!/^[a-z0-9æøå .'_-]+$/.test(bogstaver)) {
+  // LØSE ACCENT-TEGN AFVISES. Hvidlisten testes på navnet UDEN accenter, men
+  // navnet gemmes MED dem. Efter NFKC er de legitime accenter (é, ü, å)
+  // sammensat til ét bogstav; et \p{M}, der står tilbage, er et kombinerende
+  // tegn uden forkomponeret form — «So\u0338ren» ligner «Søren», men har
+  // nøglen «soren», og zalgo-stakke fylder rækken (Security-fund).
+  if (/\p{M}/u.test(navn) || !/^[a-z0-9æøå .'_-]+$/.test(bogstaver)) {
     return 'Brug kun bogstaverne a-z, æ, ø og å, tal, mellemrum og tegnene . \' _ -';
   }
   if (!/[a-zæøå]/.test(bogstaver)) return 'Navnet skal indeholde mindst ét bogstav.';
@@ -147,12 +167,18 @@ function faellesNavnAf(user, fallback = 'Ukendt spiller') {
 function spilVisning(player, user, { fallback = 'Ukendt spiller' } = {}) {
   const faellesNavn = faellesNavnAf(user, fallback);
   const k = player?.kaldenavn;
-  const harKaldenavn = typeof k === 'string' && k.trim() !== '';
+  // VALIDERET VED LÆSNING, ikke kun ved skrivning. Reglerne forbyder nu
+  // klienten feltet, men en regel retter ikke et dokument, der allerede er
+  // skrevet: før udrulningen kunne enhver skrive {kaldenavn:'Runde-Botten'}
+  // eller {spilAvatar:'🤖'} på sit eget players-dokument (Security-fund).
+  // Et navn, callablen ikke kunne have godkendt, og en avatar uden for sættet
+  // vises derfor ikke — så falder visningen tilbage til den fælles profil.
+  const harKaldenavn = typeof k === 'string' && kaldenavnFejl(k) === null;
   const sa = player?.spilAvatar;
   const ua = user?.avatarEmoji;
   return {
     navn: harKaldenavn ? k : faellesNavn,
-    emoji: typeof sa === 'string' && sa ? sa : (typeof ua === 'string' ? ua : null),
+    emoji: SPIL_AVATARER.includes(sa) ? sa : (typeof ua === 'string' ? ua : null),
     faellesNavn,
     harKaldenavn,
   };
@@ -202,6 +228,6 @@ function beggeNavne(v) {
 }
 
 module.exports = {
-  KALDENAVN_MIN, KALDENAVN_MAKS, RESERVEREDE, RESERVEREDE_DELE, normaliserKaldenavn, navneNoegle, erReserveret,
+  KALDENAVN_MIN, KALDENAVN_MAKS, RESERVEREDE, RESERVEREDE_DELE, SPIL_AVATARER, normaliserKaldenavn, navneNoegle, erReserveret,
   kaldenavnFejl, faellesNavnAf, spilVisning, skelnDubletter, beggeNavne,
 };

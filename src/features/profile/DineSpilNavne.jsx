@@ -11,13 +11,16 @@
  * ny forespørgsel.
  */
 import { Link } from 'react-router-dom';
-import { useGames } from '../games/useGames';
+import { useGames, splitGames } from '../games/useGames';
 import { gameTabPath } from '../games/GameTabLink';
 
 export default function DineSpilNavne() {
   const { games, myGameIds, myNavne, loading } = useGames();
   if (loading) return null;
-  const mine = (games || []).filter((g) => myGameIds?.has(g.id));
+  // SAMME «mine» som spil-oversigten (splitGames): et eksternt spil kører i
+  // sin egen app, og et «Vælg et navn»-link dertil ville føre til en fane,
+  // der ikke findes her (QC).
+  const { mine } = splitGames(games, myGameIds);
   if (mine.length === 0) return null;
   return (
     <div data-testid="dine-spil-navne" style={{ marginTop: '0.6rem' }}>

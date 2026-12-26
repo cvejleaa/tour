@@ -1032,6 +1032,31 @@ describe('GameStandings — fælles navn under spil-navnet', () => {
     expect(within(bo).queryByTestId('faelles-navn')).toBeNull();
   });
 
+  it('regnskabet («Hvor kommer pointene fra?») viser også det fælles navn — det erstatter listen (QC)', () => {
+    setup({ standings: MED_KALDENAVN.map((r) => ({ ...r, opdeling: { p1x2: r.totalPoints, chance: 0, combi: 0, pulje: 0 } })) });
+    fireEvent.click(screen.getByRole('button', { name: /Hvor kommer pointene fra/ }));
+    const tabeller = container.querySelectorAll('table');
+    expect(tabeller).toHaveLength(1);
+    const raekker = [...tabeller[0].querySelectorAll('tbody tr')];
+    const dorte = raekker.find((tr) => tr.textContent.includes('Bjørnen'));
+    expect(within(dorte).getByTestId('faelles-navn')).toHaveTextContent('Dorte');
+    const erik = raekker.find((tr) => tr.textContent.includes('Bo (Erik)'));
+    expect(within(erik).queryByTestId('faelles-navn')).toBeNull();
+    // Kun dem med et spil-navn, der ikke allerede er skelt.
+    expect([...tabeller[0].querySelectorAll('[data-testid="faelles-navn"]')].map((e) => e.textContent).sort())
+      .toEqual(['Anne', 'Dorte']);
+  });
+
+  it('et spil-navn, der ER det fælles navn (samme nøgle), får ingen undertekst — ellers stod navnet to gange (TM-fund)', () => {
+    setup({
+      standings: ROWS.map((r) => (r.uid === 'u4'
+        ? { ...r, name: 'anders j', faellesNavn: 'Anders J.', harKaldenavn: true }
+        : { ...r, faellesNavn: r.name, harKaldenavn: false })),
+    });
+    const tabel = container.querySelector('table');
+    expect(tabel.querySelector('[data-testid="faelles-navn"]')).toBeNull();
+  });
+
   it('uden spil-navne: ingen undertekst nogen steder', () => {
     setup();
     expect(container.querySelector('[data-testid="faelles-navn"]')).toBeNull();

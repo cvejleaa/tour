@@ -55,12 +55,16 @@ const mockSpil = {
     { id: 'superliga2627', name: 'Superligaen' },
     { id: 'pl2627', name: 'Premier League' },
     { id: 'andet', name: 'Ikke mit spil' },
+    // Eksternt spil (egen app) — med et players-dokument. Det må ikke få et
+    // «Vælg et navn»-link til en fane, der ikke findes her (QC).
+    { id: 'tour2026', name: 'Touren', externalUrl: 'https://tour.vejleaa.dk' },
   ],
-  myGameIds: new Set(['superliga2627', 'pl2627']),
+  myGameIds: new Set(['superliga2627', 'pl2627', 'tour2026']),
   myNavne: { superliga2627: { kaldenavn: 'Tipkongen', spilAvatar: '🦁' }, pl2627: { kaldenavn: null, spilAvatar: null } },
   loading: false,
 };
-vi.mock('../features/games/useGames', () => ({ useGames: () => mockSpil }));
+// splitGames er den ÆGTE — så filteret på eksterne spil testes, ikke en kopi.
+vi.mock('../features/games/useGames', async (orig) => ({ ...(await orig()), useGames: () => mockSpil }));
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -88,8 +92,10 @@ describe('ProfilePage (platform)', () => {
       .toBe('Superligaen: «Tipkongen» 🦁 · Skift');
     expect(within(boks).getByTestId('spil-navn-pl2627').textContent.replace(/\s+/g, ' '))
       .toBe('Premier League: bruger dit fælles navn · Vælg et navn');
-    // Et spil, jeg ikke er med i, står der ikke.
+    // Et spil, jeg ikke er med i, står der ikke — og heller ikke et eksternt.
     expect(boks).not.toHaveTextContent('Ikke mit spil');
+    expect(boks).not.toHaveTextContent('Touren');
+    expect(within(boks).queryByTestId('spil-navn-tour2026')).toBeNull();
     expect(within(boks).getByRole('link', { name: 'Skift' })).toHaveAttribute('href', '/spil/superliga2627?fane=profil');
     expect(within(boks).getByRole('link', { name: 'Vælg et navn' })).toHaveAttribute('href', '/spil/pl2627?fane=profil');
     // Lige under Navn-feltet: samme form-group som feltet.

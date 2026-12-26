@@ -340,7 +340,7 @@ describe('tjekSvarStatusAdgang', () => {
 });
 
 describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => {
-  function fakeDb({ callerStatus = 'approved' } = {}) {
+  function fakeDb({ callerStatus = 'approved', players = {} } = {}) {
     const kaldteData = [];
     // Tæller de DYRE læsninger (spørgsmål + svar-opslag), så en test kan
     // bevise, at en afvist kalder stoppes FØR dem (Security-fund: en afvisning
@@ -377,7 +377,24 @@ describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => 
             }),
             __uid: id,
           }
-          : { ...leagueRef, collection: () => ({ doc: () => leagueRef }) }),
+          : {
+            ...leagueRef,
+            // Spil-id'et og subcollection-navnet skal RAMME: navnet I
+            // SPILLET slås op i games/g/players — et forkert gameId eller en
+            // anden samling ville ellers give et tomt navn med grøn suite.
+            collection: (sub) => {
+              if (navn !== 'games' || id !== 'g') throw new Error(`uventet ${navn}/${id}/${sub}`);
+              if (sub === 'players') {
+                return {
+                  doc: (u) => ({
+                    get: async () => ({ id: u, exists: players[u] != null, data: () => players[u] }),
+                  }),
+                };
+              }
+              if (sub !== 'leagues') throw new Error(`uventet subcollection ${sub}`);
+              return { doc: () => leagueRef };
+            },
+          }),
       }),
       getAll: async (...args) => {
         // Opts genkendes POSITIVT på fieldMask-nøglen — ikke på fravær af
@@ -406,6 +423,15 @@ describe('hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen', () => 
     expect(ud.spoergsmaal[0].mangler.map((m) => m.uid)).toEqual(['b']);
     expect(JSON.stringify(ud)).not.toContain('HEMMELIGT');
     expect(db._kaldteData).toEqual([]); // ingen svar-data rørt
+  });
+
+  it('mangler-listen viser spil-navnet fra games/{g}/players (TM-fund)', async () => {
+    // Gennem hentSpoergsmaalStatus — ikke kun den rene byggSpoergsmaalStatus:
+    // et forkert gameId i opslaget gav før det fælles navn med grøn suite.
+    const db = fakeDb({ players: { b: { uid: 'b', kaldenavn: 'Tipkongen' } } });
+    const ud = await hentSpoergsmaalStatus(db, { gameId: 'g', leagueId: 'l', uid: 'a', nowMs: 1000 });
+    expect(ud.spoergsmaal[0].mangler).toEqual([{ uid: 'b', navn: 'Tipkongen' }]);
+    expect(JSON.stringify(ud)).not.toContain('Navn-b');
   });
 
   it('en afvist kalder stoppes FØR spørgsmål og svar overhovedet læses', async () => {

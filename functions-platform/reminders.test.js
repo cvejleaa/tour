@@ -195,7 +195,7 @@ describe('byggTipStatus — hvem mangler at tippe', () => {
 describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () => {
   const { hentTipStatus } = require('./reminders.js');
 
-  function fakeDb() {
+  function fakeDb({ spillerA = {} } = {}) {
     const bets = [
       { uid: 'a', matchId: 'k1', pick: '1', points: 7.7, hemmelig: 'x' },
       { uid: 'c', matchId: 'k2', pick: 'X', points: 0 },
@@ -210,7 +210,7 @@ describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () =
       collection: (navn) => ({
         get: async () => ({
           docs: navn === 'matches' ? docsAf(matches)
-            : navn === 'players' ? [{ id: 'a', data: () => ({}) }, { id: 'c', data: () => ({}) }, { id: 'f', data: () => ({ forladt: true }) }]
+            : navn === 'players' ? [{ id: 'a', data: () => spillerA }, { id: 'c', data: () => ({}) }, { id: 'f', data: () => ({ forladt: true }) }]
               : [],
         }),
         where: () => ({
@@ -242,6 +242,13 @@ describe('hentTipStatus — picks findes i databasen, men aldrig i svaret', () =
     expect(raa).not.toContain('"pick"');
     expect(raa).not.toContain('7.7');
     expect(raa).not.toContain('hemmelig');
+  });
+
+  it('admin ser BEGGE navne — spil-navnet kommer fra spillets players-dokumenter (TM-fund)', async () => {
+    // Gennem den ægte læser: uden spillerDocs ville admin kun se «Navn-a».
+    const svar = await hentTipStatus(fakeDb({ spillerA: { kaldenavn: 'Tipkongen' } }), 'spil', 4, now);
+    expect(svar.spillere.find((s) => s.uid === 'a').navn).toBe('Tipkongen (Navn-a)');
+    expect(svar.spillere.find((s) => s.uid === 'c').navn).toBe('Navn-c');
   });
 
   it('en FORLADT spiller står ikke på "hvem mangler at tippe" — arkivet mangler ikke noget', async () => {

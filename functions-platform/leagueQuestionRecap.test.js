@@ -158,6 +158,7 @@ function makeDb({
     { uid: 'b', answer: 'Isak', questionId: 'q1' },
   ],
   beskedFejler = false, // messages.add kaster — netværk/kvote/regel-afvisning
+  players = {}, // games/g/players/{uid} — navnet I SPILLET
 } = {}) {
   const state = { beskeder: [], qUpdates: [] };
   const qRef = {
@@ -195,9 +196,20 @@ function makeDb({
         if (navn === 'users') {
           return { get: async () => ({ id, exists: true, data: () => ({ displayName: `Navn-${id}` }) }) };
         }
+        // Spil-id'et og subcollection-navnet skal RAMME (TM-fund): navnet
+        // I SPILLET slås op i games/g/players.
+        if (navn !== 'games' || id !== 'g') throw new Error(`uventet ${navn}/${id}`);
         return {
           get: async () => ({ exists: game != null, data: () => game }),
-          collection: () => ({ doc: () => leagueRef }),
+          collection: (sub) => {
+            if (sub === 'players') {
+              return {
+                doc: (u) => ({ get: async () => ({ id: u, exists: players[u] != null, data: () => players[u] }) }),
+              };
+            }
+            if (sub !== 'leagues') throw new Error(`uventet subcollection ${sub}`);
+            return { doc: () => leagueRef };
+          },
         };
       },
     }),
@@ -251,6 +263,16 @@ describe('runLeagueQuestionRecap', () => {
   // TM-fund: questionId-filteret var aldrig bevist — intet fixture havde svar
   // på TO spørgsmål i samme liga. Uden filteret ville q2's svar tælle med i
   // q1's afsløring (og i 'nærmest vinder'-konkurrencen).
+  it('facit-opslaget skriver kaldenavnet fra spillets players-dokument (TM-fund)', async () => {
+    const db = makeDb({ players: { a: { uid: 'a', kaldenavn: 'Tipkongen' } } });
+    const anthropic = okAnthropic();
+    await runLeagueQuestionRecap(db, FieldValue, anthropic, IDS, { dryRun: true });
+    const fakta = JSON.parse(anthropic.messages.create.mock.calls[0][0].messages[0].content);
+    expect(fakta.vindere).toEqual(['Tipkongen']);
+    expect(fakta.svar.map((x) => x.navn).sort()).toEqual(['Navn-b', 'Tipkongen']);
+    expect(JSON.stringify(fakta)).not.toContain('Navn-a');
+  });
+
   it('svar på ANDRE spørgsmål i ligaen holdes ude af afsløringen', async () => {
     const db = makeDb({
       answers: [

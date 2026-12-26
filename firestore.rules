@@ -861,7 +861,12 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.get('uid', uid) == uid
           && holdGyldigt()
-          && spilAvatarGyldigt()
+          // Kun når avataren ÆNDRES. Et felt uden for sættet, skrevet før
+          // hvidlisten kom, ville ellers låse hele dokumentet: hverken hold
+          // eller avatar kunne gemmes (Security-fund). Læseren (spilVisning)
+          // viser det ikke alligevel.
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['spilAvatar'])
+            || spilAvatarGyldigt())
           // forladt SÆTTES kun af serveren (forladSpil). Kunne klienten sætte
           // det selv, kunne hun skjule sig for rang-snapshot og opsamling, mens
           // hun stadig stod i ligastillingen — og alle andres rang-pile blev

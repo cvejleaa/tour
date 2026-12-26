@@ -51,9 +51,9 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
       ],
     }],
     deltagere: [
-      { uid: 'ejer', navn: 'Anne', dublet: false },
-      { uid: 'k', navn: 'Tipkongen (Kurt)', dublet: true },
-      { uid: 'd', navn: 'Tipkongen', dublet: true },
+      { uid: 'ejer', navn: 'Anne', harKaldenavn: false, dublet: false },
+      { uid: 'k', navn: 'Tipkongen (Kurt)', harKaldenavn: true, dublet: true },
+      { uid: 'd', navn: 'Tipkongen', harKaldenavn: false, dublet: true },
     ],
   };
 
@@ -62,7 +62,37 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
     render(<GameLeagueMembersTab />);
     expect(await screen.findByText('Tipkongen (Kurt)')).toBeInTheDocument();
     expect(screen.getAllByText('dublet')).toHaveLength(2);
-    expect(screen.getByTestId('navne-dubletter')).toHaveTextContent('To spillere vises med samme navn i dette spil.');
+    const advarsel = screen.getByTestId('navne-dubletter').textContent;
+    expect(advarsel).toContain('To spillere vises med samme navn i dette spil.');
+    expect(advarsel).toContain('overvej at nulstille spil-navnet (knappen ud for spilleren)');
+    expect(advarsel).not.toContain('intet spil-navn at nulstille');
+  });
+
+  it('to med samme FÆLLES navn (intet kaldenavn): advarslen peger IKKE på en knap, der ikke findes (QC)', async () => {
+    mockHent.mockResolvedValue({
+      ok: true,
+      data: {
+        ligaer: [{
+          id: 'L1', navn: 'Vennerne', ownerUid: 'm1',
+          medlemmer: [
+            { uid: 'm1', navn: 'Martin', harKaldenavn: false, dublet: true },
+            { uid: 'm2', navn: 'Martin', harKaldenavn: false, dublet: true },
+          ],
+        }],
+        deltagere: [
+          { uid: 'm1', navn: 'Martin', harKaldenavn: false, dublet: true },
+          { uid: 'm2', navn: 'Martin', harKaldenavn: false, dublet: true },
+        ],
+      },
+    });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    const advarsel = screen.getByTestId('navne-dubletter').textContent;
+    expect(advarsel).toContain('To spillere har samme fælles navn i dette spil');
+    expect(advarsel).toContain('Der er intet spil-navn at nulstille');
+    expect(advarsel).toContain('«Navn og hold»');
+    expect(advarsel).not.toContain('overvej at nulstille');
+    expect(screen.queryByRole('button', { name: 'Nulstil spil-navn' })).not.toBeInTheDocument();
   });
 
   it('«Nulstil spil-navn» står KUN ud for en spiller med kaldenavn', async () => {
@@ -80,11 +110,24 @@ describe('GameLeagueMembersTab — navne pr. spil', () => {
     const tekst = window.confirm.mock.calls[0][0];
     expect(tekst).toContain('Nulstil spil-navnet for Tipkongen (Kurt) i Superligaen?');
     expect(tekst).toContain('vises igen med sit fælles navn overalt i spillet');
-    expect(tekst).toContain('Runde-Botten melder skiftet i næste opsamling');
+    // Botten melder det IKKE — knappen er til krænkende navne (QC, blokerende).
+    expect(tekst).toContain('Runde-Botten melder det IKKE');
+    expect(tekst).not.toContain('melder skiftet');
     expect(tekst).toContain('Gamle opslag på ligavæggen beholder det gamle navn');
     await waitFor(() => expect(mockNulstil).toHaveBeenCalledWith({ gameId: 'sl', maalUid: 'k' }));
     expect(await screen.findByText('Spil-navnet for Tipkongen (Kurt) er nulstillet.')).toBeInTheDocument();
     expect(mockHent).toHaveBeenCalledTimes(2);
+  });
+
+  it('en AFVIST nulstilling viser serverens fejl — og ingen succesbesked (TM-fund)', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: MED_NAVNE });
+    mockNulstil.mockResolvedValue({ ok: false, error: 'Kun en administrator kan nulstille en andens spil-navn.' });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Tipkongen (Kurt)');
+    fireEvent.click(screen.getByRole('button', { name: 'Nulstil spil-navn' }));
+    expect(await screen.findByText('Kun en administrator kan nulstille en andens spil-navn.')).toBeInTheDocument();
+    expect(screen.queryByText(/er nulstillet/)).not.toBeInTheDocument();
+    expect(mockHent).toHaveBeenCalledTimes(1);
   });
 
   it('fortryder man dialogen, sker der intet', async () => {

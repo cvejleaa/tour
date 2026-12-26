@@ -339,8 +339,10 @@ export async function saetSpilNavn(gameId, kaldenavn) {
     const res = await fn({ gameId, kaldenavn: kaldenavn || '' });
     return { ok: true, kaldenavn: res.data?.kaldenavn ?? null };
   } catch (err) {
-    const kode = String(err?.code || '');
-    if (kode.startsWith('functions/') && err?.message) return { ok: false, error: err.message };
+    // Serverens beskeder bærer koden «functions/…», som danishError ikke
+    // oversætter — så går serverens danske tekst igennem uændret. (Her stod
+    // en særgren for netop det, men den gjorde det samme som fallbacken og
+    // kunne fjernes med grøn suite — TM-fund.)
     return { ok: false, error: danishError(err, 'Kunne ikke gemme navnet.') };
   }
 }

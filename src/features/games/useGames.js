@@ -14,6 +14,7 @@ import {
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { COL, GAME_STATUS } from '../../lib/constants';
+import { spilVisning, SPIL_AVATARER } from '../../lib/spilNavn';
 
 /**
  * Ren hjælpefunktion: opdel spil i tre lister, alle sorteret efter game.order.
@@ -133,9 +134,12 @@ export function useGames() {
           present.set(gid, !!data && data.forladt !== true);
           points.set(gid, Number(data?.totalPoints) || 0);
           if (data?.forladt === true) forladt.add(gid); else forladt.delete(gid);
+          // Gennem spilVisning — samme læsevalidering som stillingen, så
+          // profilsiden aldrig viser et navn, spillet ikke viser.
+          const vis = spilVisning(data, null);
           navne.set(gid, {
-            kaldenavn: typeof data?.kaldenavn === 'string' && data.kaldenavn ? data.kaldenavn : null,
-            spilAvatar: typeof data?.spilAvatar === 'string' && data.spilAvatar ? data.spilAvatar : null,
+            kaldenavn: vis.harKaldenavn ? vis.navn : null,
+            spilAvatar: SPIL_AVATARER.includes(data?.spilAvatar) ? data.spilAvatar : null,
           });
           recompute();
           settled += 1;

@@ -102,8 +102,11 @@ export default function GameProfile({ game, me }) {
     }
     const res = await setPlayerFavoriteTeam(uid, gameId, team, spilAvatar);
     // «Gemt ✓» KUN når alt lykkedes — ellers står den ved siden af en fejl.
+    // Fejlede KUN navnet, er hold og avatar gemt alligevel, og det skal
+    // siges: ellers tror spilleren, at intet blev gemt (QC).
     if (!res.ok) setStatus(res.error || 'error');
     else if (navnOk) setStatus('saved');
+    else setStatus('delvist');
     setBusy(false);
   }
 
@@ -138,10 +141,14 @@ export default function GameProfile({ game, me }) {
         />
         {navnFejl && <p className="form-error" role="alert" data-testid="navn-fejl" style={{ margin: '0.3rem 0 0' }}>{navnFejl}</p>}
         <p id="game-kaldenavn-hjaelp" style={{ color: 'var(--c-muted)', margin: '0.3rem 0 0', fontSize: '0.85rem' }} data-testid="kaldenavn-tekst">
-          Du kan vælge et andet navn og en anden emoji i hvert spil. Navnet er dit eget i spillet —
-          ingen andre i {game?.name || 'spillet'} kan hedde det samme.
+          Du kan vælge et andet navn og en anden emoji i hvert spil. Ingen andre i {game?.name || 'spillet'} kan
+          vælge det som spil-navn. Hedder en anden det samme i forvejen, vises dit fælles navn i parentes.
           {' '}Uden et navn her ser de andre i {game?.name || 'spillet'} dit fælles navn «{faellesNavn}».
-          {' '}De andre kan altid se dit fælles navn under dit spil-navn i stillingen, og Runde-Botten fortæller ligaen, når du skifter.
+          {' '}De andre kan altid se dit fælles navn under dit spil-navn i stillingen.
+          {/* KUN når spillet HAR Runde-Botten (aiRecaps !== false — samme
+              gate som serverens opsamling), og kun «i næste opsamling»:
+              skiftet meldes ikke straks (QC). */}
+          {game?.aiRecaps !== false && ' Runde-Botten fortæller det i ligaens næste opsamling, når du skifter.'}
         </p>
       </div>
 
@@ -222,7 +229,10 @@ export default function GameProfile({ game, me }) {
       <div className="flex items-center" style={{ gap: '0.6rem', marginTop: '0.5rem' }}>
         <button className="btn btn--sm" onClick={save} disabled={busy}>{busy ? 'Gemmer…' : 'Gem'}</button>
         {status === 'saved' && <span className="badge badge--green">Gemt ✓</span>}
-        {status && status !== 'saved' && <span className="badge badge--red">{status === 'error' ? 'Kunne ikke gemme.' : status}</span>}
+        {status === 'delvist' && (
+          <span className="badge" data-testid="delvist-gemt">Hold og avatar er gemt — navnet er ikke ændret.</span>
+        )}
+        {status && status !== 'saved' && status !== 'delvist' && <span className="badge badge--red">{status === 'error' ? 'Kunne ikke gemme.' : status}</span>}
       </div>
 
       {/* HVAD VALGET GØR VED SIDEN — vist, ikke kun lovet.

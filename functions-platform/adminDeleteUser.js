@@ -119,7 +119,14 @@ async function adminDeleteUserCore(db, FieldValue, { uid, callerUid, callerRole,
     } else {
       // Arkivet — også når dokumentet er væk: recalcPlayerTotal skaber det
       // ellers igen uden flag, og hun stod pludselig i stillingen som aktiv.
-      await playerRef.set({ uid, forladt: true, forladtAt: FieldValue.serverTimestamp(), slettet: true }, { merge: true });
+      // Spil-navn og -avatar er PERSONLIGE felter, ikke arkiv: de ryddes med
+      // kontoen (TM-fund). Navne-indekset (games/{g}/navne) frigives dovent —
+      // en slettet holder tæller ikke (spilProfil.js).
+      await playerRef.set({
+        uid, forladt: true, forladtAt: FieldValue.serverTimestamp(), slettet: true,
+        kaldenavn: FieldValue.delete(), spilAvatar: FieldValue.delete(),
+        forrigeKaldenavn: FieldValue.delete(), kaldenavnSatAt: FieldValue.delete(),
+      }, { merge: true });
       dokument = 'arkiveret';
     }
     // Rapportér kun de spil, hvor der var noget at rydde — men ALT, der blev ryddet.

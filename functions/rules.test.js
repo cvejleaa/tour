@@ -2697,6 +2697,23 @@ describe('games/{gameId}/players — navn og avatar pr. spil', () => {
     await assertSucceeds(updateDoc(ref, { spilAvatar: deleteField() }));
   });
 
+  it('en gammel spilAvatar uden for sættet låser IKKE dokumentet — kun en ÆNDRING valideres (Security)', async () => {
+    await createUser('lg', 'player', 'approved');
+    await createGame('sl');
+    // Skrevet før hvidlisten kom (produktionens gamle regler tillod det).
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').collection('players').doc('lg')
+        .set({ uid: 'lg', spilAvatar: '🤖' });
+    });
+    const fs = testEnv.authenticatedContext('lg').firestore();
+    const ref = doc(fs, 'games', 'sl', 'players', 'lg');
+    await assertSucceeds(updateDoc(ref, { favoriteTeam: 'AGF' }));
+    // En NY ugyldig værdi afvises stadig; en gyldig rydder det gamle felt.
+    await assertFails(updateDoc(ref, { spilAvatar: 'Admin' }));
+    await assertSucceeds(updateDoc(ref, { spilAvatar: '🦁' }));
+    await assertFails(updateDoc(ref, { spilAvatar: '🤖' }));
+  });
+
   it('navne-indekset (games/{g}/navne/*) er lukket for spiller OG admin-klient', async () => {
     await createUser('ni', 'player', 'approved');
     await createUser('niAdm', 'globalAdmin', 'approved');

@@ -43,10 +43,15 @@ describe('navn i spillet', () => {
     expect(felt()).toHaveValue('Tipkongen');
     const t = screen.getByTestId('kaldenavn-tekst').textContent.replace(/\s+/g, ' ');
     expect(t).toContain('Du kan vælge et andet navn og en anden emoji i hvert spil.');
-    expect(t).toContain('ingen andre i Superligaen kan hedde det samme');
+    // Løftet er det, serveren HOLDER: ingen andre kan VÆLGE navnet. En ny
+    // tilmelding kan stadig give en dublet — så lover teksten ikke mere (QC).
+    expect(t).toContain('Ingen andre i Superligaen kan vælge det som spil-navn.');
+    expect(t).toContain('Hedder en anden det samme i forvejen, vises dit fælles navn i parentes.');
+    expect(t).not.toContain('kan hedde det samme');
     expect(t).toContain('Uden et navn her ser de andre i Superligaen dit fælles navn «Anders J.».');
     expect(t).toContain('dit fælles navn under dit spil-navn i stillingen');
-    expect(t).toContain('Runde-Botten fortæller ligaen, når du skifter');
+    expect(t).toContain('Runde-Botten fortæller det i ligaens næste opsamling, når du skifter.');
+    expect(t).not.toContain('fortæller ligaen, når du skifter');
     // Det vist navn på kortet er spillets — ikke det fælles.
     expect(screen.getByTestId('vist-navn')).toHaveTextContent('Tipkongen');
   });
@@ -86,6 +91,48 @@ describe('navn i spillet', () => {
     gem();
     await waitFor(() => expect(screen.getByText('Gemt ✓')).toBeInTheDocument());
     expect(mockSaetNavn).not.toHaveBeenCalled();
+  });
+
+  it('uden Runde-Botten (aiRecaps: false) lover teksten ingen opsamling', () => {
+    render(<GameProfile game={{ ...SPIL, aiRecaps: false }} me={{}} />);
+    const t = screen.getByTestId('kaldenavn-tekst').textContent;
+    expect(t).not.toContain('Runde-Botten');
+    expect(t).toContain('dit fælles navn under dit spil-navn i stillingen');
+  });
+
+  it('fejler KUN navnet, siges det, at hold og avatar er gemt — uden «Gemt ✓» (QC)', async () => {
+    mockSaetNavn.mockResolvedValue({ ok: false, error: 'En anden spiller i Superligaen bruger eller har brugt navnet — vælg et andet.' });
+    render(<GameProfile game={SPIL} me={{}} />);
+    fireEvent.change(felt(), { target: { value: 'Bo' } });
+    gem();
+    await waitFor(() => expect(screen.getByTestId('delvist-gemt')).toHaveTextContent('Hold og avatar er gemt — navnet er ikke ændret.'));
+    expect(screen.queryByText('Gemt ✓')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kunne ikke gemme.')).not.toBeInTheDocument();
+  });
+
+  it('fejler holdet, vises holdets fejl — ikke «delvist gemt»', async () => {
+    mockSetHold.mockResolvedValue({ ok: false, error: 'Ingen adgang.' });
+    mockSaetNavn.mockResolvedValue({ ok: false, error: 'Navnet er taget.' });
+    render(<GameProfile game={SPIL} me={{}} />);
+    fireEvent.change(felt(), { target: { value: 'Bo' } });
+    gem();
+    await waitFor(() => expect(screen.getByText('Ingen adgang.')).toBeInTheDocument());
+    expect(screen.queryByTestId('delvist-gemt')).not.toBeInTheDocument();
+  });
+
+  it('`me` lander EFTER mount: feltet og avataren følger med — og «Gem» rydder dem ikke (TM-fund)', async () => {
+    // Spiller-dokumentet kommer fra en snapshot og er ofte tomt ved første
+    // render. Uden synkroniseringen stod feltet tomt, og «Gem» (fx for at
+    // skifte hold) sendte '' til serveren og null som avatar.
+    const { rerender } = render(<GameProfile game={SPIL} me={{}} />);
+    expect(felt()).toHaveValue('');
+    rerender(<GameProfile game={SPIL} me={{ kaldenavn: 'Tipkongen', spilAvatar: '🐻' }} />);
+    expect(felt()).toHaveValue('Tipkongen');
+    expect(screen.getByTestId('spil-avatar')).toHaveTextContent('🐻');
+    gem();
+    await waitFor(() => expect(screen.getByText('Gemt ✓')).toBeInTheDocument());
+    expect(mockSaetNavn).not.toHaveBeenCalled();
+    expect(mockSetHold).toHaveBeenCalledWith('A', 'superliga2627', '', '🐻');
   });
 
   it('et tømt felt RYDDER navnet (tom streng til serveren)', async () => {

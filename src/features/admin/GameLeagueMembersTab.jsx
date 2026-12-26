@@ -77,8 +77,9 @@ export default function GameLeagueMembersTab() {
     const spilNavn = spil.find((g) => g.id === gameId)?.name || 'spillet';
     const ok = window.confirm(
       `Nulstil spil-navnet for ${m.navn} i ${spilNavn}?\n\n`
-      + 'Spilleren vises igen med sit fælles navn overalt i spillet, og Runde-Botten '
-      + 'melder skiftet i næste opsamling. Gamle opslag på ligavæggen beholder det gamle navn.\n\n'
+      + 'Spilleren vises igen med sit fælles navn overalt i spillet. Runde-Botten melder det '
+      + 'IKKE — så gentages det fjernede navn ikke på ligavæggene. Gamle opslag på ligavæggen '
+      + 'beholder det gamle navn.\n\n'
       + 'Spilleren kan selv vælge et nyt navn bagefter.',
     );
     if (!ok) return;
@@ -95,7 +96,12 @@ export default function GameLeagueMembersTab() {
 
   // Dubletter (samme navn to gange i spillet) — en fejl, der ellers kun kan
   // opstå tavst: tilmelding og det fælles navn er frie skrivninger (QC B2).
-  const harDubletter = (data?.deltagere || []).some((d) => d.dublet);
+  // TO SLAGS, TO RÅD. Har en af dem et spil-navn, er der en knap at trykke på;
+  // deler to deres FÆLLES navn, er der intet spil-navn at nulstille, og rådet
+  // om knappen ville pege på noget, der ikke findes (QC).
+  const dubletter = (data?.deltagere || []).filter((d) => d.dublet);
+  const harDubletter = dubletter.length > 0;
+  const dubletMedKaldenavn = dubletter.some((d) => d.harKaldenavn);
 
   if (loading) return <p style={{ color: 'var(--c-muted)' }}>Henter spil…</p>;
   if (!spil.length) return <p style={{ color: 'var(--c-muted)' }}>Der findes ingen spil endnu.</p>;
@@ -126,8 +132,9 @@ export default function GameLeagueMembersTab() {
 
       {!henter && harDubletter && (
         <p role="status" className="badge badge--red mb-2" style={{ display: 'inline-block' }} data-testid="navne-dubletter">
-          ⚠ To spillere vises med samme navn i dette spil. Kaldenavnet får det fælles navn i parentes,
-          men overvej at nulstille spil-navnet.
+          {dubletMedKaldenavn
+            ? '⚠ To spillere vises med samme navn i dette spil. Spil-navnet får det fælles navn i parentes, men overvej at nulstille spil-navnet (knappen ud for spilleren).'
+            : '⚠ To spillere har samme fælles navn i dette spil og kan ikke skelnes i stillingen. Der er intet spil-navn at nulstille — bed en af dem vælge et spil-navn under «Navn og hold» i spillet.'}
         </p>
       )}
 

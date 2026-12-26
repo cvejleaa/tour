@@ -916,9 +916,14 @@ export async function callSaetLigaMedlem({ gameId, leagueId, maalUid, medlem }) 
 
 /**
  * «Nulstil spil-navn» — admins nødbremse for et krænkende kaldenavn i ét spil.
- * Spilleren vender tilbage til sit fælles navn, og Runde-Botten melder skiftet
- * som ethvert andet. Samme serverkerne som spillerens egen vej
- * (saetSpilNavnCore); den afgør selv, at kun admin og kun nulstilling er lov.
+ * Spilleren vender tilbage til sit fælles navn. Runde-Botten melder det IKKE
+ * (et navneskift ville gentage det fjernede navn på ligavæggene). Samme
+ * serverkerne som spillerens egen vej (saetSpilNavnCore); den afgør selv, at
+ * kun admin og kun nulstilling er lov.
+ *
+ * «not-found» har TO betydninger her: funktionen er ikke udrullet (SDK'ets
+ * egen besked er blot «not-found»), eller serveren fandt ikke spillet/
+ * spilleren (med sin egen danske besked). Kun den første er en udrulningsfejl.
  * @param {{gameId:string, maalUid:string}} o
  */
 export async function callNulstilSpilNavn({ gameId, maalUid }) {
@@ -927,7 +932,8 @@ export async function callNulstilSpilNavn({ gameId, maalUid }) {
     const res = await fn({ gameId, maalUid });
     return { ok: true, data: res.data };
   } catch (err) {
-    const msg = err?.code === 'functions/not-found'
+    const ikkeUdrullet = err?.code === 'functions/not-found' && (!err?.message || err.message === 'not-found');
+    const msg = ikkeUdrullet
       ? 'Cloud Function "adminNulstilSpilNavn" er ikke udrullet endnu.'
       : err?.message || 'Kunne ikke nulstille navnet.';
     return { ok: false, error: msg };

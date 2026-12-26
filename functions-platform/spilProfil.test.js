@@ -14,8 +14,11 @@ import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
 const {
-  SPILNAVN_ERR, spilNavnFejl, saetSpilNavnCore, visningsKort, spillerKort, hentSpilVisning,
+  SPILNAVN_ERR, NAVN_PAUSE_MS, spilNavnFejl, tilHttpsFejl, saetSpilNavnCore, nulstilSpilNavnCore,
+  visningsKort, spillerKort, hentSpilVisning,
 } = require('./spilProfil.js');
+const { navneskiftFakta } = require('./gameRecap.js');
+const { spilVisning } = require('./spilNavn.js');
 
 const DELETE = { __delete: true };
 const FieldValue = { delete: () => DELETE };
@@ -129,7 +132,7 @@ describe('saetSpilNavnCore — sæt og ryd', () => {
   it('tom streng rydder navnet og sletter MIT indeks', async () => {
     const db = standard();
     await saet(db, 'a', 'Tipkongen');
-    const res = await saet(db, 'a', '', { nowMs: NU + 1 });
+    const res = await saet(db, 'a', '', { nowMs: NU + NAVN_PAUSE_MS });
     expect(res).toEqual({ ok: true, kaldenavn: null });
     expect(db._data('games/g/players/a').kaldenavn).toBeUndefined();
     expect(db._data('games/g/navne/tlpkongen')).toBeUndefined();
@@ -147,9 +150,9 @@ describe('saetSpilNavnCore — sæt og ryd', () => {
   it('skift af navn flytter indekset', async () => {
     const db = standard();
     await saet(db, 'a', 'Tipkongen');
-    await saet(db, 'a', 'Ydmyg', { nowMs: NU + 5 });
+    await saet(db, 'a', 'Ydmyg', { nowMs: NU + NAVN_PAUSE_MS });
     expect(db._data('games/g/navne/tlpkongen')).toBeUndefined();
-    expect(db._data('games/g/navne/ydmyg')).toEqual({ uid: 'a', satAt: NU + 5 });
+    expect(db._data('games/g/navne/ydmyg')).toEqual({ uid: 'a', satAt: NU + NAVN_PAUSE_MS });
   });
 
   it('samme navn igen er en no-op (ingen ny tidsstempel — botten melder ikke noget)', async () => {
@@ -293,6 +296,61 @@ describe('saetSpilNavnCore — adgang', () => {
     expect((await fejlkode(saet(db, 's', 'Pelle'))).message).toBe('not-player');
     expect((await fejlkode(saetSpilNavnCore(db, FieldValue, { uid: 'a', gameId: 'intet', kaldenavn: 'X1' }))).message).toBe('no-game');
   });
+
+  it('et spil-id med «/» afvises som bad-input — ikke som en sti dybere nede (Security)', async () => {
+    // 'g/players/b' ville ellers pege games/g/players/b ud som «spillet»: et
+    // dokument, der FINDES. Kun vagten holder det ude.
+    const db = standard({ 'games/g/players/b/players/a': { uid: 'a' } });
+    for (const gameId of ['g/navne/x', 'g/players/b']) {
+      expect((await fejlkode(saetSpilNavnCore(db, FieldValue, { uid: 'a', gameId, kaldenavn: 'X1', nowMs: NU }))).message, gameId).toBe('bad-input');
+    }
+  });
+});
+
+describe('saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald)', () => {
+  it('et nyt skift inden for pausen afvises; lige efter pausen går det igennem', async () => {
+    const db = standard({ 'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU } });
+    const e = await fejlkode(saet(db, 'a', 'Ydmyg', { nowMs: NU + NAVN_PAUSE_MS - 1 }));
+    expect(e.message).toBe('for-hurtigt');
+    expect(db._data('games/g/players/a').kaldenavn).toBe('Tipkongen');
+    expect((await saet(db, 'a', 'Ydmyg', { nowMs: NU + NAVN_PAUSE_MS })).kaldenavn).toBe('Ydmyg');
+    expect(NAVN_PAUSE_MS).toBe(10_000);
+  });
+
+  it('«Gem» med SAMME navn (fx for at skifte hold) bremses ikke', async () => {
+    const db = standard({ 'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU } });
+    expect(await saet(db, 'a', 'Tipkongen', { nowMs: NU + 1 })).toMatchObject({ ok: true, uaendret: true });
+  });
+
+  it('et tidspunkt i FREMTIDEN (klient-skrevet før reglen) låser ikke for altid', async () => {
+    const db = standard({ 'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: 9e15 } });
+    expect((await saet(db, 'a', 'Ydmyg')).kaldenavn).toBe('Ydmyg');
+  });
+
+  it('admins nulstilling bremses ikke — nødbremsen virker straks', async () => {
+    const db = standard({ 'games/g/players/b': { uid: 'b', kaldenavn: 'Grimt', kaldenavnSatAt: NU } });
+    expect((await saet(db, 'adm', '', { maalUid: 'b', nowMs: NU + 1 })).ok).toBe(true);
+  });
+
+  it('fejlkoden har en dansk besked', () => {
+    expect(spilNavnFejl(new Error('for-hurtigt'))).toEqual(['resource-exhausted', 'Vent et øjeblik, før du skifter navn igen.']);
+  });
+});
+
+describe('saetSpilNavnCore — sletning mellem for-læsningen og transaktionen', () => {
+  it('en spiller, der slettes undervejs, får ikke et navn skrevet', async () => {
+    const db = standard();
+    const getAll = db.getAll;
+    // getAll kaldes i for-tjekket (de andres users-dokumenter) — EFTER
+    // for-læsningen af spilleren, FØR transaktionen. Slet her.
+    db.getAll = async (...refs) => {
+      db._store.set('games/g/players/a', { data: { uid: 'a', slettet: true }, version: 999 });
+      return getAll(...refs);
+    };
+    expect((await fejlkode(saet(db, 'a', 'Tipkongen'))).message).toBe('not-player');
+    expect(db._data('games/g/players/a').kaldenavn).toBeUndefined();
+    expect(db._data('games/g/navne/tlpkongen')).toBeUndefined();
+  });
 });
 
 describe('saetSpilNavnCore — admins «Nulstil spil-navn»', () => {
@@ -305,6 +363,56 @@ describe('saetSpilNavnCore — admins «Nulstil spil-navn»', () => {
     expect(res).toEqual({ ok: true, kaldenavn: null });
     expect(db._data('games/g/players/b').kaldenavn).toBeUndefined();
     expect(db._data('games/g/navne/grlmt')).toBeUndefined();
+  });
+
+  it('nulstillingen meldes IKKE — Runde-Botten må ikke gentage det fjernede navn (QC, blokerende)', async () => {
+    // Botten har kørt EFTER navnevalget (satAt <= sidsteRecapAt): uden
+    // rettelsen blev forrigeKaldenavn = 'Grimtnavn', og næste opsamling sagde
+    // «Grimtnavn hedder nu Anders J.» på hver af spillerens ligavægge.
+    const db = standard({
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 50_000 },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Grimtnavn', kaldenavnSatAt: NU - 100_000, forrigeKaldenavn: 'Tipkongen' },
+      'games/g/navne/grlmtnavn': { uid: 'a', satAt: NU - 100_000 },
+    });
+    await saet(db, 'adm', '', { maalUid: 'a' });
+    const p = db._data('games/g/players/a');
+    expect(p).not.toHaveProperty('kaldenavn');
+    expect(p).not.toHaveProperty('forrigeKaldenavn');
+    expect(p).not.toHaveProperty('kaldenavnSatAt');
+    // Det, botten ville få: intet navneskift — og intet sted det gamle navn.
+    const vis = new Map([['a', spilVisning(p, { displayName: 'Anders J.' })]]);
+    const fakta = navneskiftFakta([{ uid: 'a', ...p }], vis, NU - 50_000, NU + 1);
+    expect(fakta).toEqual([]);
+    expect(JSON.stringify(fakta)).not.toContain('Grimtnavn');
+  });
+
+  it('et senere skift fra spilleren selv regnes fra det fælles navn — ikke fra det fjernede', async () => {
+    const db = standard({
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 50_000 },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Grimtnavn', kaldenavnSatAt: NU - 100_000 },
+    });
+    await saet(db, 'adm', '', { maalUid: 'a' });
+    await saet(db, 'a', 'Ydmyg', { nowMs: NU + 1 });
+    expect(db._data('games/g/players/a')).toMatchObject({ kaldenavn: 'Ydmyg', forrigeKaldenavn: null });
+  });
+
+  it('nulstilSpilNavnCore kræver en spiller — et tomt maalUid nulstiller IKKE adminens eget navn', async () => {
+    const db = standard({ 'games/g/players/adm': { uid: 'adm', kaldenavn: 'Chefen' } });
+    for (const maalUid of [undefined, '', '   ', { x: 1 }]) {
+      const e = await fejlkode(nulstilSpilNavnCore(db, FieldValue, { uid: 'adm', gameId: 'g', maalUid, nowMs: NU }));
+      expect(e.message).toBe('no-maal');
+    }
+    expect(db._data('games/g/players/adm').kaldenavn).toBe('Chefen');
+    expect(spilNavnFejl(new Error('no-maal'))).toEqual(['invalid-argument', 'Mangler spilleren.']);
+  });
+
+  it('nulstilSpilNavnCore sender maalUid (trimmet) og et TOMT navn til kernen', async () => {
+    const db = standard({ 'games/g/players/b': { uid: 'b', kaldenavn: 'Grimt' } });
+    expect(await nulstilSpilNavnCore(db, FieldValue, { uid: 'adm', gameId: 'g', maalUid: ' b ', nowMs: NU }))
+      .toEqual({ ok: true, kaldenavn: null });
+    expect(db._data('games/g/players/b').kaldenavn).toBeUndefined();
+    // En menig spiller afvises stadig af kernens ene vagt.
+    expect((await fejlkode(nulstilSpilNavnCore(db, FieldValue, { uid: 'a', gameId: 'g', maalUid: 'c', nowMs: NU }))).message).toBe('not-admin');
   });
 
   it('virker også på en, der har forladt spillet', async () => {
@@ -340,8 +448,8 @@ describe('saetSpilNavnCore — navneskift til Runde-Botten', () => {
 
   it('skift EFTER botten har meldt det forrige: forrige er det meldte navn', async () => {
     const db = standard({
-      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 10 },
-      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100, forrigeKaldenavn: null },
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 50_000 },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100_000, forrigeKaldenavn: null },
     });
     await saet(db, 'a', 'Ydmyg');
     expect(db._data('games/g/players/a')).toMatchObject({ kaldenavn: 'Ydmyg', forrigeKaldenavn: 'Tipkongen', kaldenavnSatAt: NU });
@@ -350,8 +458,8 @@ describe('saetSpilNavnCore — navneskift til Runde-Botten', () => {
   it('to skift mellem to opslag: forrige forbliver det navn, ligaen sidst KENDTE', async () => {
     // Ligaen så aldrig «Tipkongen» — botten skal melde «Anders → Ydmyg».
     const db = standard({
-      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 1000 },
-      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100, forrigeKaldenavn: null },
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 100_000 },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 50_000, forrigeKaldenavn: null },
     });
     await saet(db, 'a', 'Ydmyg');
     expect(db._data('games/g/players/a')).toMatchObject({ kaldenavn: 'Ydmyg', forrigeKaldenavn: null });
@@ -359,7 +467,7 @@ describe('saetSpilNavnCore — navneskift til Runde-Botten', () => {
 
   it('uden nogen opsamling endnu bevares forrige også', async () => {
     const db = standard({
-      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100, forrigeKaldenavn: 'Ur-navn' },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 50_000, forrigeKaldenavn: 'Ur-navn' },
     });
     await saet(db, 'a', 'Ydmyg');
     expect(db._data('games/g/players/a').forrigeKaldenavn).toBe('Ur-navn');
@@ -367,8 +475,8 @@ describe('saetSpilNavnCore — navneskift til Runde-Botten', () => {
 
   it('rydning noterer det meldte navn som forrige', async () => {
     const db = standard({
-      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 10 },
-      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100 },
+      'games/g': { name: 'Superligaen', sidsteRecapAt: NU - 50_000 },
+      'games/g/players/a': { uid: 'a', kaldenavn: 'Tipkongen', kaldenavnSatAt: NU - 100_000 },
     });
     await saet(db, 'a', '');
     expect(db._data('games/g/players/a')).toMatchObject({ forrigeKaldenavn: 'Tipkongen', kaldenavnSatAt: NU });
@@ -392,13 +500,43 @@ describe('SPILNAVN_ERR — hver kastet kode har en dansk besked', () => {
   });
 });
 
+describe('tilHttpsFejl — kastet fejl bliver til callablens HttpsError', () => {
+  class HttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  it('kode og dansk besked følger SPILNAVN_ERR — også «{spil}» og formatfejlens tekst', () => {
+    const e = tilHttpsFejl(Object.assign(new Error('navn-optaget'), { spil: 'Superligaen' }), HttpsError, 'test');
+    expect(e).toBeInstanceOf(HttpsError);
+    expect(e.code).toBe('already-exists');
+    expect(e.message).toBe('En anden spiller i Superligaen bruger eller har brugt navnet — vælg et andet.');
+    const f = tilHttpsFejl(Object.assign(new Error('bad-name'), { besked: 'Navnet er reserveret.' }), HttpsError, 'test');
+    expect([f.code, f.message]).toEqual(['invalid-argument', 'Navnet er reserveret.']);
+  });
+
+  it('en ukendt fejl bliver internal og logges', () => {
+    const fejlLog = [];
+    const orig = console.error;
+    console.error = (...a) => fejlLog.push(a);
+    try {
+      const e = tilHttpsFejl(new Error('kaboom'), HttpsError, 'saetSpilNavn');
+      expect([e.code, e.message]).toEqual(['internal', 'Kunne ikke gemme navnet.']);
+    } finally { console.error = orig; }
+    expect(fejlLog).toHaveLength(1);
+    expect(fejlLog[0][0]).toBe('saetSpilNavn fejlede:');
+  });
+});
+
 describe('index.js — de tynde callables bruger kernen', () => {
   const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'index.js'), 'utf8');
-  it('saetSpilNavn og adminNulstilSpilNavn kalder saetSpilNavnCore — nulstil med kaldenavn tom', () => {
+  it('saetSpilNavn kalder saetSpilNavnCore; adminNulstilSpilNavn kalder nulstilSpilNavnCore', () => {
     const saetBlok = kilde.split('exports.saetSpilNavn =')[1].split('exports.')[0];
     expect(saetBlok).toMatch(/saetSpilNavnCore\(getFirestore\(\), FieldValue, \{ uid, gameId, kaldenavn \}\)/);
+    expect(saetBlok).toMatch(/throw tilHttpsFejl\(err, HttpsError, 'saetSpilNavn'\);/);
     const nulBlok = kilde.split('exports.adminNulstilSpilNavn =')[1].split('exports.')[0];
-    expect(nulBlok).toMatch(/saetSpilNavnCore\(getFirestore\(\), FieldValue, \{ uid, gameId, kaldenavn: '', maalUid \}\)/);
+    expect(nulBlok).toMatch(/nulstilSpilNavnCore\(getFirestore\(\), FieldValue, \{ uid, gameId, maalUid \}\)/);
+    expect(nulBlok).toMatch(/throw tilHttpsFejl\(err, HttpsError, 'adminNulstilSpilNavn'\);/);
+    // Kaldet med maalUid går KUN gennem nulstil-kernen (med dens vagt).
+    expect(nulBlok).not.toMatch(/saetSpilNavnCore\(/);
   });
 });
 

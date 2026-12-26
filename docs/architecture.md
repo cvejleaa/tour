@@ -45,7 +45,10 @@ læse. Adskilt netop for at ingen kan trække alle deltageres adresser ud.
 **`games/{gameId}`** — `name`, `type` (`football` \| `cycling`), `status`,
 `season`, `order`, `startRound` (gaten — se invariant 1), `startAt` (kun
 fald-tilbage for spil uden `startRound`), `puljeLockAt`, `standings` (officiel
-tabel), `teamStyles`, `recappedRounds`, `snapshottedRounds`.
+tabel), `teamStyles`, `recappedRounds`, `snapshottedRounds`, `sidsteRecapAt`
+(seneste opsamling — callablen `saetSpilNavn` læser den) og `navneskiftMeldt`
+(ligaId → tidspunkt for ligaens seneste opslag; Runde-Botten melder et
+navneskift i den liga, når det er sket efter dette).
 
 | Subcollection | Doc-id | Indhold |
 |---|---|---|

@@ -27,7 +27,7 @@ const { stadigMed, pulsFor, facitFase } = require('./puljeFacit');
 const { puljeKonfig } = require('./superligaScoring');
 const { puljeTipKomplet } = require('./gameScoring');
 const { visningsKort, spillerKort } = require('./spilProfil');
-const { navneNoegle } = require('./spilNavn');
+const { navneNoegle, kaldenavnFejl } = require('./spilNavn');
 
 // 'in' tager højst 30 værdier pr. forespørgsel.
 const IN_CHUNK = 30;
@@ -85,27 +85,34 @@ function somMs(v) {
  * der gemmer sig bag det. Botten melder koblingen fælles navn → spil-navn
  * præcis én gang, på væggen, hvor de læser alligevel (Spilførerens forslag).
  *
- * - Kun skift EFTER `sidenMs` (games/{g}.sidsteRecapAt). Uden grænse (intet
- *   opslag endnu siden funktionen kom) er alle skift nye — de er alle sket,
- *   efter navnene fandtes.
+ * - Kun skift EFTER `sidenMs` — LIGAENS sidste opslag (games/{g}
+ *   .navneskiftMeldt[ligaId]). Uden grænse (ligaen har intet opslag fået,
+ *   siden funktionen kom) er alle skift nye — de er alle sket, efter navnene
+ *   fandtes.
+ * - Og kun skift FØR `nowMs`: et tidspunkt i fremtiden kan kun være skrevet
+ *   af en klient før reglen lukkede feltet, og ville ellers melde skiftet i
+ *   HVER opsamling for altid (Security-fund).
  * - `fra` er det navn, ligaen sidst KENDTE (forrigeKaldenavn, se callablen);
- *   null der betyder det fælles navn. `til` er det nuværende viste navn.
+ *   null der betyder det fælles navn — og det gør et forrige navn, callablen
+ *   ikke kunne have godkendt (klient-skrevet før reglen), også.
+ *   `til` er det nuværende viste navn.
  * - Er fra og til samme navn (skiftet frem og tilbage, eller kun store/små
  *   bogstaver), er der intet at melde.
  * - Alt brugerskrevet renses (sanitizeName) — kaldenavnet er fri tekst.
  * @param {Array<{uid:string, kaldenavnSatAt?:*, forrigeKaldenavn?:*}>} medlemmer
  * @param {Map<string,{navn:string, faellesNavn:string}>} visning
  * @param {number|null} sidenMs
+ * @param {number} nowMs
  * @returns {Array<{faellesNavn:string, fra:string, til:string}>}
  */
-function navneskiftFakta(medlemmer, visning, sidenMs) {
+function navneskiftFakta(medlemmer, visning, sidenMs, nowMs) {
   const ud = [];
   for (const p of medlemmer || []) {
     const satAt = somMs(p.kaldenavnSatAt);
-    if (satAt == null || (sidenMs != null && satAt <= sidenMs)) continue;
+    if (satAt == null || (sidenMs != null && satAt <= sidenMs) || satAt > nowMs) continue;
     const v = visning.get(p.uid);
     if (!v) continue;
-    const forrige = typeof p.forrigeKaldenavn === 'string' && p.forrigeKaldenavn.trim()
+    const forrige = typeof p.forrigeKaldenavn === 'string' && kaldenavnFejl(p.forrigeKaldenavn) === null
       ? p.forrigeKaldenavn : v.faellesNavn;
     if (navneNoegle(forrige) === navneNoegle(v.navn)) continue;
     ud.push({
@@ -636,7 +643,11 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
   const players = aktiveSpillere(playersSnap.docs).map((d) => ({
     ...d.data(), uid: d.id, name: visning.get(d.id)?.navn || 'Spiller',
   }));
-  const sidenMs = somMs(game.sidsteRecapAt);
+  // Navneskift: hver ligas egen grænse (se navneskiftFakta) — og de ligaer,
+  // der får et opslag i denne kørsel.
+  const navneskiftMeldt = game.navneskiftMeldt && typeof game.navneskiftMeldt === 'object'
+    ? game.navneskiftMeldt : {};
+  const meldtNu = {};
   const betsByUid = new Map();
   for (const snap of betSnaps) {
     for (const d of snap.docs) {
@@ -773,7 +784,12 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
     if (puljeUde) facts.puljeUde = puljeUde;
     // Navneskift siden sidste opsamling (ejerens «hvem er hvem»). Nøglen
     // udelades helt uden skift, så fakta har de samme nøgler som før.
-    const navneskift = navneskiftFakta(rawMedlemmer, visning, sidenMs);
+    // GRÆNSEN ER LIGAENS EGEN. Et skift meldes i ligaens næste OPSLAG — ikke
+    // i spillets næste kørsel: en liga, der blev sprunget over (runde før
+    // dens startrunde, ingen tekst fra modellen), skal stadig have det at
+    // vide (QC/TM-fund). Mangler ligaens grænse, er intet meldt dér endnu.
+    const ligaSiden = somMs(navneskiftMeldt[ld.id]);
+    const navneskift = navneskiftFakta(rawMedlemmer, visning, ligaSiden, nowMs);
     if (navneskift.length) facts.navneskift = navneskift;
     const text = await generateRecapText(anthropic, facts, system);
     if (!text) continue;
@@ -798,17 +814,22 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       createdAt: FieldValue.serverTimestamp(),
     });
     posted += 1;
+    meldtNu[ld.id] = nowMs;
   }
   if (dryRun) return { posted: 0, dryRun: true, round, udkast };
   // `puljeUdeFortalt` (QC B3b): fasen er fortalt — eller overvejet uden en
   // historie — i et postet opslag, og gentages ikke. Samme skrivning og samme
   // idiom som recappedRounds; tør-kørslen er returneret ovenfor.
-  // `sidsteRecapAt`: grænsen for «navneskift siden sidste opsamling». Både
-  // botten (navneskiftFakta) og callablen (forrigeKaldenavn, spilProfil.js)
-  // læser den — et skift efter dette tidspunkt er endnu ikke meldt.
+  // `sidsteRecapAt`: spillets seneste opsamling — callablen (forrigeKaldenavn,
+  // spilProfil.js) læser den. `navneskiftMeldt`: pr. liga, KUN for ligaer,
+  // der faktisk fik et opslag; botten (navneskiftFakta) læser den. Set med
+  // merge fletter kortet, så de andre ligaers grænser består.
   await gameRef.set({
     recappedRounds: FieldValue.arrayUnion(round),
     sidsteRecapAt: nowMs,
+    // Kun med indhold: et TOMT kort er en bladværdi for merge og ville
+    // nulstille alle ligaers grænser.
+    ...(Object.keys(meldtNu).length ? { navneskiftMeldt: meldtNu } : {}),
     ...(puljeUdeFortalt ? { puljeUdeFortalt: FieldValue.arrayUnion(overgang.efter.fase.navn) } : {}),
   }, { merge: true });
   return { posted, round };

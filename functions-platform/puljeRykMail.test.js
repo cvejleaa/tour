@@ -5,7 +5,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
-const { puljeRykMail } = require('./puljeRykMail');
+const { puljeRykMail, puljeStatusRaekker } = require('./puljeRykMail');
 const { escapeHtml } = require('./mailer');
 
 const APP = 'https://tip.vejleaa.dk';
@@ -99,7 +99,51 @@ describe('index.js: gamePuljeStatus sender spillet, konfigurationen og deadlinen
   });
 
   it('funktionen er index.js\' — ikke en lokal kopi', () => {
-    expect(kilde).toMatch(/const \{ puljeRykMail \} = require\('\.\/puljeRykMail'\);/);
+    expect(kilde).toMatch(/const \{ puljeRykMail, puljeStatusRaekker \} = require\('\.\/puljeRykMail'\);/);
     expect(kilde).not.toMatch(/function puljeRykMail/);
+  });
+
+  it('rækkerne kommer fra puljeStatusRaekker — med spillets players- og users-dokumenter', () => {
+    // Uden ledningen kunne callablen bygge rækkerne selv igen og sende det
+    // fælles navn i mailen med grøn suite (TM-fund: spillerKort → new Map()).
+    expect(kald).toMatch(/const \{ tipped, missing \} = puljeStatusRaekker\(\{\s*playersDocs: playersSnap\.docs, usersDocs: usersSnap\.docs, hasPulje,\s*\}\);/);
+    expect(kald).not.toMatch(/displayName|visningsKort|beggeNavne/);
+  });
+});
+
+// Navnene i admins pulje-status og i ryk-mailen (navn PR. SPIL, ejerens
+// beslutning 2): admin ser begge navne, mailen hilser med navnet I spillet.
+describe('puljeStatusRaekker — begge navne til admin, spil-navnet til mailen', () => {
+  const doc = (id, d) => ({ id, data: () => d });
+  const playersDocs = [
+    doc('a', { uid: 'a', kaldenavn: 'Tipkongen' }),
+    doc('b', { uid: 'b' }),
+    doc('f', { uid: 'f', kaldenavn: 'Væk', forladt: true }),
+  ];
+  const usersDocs = [
+    doc('a', { displayName: 'Anders J.' }),
+    doc('b', { displayName: 'Bo' }),
+    doc('f', { displayName: 'Frida' }),
+  ];
+
+  it('name er «spil-navn (fælles navn)», spilNavn er navnet i spillet', () => {
+    const { tipped, missing } = puljeStatusRaekker({ playersDocs, usersDocs, hasPulje: new Set(['b']) });
+    expect(missing).toEqual([{ uid: 'a', name: 'Tipkongen (Anders J.)', spilNavn: 'Tipkongen' }]);
+    expect(tipped).toEqual([{ uid: 'b', name: 'Bo', spilNavn: 'Bo' }]);
+  });
+
+  it('forladte spillere er hverken med i tipped eller missing', () => {
+    const { tipped, missing } = puljeStatusRaekker({ playersDocs, usersDocs, hasPulje: new Set(['f']) });
+    expect([...tipped, ...missing].map((r) => r.uid).sort()).toEqual(['a', 'b']);
+  });
+
+  it('sorteret efter det viste navn (da)', () => {
+    const { missing } = puljeStatusRaekker({
+      playersDocs: [doc('x', { uid: 'x', kaldenavn: 'Ålen' }), doc('y', { uid: 'y' })],
+      usersDocs: [doc('x', { displayName: 'Xena' }), doc('y', { displayName: 'Zorro' })],
+      hasPulje: new Set(),
+    });
+    // «Zorro» før «Ålen (Xena)»: å er sidst i det danske alfabet.
+    expect(missing.map((r) => r.uid)).toEqual(['y', 'x']);
   });
 });

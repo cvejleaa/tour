@@ -15,7 +15,8 @@
 // kun gyldigt, hvis holderens players-dokument findes, ikke er `slettet`, og
 // stadig bærer et kaldenavn med samme nøgle. Alt andet tæller som ledigt ved
 // næste krav. Admin kan derfor fjerne et krænkende navn med «Nulstil
-// spil-navn» (eller ved at slette ÉT felt i konsollen).
+// spil-navn» (eller ved at slette kaldenavn, forrigeKaldenavn og
+// kaldenavnSatAt i konsollen — alle tre, ellers kan botten melde et skift).
 //
 // `forladt` BEHOLDER NAVNET. Arkivet består (forladSpil.js), og joinGame rører
 // ikke kaldenavnet, så hun får det tilbage, hvis hun vender tilbage. Derfor
@@ -34,11 +35,14 @@ const {
 const SPILNAVN_ERR = {
   unauthenticated: ['unauthenticated', 'Log ind for at vælge et navn.'],
   'bad-input': ['invalid-argument', 'Mangler spil-id.'],
+  // Kun SPILLEREN selv — admins nulstilling bremses ikke (spilProfil.js).
+  'for-hurtigt': ['resource-exhausted', 'Vent et øjeblik, før du skifter navn igen.'],
   'not-approved': ['permission-denied', 'Din bruger er ikke godkendt.'],
   'not-admin': ['permission-denied', 'Kun en administrator kan nulstille en andens spil-navn.'],
   'no-game': ['not-found', 'Spillet findes ikke.'],
   'not-player': ['failed-precondition', 'Du deltager ikke i spillet.'],
   'no-target': ['not-found', 'Spilleren findes ikke i spillet.'],
+  'no-maal': ['invalid-argument', 'Mangler spilleren.'],
   // Beskeden kommer fra kaldenavnFejl (err.besked) — samme tekst som fladen.
   'bad-name': ['invalid-argument', 'Navnet er ikke gyldigt.'],
   // «bruger eller har brugt»: navnet kan holdes af en, der har forladt
@@ -56,11 +60,30 @@ function spilNavnFejl(err) {
   return [kode, tekst.replace('{spil}', err.spil || 'spillet')];
 }
 
+/**
+ * Kastet fejl → HttpsError til callablerne i index.js. Bor her, så
+ * oversættelsen kan testes uden at starte en callable (index.js bevogtes
+ * kun af et regex). Ukendte fejl logges — de er en kodefejl, ikke brugerens.
+ */
+function tilHttpsFejl(err, HttpsError, kalder) {
+  const [httpCode, msg] = spilNavnFejl(err);
+  if (httpCode === 'internal') console.error(`${kalder} fejlede:`, err);
+  return new HttpsError(httpCode, msg);
+}
+
 function fejl(kode, ekstra = {}) {
   return Object.assign(new Error(kode), ekstra);
 }
 
 const erAdmin = (bruger) => bruger?.role === 'owner' || bruger?.role === 'globalAdmin';
+
+/**
+ * Pause mellem to navneskift for samme spiller. Hvert kald læser HELE
+ * players-samlingen plus users-dokumenterne (unikheden), så et script, der
+ * kaldte i løkke, kunne drive spillets Firestore-forbrug op (Security-fund).
+ * Ti sekunder mærker ingen, der retter en tastefejl.
+ */
+const NAVN_PAUSE_MS = 10_000;
 
 /** Millisekunder fra tal/Timestamp — null, hvis feltet ikke kan læses. */
 function somMs(v) {
@@ -96,7 +119,10 @@ function somMs(v) {
  */
 async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUid = null, nowMs = Date.now() }) {
   if (!uid) throw fejl('unauthenticated');
-  if (!gameId || typeof gameId !== 'string') throw fejl('bad-input');
+  // Et '/' i id'et ville gøre games/{id} til en sti dybere nede (fx
+  // 'g/navne/x'). Det gav kun not-player, fordi det indlejrede dokument ikke
+  // findes — vagten står her i stedet for at hvile på det (Security-fund).
+  if (!gameId || typeof gameId !== 'string' || gameId.includes('/')) throw fejl('bad-input');
   const maal = maalUid || uid;
   const raa = typeof kaldenavn === 'string' ? kaldenavn : '';
   const ny = normaliserKaldenavn(raa);
@@ -124,6 +150,15 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
   // reglerne). Admin må nulstille også en, der har forladt spillet — det
   // krænkende navn står stadig i de gamle opslag og i arkivet.
   if (!admin && player.forladt === true) throw fejl('not-player');
+  // Pausen gælder kun et FAKTISK skift: «Gem» med samme navn (fx for at
+  // skifte hold) svarer «uændret» i transaktionen. Et tidspunkt i fremtiden
+  // (skrevet af en klient før reglen lukkede feltet) låser ikke for altid.
+  const sidstSat = somMs(player.kaldenavnSatAt);
+  const nuvaerende = typeof player.kaldenavn === 'string' ? player.kaldenavn : '';
+  if (!admin && ny !== nuvaerende && sidstSat != null
+    && nowMs >= sidstSat && nowMs - sidstSat < NAVN_PAUSE_MS) {
+    throw fejl('for-hurtigt');
+  }
 
   if (ny) {
     const besked = kaldenavnFejl(ny);
@@ -186,6 +221,20 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
     if (nyRef) tx.set(nyRef, { uid: maal, satAt: nowMs });
     if (gammelRef) tx.delete(gammelRef);
 
+    // ADMINS NULSTILLING MELDES IKKE. Knappen findes til krænkende navne; et
+    // navneskift ville få Runde-Botten til at skrive det fjernede navn på
+    // hver af spillerens ligavægge («Grimtnavn hedder nu Anders») — præcis
+    // det, admin ville have væk (QC, blokerende). Både forrige navn og
+    // tidspunktet slettes, så navneskiftFakta intet har at melde, og et
+    // senere skift fra spilleren selv regnes fra det fælles navn.
+    if (admin) {
+      tx.update(playerRef, {
+        kaldenavn: FieldValue.delete(),
+        kaldenavnSatAt: FieldValue.delete(),
+        forrigeKaldenavn: FieldValue.delete(),
+      });
+      return { ok: true, kaldenavn: null };
+    }
     const forrigeSatAt = somMs(p.kaldenavnSatAt);
     const meldt = forrigeSatAt == null || (sidsteRecapAt != null && forrigeSatAt <= sidsteRecapAt);
     const opdatering = {
@@ -196,6 +245,17 @@ async function saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn, maalUi
     tx.update(playerRef, opdatering);
     return { ok: true, kaldenavn: ny || null };
   });
+}
+
+/**
+ * Admins «Nulstil spil-navn». Kræver en spiller: et tomt maalUid ville i
+ * saetSpilNavnCore betyde «mig selv» — så nulstillede admin sit EGET navn og
+ * fik et «er nulstillet» for en anden.
+ */
+async function nulstilSpilNavnCore(db, FieldValue, { uid, gameId, maalUid, nowMs }) {
+  const maal = typeof maalUid === 'string' ? maalUid.trim() : '';
+  if (!maal) throw fejl('no-maal');
+  return saetSpilNavnCore(db, FieldValue, { uid, gameId, kaldenavn: '', maalUid: maal, nowMs });
 }
 
 /**
@@ -249,5 +309,5 @@ async function hentSpilVisning(db, gameId, uids, { fallback = 'Spiller' } = {}) 
 }
 
 module.exports = {
-  SPILNAVN_ERR, spilNavnFejl, saetSpilNavnCore, visningsKort, spillerKort, hentSpilVisning,
+  SPILNAVN_ERR, NAVN_PAUSE_MS, spilNavnFejl, tilHttpsFejl, saetSpilNavnCore, nulstilSpilNavnCore, visningsKort, spillerKort, hentSpilVisning,
 };

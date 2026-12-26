@@ -229,9 +229,11 @@ mens botten skriver et sted, alle kan læse — derfor sin egen fane.
   kort **pr. liga**: hver liga hører kun om sine egne medlemmer.
 - **Post runde-opslag nu** lægger den på alle liga-vægge — kun én gang pr.
   runde. Normalt kører den selv efter rundens sidste kamp.
-- **Navneskift**: har en spiller skiftet sit navn i spillet siden sidste
-  opslag, siger botten det med begge navne («Anders hedder nu Tipkongen»), så
-  ligaen ved, hvem der er hvem.
+- **Navneskift**: har en spiller skiftet sit navn i spillet siden ligaens
+  sidste opslag, siger botten det med begge navne («Anders hedder nu
+  Tipkongen»), så ligaen ved, hvem der er hvem. En liga, der blev sprunget over
+  (fx før sin startrunde), får skiftet at vide i sit næste opslag. Admins
+  «Nulstil spil-navn» meldes ikke.
 - **Liga-spørgsmålene afslører botten også**: når liga-ejeren sætter facit,
   poster den svar, vindere og point på **den** ligas væg — én gang pr.
   spørgsmål, og kun ved mindst 2 svar. Mangler opslaget, har liga-ejeren
@@ -307,26 +309,34 @@ vilje: afvisningen skal kunne følges op af en oprydning.
 ### Navne pr. spil — og «Nulstil spil-navn»
 
 En spiller kan have et **eget navn og en egen emoji i hvert spil** (fanen
-🙂 Navn og hold inde i spillet). Navnet er unikt i spillet, og det vises
+🙂 Navn og hold inde i spillet). Ingen andre kan vælge et navn, der er taget
+i spillet (heller ikke en andens fælles navn), og det vises
 overalt i spillet: stilling, ligaer, ligavæg, «hvem tippede hvad»,
 Runde-Botten og mails om spillet. Her på fanen står **begge navne** —
 «Tipkongen (Anders J.)».
 
 - **Nulstil spil-navn** (ud for en spiller med et spil-navn) fjerner navnet.
-  Spilleren vises igen med sit fælles navn, og Runde-Botten melder skiftet i
-  næste opsamling. Brug den til et krænkende navn. Spilleren kan selv vælge
-  et nyt bagefter; knappen sætter aldrig et navn på nogen.
+  Spilleren vises igen med sit fælles navn. Runde-Botten melder det **ikke** —
+  et navneskift ville gentage det fjernede navn på spillerens ligavægge. Brug
+  knappen til et krænkende navn. Spilleren kan selv vælge et nyt bagefter;
+  knappen sætter aldrig et navn på nogen.
 - **«dublet»** ud for to spillere betyder, at de vises med samme navn. Det
   kan ske, fordi tilmelding og det fælles navn (Min profil) ikke går gennem
-  serveren — fx når en ny spiller hedder det samme som en andens spil-navn.
-  Spillet skelner dem selv med det fælles navn i parentes, men en nulstilling
-  rydder op.
+  serveren. To slags:
+  - **Den ene har et spil-navn** (fx en ny spiller hedder det samme som en
+    andens spil-navn): spillet skelner dem selv med det fælles navn i parentes
+    efter spil-navnet. Vil du rydde op, så nulstil spil-navnet — knappen står
+    ud for spilleren.
+  - **Begge bruger deres fælles navn** (fx to, der hedder «Martin»): der er
+    intet spil-navn at nulstille, og stillingen kan ikke skelne dem. Bed en af
+    dem vælge et spil-navn under 🙂 Navn og hold.
 - Bottens **gamle opslag beholder det gamle navn** — de er skrevet, før navnet
   skiftede.
 - Knappen findes kun ud for liga-medlemmer: en spiller uden liga ses ikke af
-  andre. Uden for fanen kan navnet fjernes i konsollen ved at slette ÉT felt,
-  `games/{spil}/players/{uid}.kaldenavn` — navne-indekset (`navne/…`) rydder
-  sig selv op ved næste krav.
+  andre. Uden for fanen kan navnet fjernes i konsollen ved at slette felterne
+  `kaldenavn`, `forrigeKaldenavn` og `kaldenavnSatAt` på
+  `games/{spil}/players/{uid}` — alle tre, ellers kan Runde-Botten melde et
+  navneskift. Navne-indekset (`navne/…`) rydder sig selv op ved næste krav.
 - Spil-navnene står ikke i den globale brugerliste (Brugere), kun i spillets
   egne faner.
 

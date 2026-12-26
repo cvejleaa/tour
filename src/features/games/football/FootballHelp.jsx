@@ -922,12 +922,13 @@ export default function FootballHelp({ game }) {
 
       <Section emoji="🙂" title="Dit navn og dit hold">
         {/* NAVN OG AVATAR PR. SPIL. Samme løfter som fladen (GameProfile) og
-            serveren (spilProfil.js) holder: unikt i spillet, fælles navn som
-            fallback, fælles navn som undertekst, botten melder skiftet. */}
+            serveren (spilProfil.js) holder: ingen kan VÆLGE et taget navn
+            (en dublet fra en tilmelding får parentes), fælles navn som
+            fallback og undertekst, botten melder spillerens eget skift. */}
         <span data-testid="hjaelp-spil-navn">
           Under <Tab fane="profil">🙂 Navn og hold</Tab> kan du give dig selv et <strong>andet navn og en anden
-          emoji i dette spil</strong> — fx «Tipkongen» her og dit eget navn i de andre spil. Navnet er dit eget
-          i spillet: ingen andre her kan hedde det samme. Vælger du intet, bruges navnet og avataren fra din
+          emoji i dette spil</strong> — fx «Tipkongen» her og dit eget navn i de andre spil. Ingen andre her kan
+          vælge det som spil-navn; hedder en anden det samme i forvejen, vises dit fælles navn i parentes. Vælger du intet, bruges navnet og avataren fra din
           profil. Så alle kan se hvem der er hvem, står dit fælles navn med småt under dit spil-navn i
           stillingen og ligaerne, og Runde-Botten fortæller ligaen det i næste opsamling, når du skifter navn.
           Bottens gamle opslag beholder det navn, du havde, da de blev skrevet.

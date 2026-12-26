@@ -122,6 +122,20 @@ describe('saetSpilNavn — navnet i ét spil går gennem serveren', () => {
     expect(await saetSpilNavn('sl', 'Bo')).toEqual({ ok: false, error: besked });
   });
 
+  it('serverens besked går igennem for ALLE functions-koder — også adgang og pause', async () => {
+    for (const [code, besked] of [
+      ['functions/permission-denied', 'Din bruger er ikke godkendt.'],
+      ['functions/failed-precondition', 'Du deltager ikke i spillet.'],
+      ['functions/resource-exhausted', 'Vent et øjeblik, før du skifter navn igen.'],
+    ]) {
+      mockCallable.mockRejectedValue(Object.assign(new Error(besked), { code }));
+      expect(await saetSpilNavn('sl', 'Bo'), code).toEqual({ ok: false, error: besked });
+    }
+    // Uden besked: den danske fallback — aldrig en tom fejl.
+    mockCallable.mockRejectedValue(Object.assign(new Error(''), { code: 'functions/internal' }));
+    expect(await saetSpilNavn('sl', 'Bo')).toEqual({ ok: false, error: 'Kunne ikke gemme navnet.' });
+  });
+
   it('uden spil-id: ingen kald', async () => {
     expect((await saetSpilNavn('', 'X')).ok).toBe(false);
     expect(mockCallable).not.toHaveBeenCalled();

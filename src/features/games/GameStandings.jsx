@@ -196,7 +196,11 @@ function OpdelingsTabel({ rows, meUid, aabenUid, onToggle, startRunde = null, ga
                   {/* Ingen rang uden total (klar:false, ligaRanking): en streg
                       som i listen — «null.» ville ligne en fejl i koden. */}
                   {r.rank == null ? '–' : `${r.rank}.`}{' '}
-                  <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={onToggle} />
+                  {/* Regnskabet ERSTATTER listen — uden underteksten kunne man
+                      ikke se, hvem «Tipkongen» er (ejerens beslutning 4b, QC). */}
+                  <NavnMedFaellesNavn r={r}>
+                    <SpillerNavn r={r} aaben={aabenUid === r.uid} onToggle={onToggle} />
+                  </NavnMedFaellesNavn>
                   {isMe && <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}> (dig)</span>}
                 </td>
                 {rubrikker.map(({ key }) => (
