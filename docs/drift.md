@@ -188,6 +188,15 @@ bindende:
      (markøren husker afgangen i `udmeldte`; den skrives af
      `syncPlayerLeagues`). Hun kommer kun tilbage med ligakoden eller
      «Meld ind».
+   - **Fejler skrivningen af afgangen**, kommer der ingen Drift-alarm; den
+     står kun i Cloud Logging som «Liga-kopi: afgang IKKE husket» (fra
+     `syncPlayerLeagues`). Så kan næste tryk melde hende ind igen — men
+     tør-kørslen viser hende ved navn først. Står der et navn i «meldes ind»,
+     som du ved har forladt ligaen, så tryk IKKE skriv; fjern hende med
+     «Fjern» bagefter, hvis det er sket.
+   - En liga under kopiens id med en **anden ejer** end kildens (ejeren har
+     slettet kopien, og en anden har oprettet en liga med samme id) vises som
+     **Slettet af ejeren**; ingen meldes ind i den.
    - **Tryk igen efter de første dages tilmeldinger** (tør først). Melder et
      medlem sig til i præcis det øjeblik, ejerens egen tilmelding er ved at
      oprette kopien, kan hun blive sprunget over uden alarm; tør-kørslen

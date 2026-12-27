@@ -1943,3 +1943,10 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   «Meld ind» skriver ikke `tilbudt` -> forlader hun, melder knappen hende ind
   igen (bevist med probe). Næste gang: ved en «aldrig igen»-hukommelse, prøv
   HVER indgangsvej til samme tilstand, ikke kun den, der skriver hukommelsen.
+
+- **Kildetekst-test af trigger-rørføring i index.js** (PL-forår PR2, 8b3e70c):
+  kaldet var bundet ordret, men den FORANSTÅENDE tidlige return
+  (`added.length === 0 && removed.length === 0`) ikke — `added.length === 0`
+  overlevede og slår hele «husk afgangen» (og leagueIds-oprydningen) ihjel. Et
+  udkommenteret kald overlever også `toContain`. Næste gang: muter gaten FØR
+  kaldet og prøv `//` foran linjen.

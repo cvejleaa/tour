@@ -509,7 +509,11 @@ function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid 
 
     if (m) {
       const kopi = m.kopiId ? kopier.get(m.kopiId) : undefined;
-      if (!kopi) post.status = 'slettet-af-ejer';
+      // En kopi med en ANDEN ejer end kildens er ikke vores: ejeren har slettet
+      // kopien, og en anden har oprettet en liga under samme id (reglerne
+      // tillader et vilkårligt liga-id). Ingen meldes ind dér (Security på
+      // 8b3e70c) — samme vagt som kapløbsgrenen i udfoerLigaKopiPlan.
+      if (!kopi || kopi.ownerUid !== ejerUid) post.status = 'slettet-af-ejer';
       else {
         const har = new Set(memberUidsOf(kopi));
         post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.udmeldte.has(u));

@@ -105,6 +105,25 @@ describe('ligaKopiPlan — medlemmerne', () => {
     }
   });
 
+  // Ejeren sletter kopien, et tidligere medlem opretter en liga under samme id
+  // (reglerne tillader et vilkårligt liga-id). Uden ejer-tjekket meldte planen
+  // nye spillere ind i HENDES liga — uden samtykke (Security på 8b3e70c).
+  it('markør + liga under kopiens id med en ANDEN ejer: «slettet-af-ejer», ingen meldes ind', () => {
+    const p = ligaKopiPlan(grundlag({
+      kildeLigaer: [liga('A', 'e', ['e', 'm1', 'n'])], aktive: new Set(['e', 'm1', 'n']),
+      markoerer: new Map([['A', mk('X')]]),
+      kopier: new Map([['X', { ownerUid: 'm1', memberUids: ['m1'] }]]),
+    }))[0];
+    expect(p.status).toBe('slettet-af-ejer');
+    expect(p.tilfoej).toEqual([]);
+    const kun = ligaKopiPlan(grundlag({
+      kildeLigaer: [liga('A', 'e', ['e', 'm1', 'n'])], aktive: new Set(['e', 'm1', 'n']),
+      markoerer: new Map([['A', mk('X')]]),
+      kopier: new Map([['X', { ownerUid: 'm1', memberUids: ['m1'] }]]), kunUid: 'n',
+    }));
+    expect(kun).toEqual([]);
+  });
+
   it('markør + kopi: kopien findes under MARKØRENS id; de manglende aktive tilføjes — og kun dem', () => {
     const g = grundlag({
       kildeLigaer: [liga('A', 'e', ['e', 'm1', 'm2', 'm3'])],
@@ -839,8 +858,14 @@ describe('index.js — rørføringen', () => {
   it('syncPlayerLeagues (onDocumentWritten på leagues — også sletninger) husker afgangen ved siden af leagueIds, uafhængigt', () => {
     expect(kilde).toMatch(/kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,\n\} = require\('\.\/gameLeagues'\);/);
     expect(kilde).toMatch(/exports\.syncPlayerLeagues = onDocumentWritten\(\s*\{ document: 'games\/\{gameId\}\/leagues\/\{leagueId\}'/);
-    const udsnit = kilde.split('exports.syncPlayerLeagues')[1].split('exports.')[0];
+    // Kommentarlinjer fjernes: ellers består toContain også for en
+    // udkommenteret linje (Test Manager på 8b3e70c).
+    const udsnit = kilde.split('exports.syncPlayerLeagues')[1].split('exports.')[0]
+      .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
     expect(udsnit).toContain('const { gameId, leagueId } = event.params;');
+    // Den tidlige return skal kræve, at BÅDE tilgang og afgang er tomme — ellers
+    // huskes en ren afgang aldrig.
+    expect(udsnit).toContain('if (delta.added.length === 0 && delta.removed.length === 0) return;');
     expect(udsnit).toContain('const delta = membershipDelta(event.data?.before?.data() || null, event.data?.after?.data() || null);');
     expect(udsnit).toContain('await Promise.allSettled([');
     expect(udsnit).toContain('applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),');

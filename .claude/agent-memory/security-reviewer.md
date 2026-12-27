@@ -9,6 +9,11 @@
 
 ## PoC-opsætning der virker (genbrug den)
 
+- **Ægte Firestore-trigger uden functions-emulator (2026-12-27):** `const fns =
+  require('/home/user/tour/functions-platform/index.js')` efter FIRESTORE_EMULATOR_HOST/GCLOUD_PROJECT,
+  og `fns.syncPlayerLeagues.run({params:{gameId,leagueId}, data:{before:{data:()=>b}, after:{data:()=>a}}})`
+  efter hver klientskrivning (læs before med Admin SDK før). Rørføringen i index.js køres så med.
+
 - **Ægte callables + Admin SDK mod emulatoren HÆNGER IKKE med `NO_PROXY=127.0.0.1,localhost`**
   (2026-11-02): `cd functions-platform && FIRESTORE_EMULATOR_HOST=127.0.0.1:8085
   GCLOUD_PROJECT=demo-sec NO_PROXY=… node <scratchpad>.cjs`, scriptet bruger
@@ -389,6 +394,17 @@
   tilladt — se log-injektionen under "Angrebsveje der VIRKER".
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
+
+- **Genskabt kopi-id efter ejerens sletning → kopi-maskineriet melder nye folk ind i ANGRIBERENS
+  liga (BEKRÆFTET 2026-12-27 mod 8b3e70c, emulator + ægte syncPlayerLeagues.run; findes også i
+  a644f84; LAV-MIDDEL).** Skridt: B er medlem af kopien og kender dens id → ejeren O sletter
+  kopien → B `setDoc(games/foraar/leagues/<kopiId>, {ownerUid:'B', memberUids:['B'], …})` (reglerne
+  tillader vilkårligt liga-id) → markøren peger stadig på id'et, så `ligaKopiPlan` siger «tilfoej»
+  (gameLeagues.js ~511-516 tjekker IKKE kopiens ownerUid) → en ny kildeliga-spiller N, der tilmelder
+  sig foråret, meldes af triggeren ind i B's liga (deler point-synlighed, arver den slettede kopis
+  subcollections). udmeldte (8b3e70c) dækker de gamle medlemmer, ikke nye. Rettelse: kræv
+  `kopi.ownerUid === ejerUid` i tilfoej-grenen (som kapløbsgrenen ~658 allerede gør), ellers
+  «slettet-af-ejer». PoC: scratchpad sec-kopi3/poc3.cjs (sidste blok).
 
 - **Liga-kode-kollision (formodet, LAV; ikke rettet i PL-forår PR2 a644f84).** Liga-create
   (firestore.rules ~1208) kræver kun `code is string`; `redeemLeagueCodeCore` tager
@@ -1052,6 +1068,16 @@
   scan-navne.mjs:15) er forkert. Afvist-status ved fulde navne er det nye.
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
+
+- **Liga-kopien efter 8b3e70c (udmeldte ved afgang, 2026-12-27, 29 checks + ægte
+  syncPlayerLeagues.run):** ind via ligakode → Forlad → knap: IKKE ind igen; «Meld ind» → «Fjern» →
+  knap+trigger: IKKE ind; «Meld ind» virker stadig. Ejerens sletning lægger alle i udmeldte.
+  Markøren `ligaKopier/*` kan hverken læses, queries eller arrayUnion/arrayRemove'es af spiller,
+  ejer, admin eller globalAdmin-klient. Et medlem kan ikke skubbe en anden ud (L1220) og dermed
+  ikke plante andre i udmeldte. Ingen løkke: ingen trigger på ligaKopier, syncPlayerLeagues uden
+  retry. Pris: +1 query pr. liga-skrivning MED afgang, 0 uden. Logs kun uids. Restrisiko (ikke
+  angreb): trigger-latens-vindue mellem afgang og udmeldte-skrivning, hvor et samtidigt tryk kan
+  genindmelde.
 
 - **Liga-kopien efter a644f84 (2026-12-27, LUKKET, emulator + ægte kerner, 34/34 grøn; SAMME
   script mod 15fc82b giver 9 røde = kontrollen virker).** (1) Forhåndsplantning: kopien får nu
