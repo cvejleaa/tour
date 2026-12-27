@@ -172,6 +172,16 @@ PR-teksten, ikke her.
 
 ## Gates, evner og proxier
 
+- **Indføres en delt evne-helper for en ny variant, så grep den GAMLE
+  betingelse** (`facitKilde === 'runde'`): søskende-grene (venter-på-
+  afregning-tekst, fodnoter, 🏆-title) bruger den stadig og viser «0 rigtige»
+  / «lige nu» om et kendt facit.
+- **En ny bivirkning af en admin-status** (Afsluttet fryser tabellen) skal stå
+  ved selve vælgeren (`statusHjaelp`), ikke kun i docs — og tjek, om alarmen
+  for følgefejlen er gated på netop den status (så er den tavs).
+- **Et `labels`-felt er et SÆTNINGSLED i flere skabeloner** (pulje-fane,
+  hjælpeside, guide): indsæt værdien i hver og læs sætningen højt («hænger i
+  de 3, der rykker ned»). Seedede ord er dyre at rette bagefter.
 - **En proxy-gate findes ikke ved grep — den indeholder ikke evnens navn.**
   (`puljeLockRound` som proxy for "har kickoff-synk"; `exists()` som proxy
   for "er aktiv deltager", indtil et dokument kunne overleve medlemskabet.)
@@ -701,3 +711,10 @@ PR-teksten, ikke her.
 - **En tør-kørsels-knap skal skelne «allerede afregnet» fra «ville blive afregnet»**
   (idempotent kørsel viser samme tekst begge gange), og skrive-svaret
   `{settled:0}` må ikke vises som «N afregnet».
+- **Advarsel afledt af et stempel: tæl SKRIVERNE og TILSTANDENE.**
+  `puljeAfregnetAt` sættes kun af tabel-synken, ikke af knappen/triggeren, så
+  «IKKE afregnet» kan stå lige efter «N afregnet». Og en tekst skrevet til
+  skiftet («afsluttes spillet nu …») vises også, når spillet ALLEREDE står dér
+  (vælgeren starter på den gemte status) — dér skal den sige vejen tilbage.
+- **«Inden for den næste time»:** synk-jobbene har nattehuller (cron i
+  functions-platform/index.js) — slå skemaet op, før en ventetekst lover en tid.
