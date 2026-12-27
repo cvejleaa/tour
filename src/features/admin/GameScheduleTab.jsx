@@ -38,7 +38,7 @@ export function statusHjaelp(status, game) {
     [GAME_STATUS.OPEN]: `Åbent for tilmelding. Vises under "Åbne spil — deltag", hvis spillet er sat til Synligt nedenfor. Spillerne kan forlade spillet igen — også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres, og kommer de tilbage i ${o.saesonen}, får de stillingen igen.`,
     [GAME_STATUS.LIVE]: 'I gang. Påmindelser sendes (medmindre de er sat på pause under 🔔 Påmindelser), og Forlad-knappen er væk.',
     [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses.'
-      + (afslutFoerAfregning(game) ? ` ${AFSLUT_FOER_AFREGNING}` : ''),
+      + (afslutFoerAfregning(game) ? ` ${afslutAdvarsel(game)}` : ''),
   }[status] ?? null;
 }
 
@@ -47,9 +47,20 @@ export function statusHjaelp(status, game) {
 // Afsluttet, før puljen er afregnet, kan tabellen aldrig blive komplet, og
 // puljen afregnes aldrig — uden at nogen får besked (QC). Advarslen står,
 // hvor beslutningen træffes: under status-vælgeren.
-const AFSLUT_FOER_AFREGNING = '⚠️ Puljen er IKKE afregnet endnu. Afsluttes spillet nu, fryses tabellen, og puljen bliver aldrig afregnet. Vent, til puljen er afregnet (sker af sig selv, når alle hold har spillet sidste runde).';
+//
+// TO TILSTANDE, TO RÅD (QC-rest fra PR1): står spillet ALLEREDE som Afsluttet
+// uden afregning, er tabellen frosset NU, og «vent» ville være forkert — så
+// sker der aldrig noget. Dér er rådet at sætte spillet tilbage til I gang
+// (tabelsynken fryser kun ved status 'finished'). Afgjort af det GEMTE
+// status-felt, ikke af vælgerens værdi: vælgeren viser det, admin er ved at
+// vælge; spillet står, som det står.
+export const AFSLUT_FOER_AFREGNING = '⚠️ Puljen er IKKE afregnet endnu. Afsluttes spillet nu, fryses tabellen, og puljen bliver aldrig afregnet. Vent, til puljen er afregnet (sker af sig selv, når alle hold har spillet sidste runde).';
+export const AFSLUTTET_UDEN_AFREGNING = '⚠️ Spillet står som Afsluttet, men puljen er IKKE afregnet. Tabellen er frosset, så puljen bliver aldrig afregnet, som spillet står nu. Sæt spillet tilbage til I gang: så opdateres tabellen igen, og puljen afregnes af sig selv, når alle hold har spillet sidste runde. Sæt det først til Afsluttet, når puljen er afregnet.';
 function afslutFoerAfregning(game) {
   return officielHalvsaeson(puljeKonfig(game)) && game?.puljeAfregnetAt == null;
+}
+function afslutAdvarsel(game) {
+  return game?.status === GAME_STATUS.FINISHED ? AFSLUTTET_UDEN_AFREGNING : AFSLUT_FOER_AFREGNING;
 }
 
 /** ms → værdi til <input type="datetime-local"> i LOKAL tid ('YYYY-MM-DDTHH:mm'). */

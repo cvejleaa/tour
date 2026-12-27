@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentWritten, onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
@@ -73,6 +73,7 @@ async function skrivDriftStatus(st, db, opts) {
 }
 const {
   redeemLeagueCodeCore, LEAGUE_ERR, hentLigaMedlemmer, saetLigaMedlemCore,
+  kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,
 } = require('./gameLeagues');
 const { setChanceCore, chanceFejl } = require('./chanceVagt');
 const { buildTransport, sendEmail, escapeHtml, broadcastHtml, APP_URL } = require('./mailer');
@@ -292,6 +293,12 @@ exports.leagueQuestionRecapNow = onCall(
 // ligaernes memberUids. Feltet er dét, security rules bruger til at afgøre,
 // hvem der må se hvis point: kun spillere der deler mindst én liga. Klienten
 // må ikke skrive feltet, så serveren gør det her ved enhver liga-ændring.
+//
+// Samme trigger HUSKER AFGANGEN fra en liga-kopi (huskKopiAfgangCore,
+// gameLeagues.js): den eneste hændelse, der ser alle veje ud af en liga — så
+// «🔁 Kopiér ligaerne» aldrig melder den ind igen, der er gået. De to
+// skrivninger er uafhængige (allSettled): en fejl i den ene må ikke koste den
+// anden, og begge fejl kastes videre, så kaldet står som fejlet.
 exports.syncPlayerLeagues = onDocumentWritten(
   { document: 'games/{gameId}/leagues/{leagueId}', region: REGION },
   async (event) => {
@@ -299,8 +306,12 @@ exports.syncPlayerLeagues = onDocumentWritten(
     const delta = membershipDelta(event.data?.before?.data() || null, event.data?.after?.data() || null);
     if (delta.added.length === 0 && delta.removed.length === 0) return;
     const db = getFirestore();
-    const out = await applyMembershipDelta(db, FieldValue, gameId, leagueId, delta);
-    console.log(`syncPlayerLeagues(${gameId}/${leagueId}):`, JSON.stringify(out));
+    const [sync, afgang] = await Promise.allSettled([
+      applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),
+      huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),
+    ]);
+    if (sync.status === 'fulfilled') console.log(`syncPlayerLeagues(${gameId}/${leagueId}):`, JSON.stringify(sync.value));
+    for (const r of [sync, afgang]) if (r.status === 'rejected') throw r.reason;
   },
 );
 
@@ -1597,6 +1608,46 @@ exports.adminSaetLigaMedlem = onCall({ region: REGION }, async (request) => {
     throw new HttpsError(httpCode, msg);
   }
 });
+
+// ---------------------------------------------------------------------------
+// LIGA-KOPIEN (PL-foråret): forgængerens ligaer følger med. Kernen og alle
+// beslutninger bor i gameLeagues.js (ligaKopiPlan); her er kun rørføringen.
+//
+// kopierLigaerFraForgaenger — knappen «🔁 Kopiér ligaerne» under Admin →
+// 🧑‍🤝‍🧑 Liga-medlemmer. TØR-KØRSEL ER STANDARD (dryRunFraKald): kun et
+// eksplicit dryRun:false skriver. Gaten er tjekMedlemsstyringAdgang (i
+// kernen), ikke requireAdmin: medlemskab afgør, hvem der ser hvis tips, og
+// requireAdmin tjekker ikke status. Kilden læses af spil-dokumentet
+// (forgaenger), aldrig af kaldet. Hver tilføjelse logges med af=uid i kernen.
+// ---------------------------------------------------------------------------
+exports.kopierLigaerFraForgaenger = onCall({ region: REGION, timeoutSeconds: 120 }, async (request) => {
+  const uid = request.auth?.uid;
+  const gameId = String(request.data?.gameId || '').trim();
+  const dryRun = dryRunFraKald(request.data);
+  try {
+    return await kopierLigaerCore(getFirestore(), FieldValue, { uid, gameId, dryRun });
+  } catch (err) {
+    const [httpCode, msg] = LEAGUE_ERR[err.message] || ['internal', 'Kunne ikke kopiere ligaerne.'];
+    if (httpCode === 'internal') console.error('kopierLigaerFraForgaenger:', err?.message || err);
+    throw new HttpsError(httpCode, msg);
+  }
+});
+
+// ligaKopiVedTilmelding — en NY spiller (create, ikke write: players omskrives
+// ved hver afregning, og en tilbagevenden fra «forladt» er en update, der
+// bevidst IKKE meldes ind) kommer med i sine gamle ligaers kopier. Fanger alle
+// tre veje til et nyt players-dokument: Deltag, ligakoden og admin-indmelding.
+// Ingen løkke: triggeren skriver i leagues, og syncPlayerLeagues laver en
+// update — ikke en create — på players. Fejl melder alarmen `ligaKopi`
+// (🩺 Drift + alarm-mailen) i kernen; den kaster aldrig herop.
+exports.ligaKopiVedTilmelding = onDocumentCreated(
+  { document: 'games/{gameId}/players/{uid}', region: REGION },
+  async (event) => {
+    const { gameId, uid } = event.params;
+    const out = await ligaKopiVedTilmeldingCore(getFirestore(), FieldValue, { gameId, uid });
+    if (out?.oprettet || out?.meldtInd) console.log(`ligaKopiVedTilmelding(${gameId}/${uid}):`, JSON.stringify(out));
+  },
+);
 
 // ---------------------------------------------------------------------------
 // adminSendPasswordReset — KUN ejeren: generér et nulstillingslink server-side

@@ -1925,3 +1925,28 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   nulstilles combi-bonussen ved afregningen (0 i stedet for 4, bevist med
   midlertidig test). En test af en afregning skal have bets, så totalens ØVRIGE
   led (combi) har noget at miste — ikke kun pulje-pointene.
+
+- **Et stempel/flag, der er gaten for genforsøg, skal have en test, hvor
+  SKRIVNINGEN fejler** (PL-forår PR2, 15fc82b): `puljeAfregnetAt` kunne flyttes
+  op foran `batch.commit()`/`recalcPlayerTotal` med grøn suite. "Fejl dér
+  stempler intet" fejlede allerede i LÆSNINGEN, og "plan siger nej" rammer før
+  begge. Fælde i egen mutation: flyttes stemplet ind i `if (tip.length)`, dræbes
+  den af "uden tip"-testen, ikke af rækkefølgen. Flyt den UDEN for blokken.
+- **Fejlgrenen i en admin-knap testes sjældent** (samme PR): `skrevet.fejl`
+  ikke-tom blev aldrig kørt gennem `kopierLigaerCore` eller fladen, så alarmen
+  kunne lukkes trods fejl, og delvis fejl kunne vises grønt. Muter altid
+  `if (!fejl.length)` og `fejl.length ? 'err' : 'ok'`.
+
+- **«Husker, hvem der er meldt ind» testet kun for den vej, maskineriet selv
+  skriver** (PL-forår PR2, a644f84, `ligaKopier.tilbudt`): alle 'har forladt'-
+  tests lod kopien melde hende ind først. Ind via LIGAKODEN (redeem) eller admins
+  «Meld ind» skriver ikke `tilbudt` -> forlader hun, melder knappen hende ind
+  igen (bevist med probe). Næste gang: ved en «aldrig igen»-hukommelse, prøv
+  HVER indgangsvej til samme tilstand, ikke kun den, der skriver hukommelsen.
+
+- **Kildetekst-test af trigger-rørføring i index.js** (PL-forår PR2, 8b3e70c):
+  kaldet var bundet ordret, men den FORANSTÅENDE tidlige return
+  (`added.length === 0 && removed.length === 0`) ikke — `added.length === 0`
+  overlevede og slår hele «husk afgangen» (og leagueIds-oprydningen) ihjel. Et
+  udkommenteret kald overlever også `toContain`. Næste gang: muter gaten FØR
+  kaldet og prøv `//` foran linjen.

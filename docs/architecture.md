@@ -234,7 +234,7 @@ omgås, så den skal altid have en pendant på serveren.
 | Funktion | Udløses af |
 |---|---|
 | `recomputeGameMatch` | skrivning til `games/{g}/matches/{m}` med nyt `result` → afregning + levende Elo + Runde-Botten |
-| `syncPlayerLeagues` | skrivning til `games/{g}/leagues/{l}` → opdaterer `leagueIds` |
+| `syncPlayerLeagues` | skrivning til `games/{g}/leagues/{l}` → opdaterer `leagueIds`; forlader nogen en liga-kopi, huskes det i markørens `udmeldte` (`games/{g}/ligaKopier`), så «🔁 Kopiér ligaerne» aldrig melder dem ind igen |
 | `syncSuperligaResults` | tidsplan `* 12-23` → henter facit for alle spil i `SYNCED_GAMES` via deres synk-provider (`syncProviders.js`) |
 | `gameTipReminders` | daglig tidsplan → mailer dem, der mangler at tippe |
 

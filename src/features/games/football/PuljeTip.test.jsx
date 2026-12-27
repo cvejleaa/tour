@@ -798,8 +798,10 @@ describe('PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel
     expect(screen.getByTestId('pulje-afventer').textContent).toBe('4/4 rigtige · +26 på vej');
     expect(screen.getByTestId('pulje-afventer-ned').textContent).toBe('3/3 rigtige · +22 på vej');
     const t = document.body.textContent;
-    expect(t).toContain('Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.');
+    expect(t).toContain('Den officielle tabel er komplet. Pointene skrives på stillingen, så snart puljen er afregnet.');
     expect(t).not.toMatch(/0\/4 rigtige|0\/3 rigtige|næste afgjorte kamp|Intet er afgjort endnu/);
+    // Intet klokkeslæt-løfte (QC-rest): afregningen venter på tabel-synken.
+    expect(t).not.toMatch(/næste time/);
   });
 
   it('afregnet: de grønne server-tal — intet «på vej»', () => {

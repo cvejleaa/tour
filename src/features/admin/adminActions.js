@@ -915,6 +915,28 @@ export async function callSaetLigaMedlem({ gameId, leagueId, maalUid, medlem }) 
 }
 
 /**
+ * «🔁 Kopiér ligaerne» — forgængerens ligaer ind i spillet (PL-foråret).
+ *
+ * dryRun er DEFAULT SAND: kun et eksplicit `dryRun: false` skriver. Svaret
+ * bærer sit eget `dryRun`, så fladen kan skelne en tør kørsel fra en våd.
+ * Svaret indeholder ALDRIG ligaernes invitationskoder.
+ * @param {{gameId:string, dryRun?:boolean}} p
+ */
+export async function callKopierLigaer({ gameId, dryRun = true }) {
+  try {
+    const fn = httpsCallable(functions, 'kopierLigaerFraForgaenger', { timeout: 120000 });
+    const res = await fn({ gameId, dryRun: dryRun !== false });
+    return { ok: true, data: res.data };
+  } catch (err) {
+    const ikkeUdrullet = err?.code === 'functions/not-found' && (!err?.message || err.message === 'not-found');
+    const msg = ikkeUdrullet
+      ? 'Cloud Function "kopierLigaerFraForgaenger" er ikke udrullet endnu.'
+      : err?.message || 'Kunne ikke kopiere ligaerne.';
+    return { ok: false, error: msg };
+  }
+}
+
+/**
  * «Nulstil spil-navn» — admins nødbremse for et krænkende kaldenavn i ét spil.
  * Spilleren vender tilbage til sit fælles navn. Runde-Botten melder det IKKE
  * (et navneskift ville gentage det fjernede navn på ligavæggene). Samme

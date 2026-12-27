@@ -52,6 +52,7 @@ export default defineConfig({
       'kildeKvote.test.js',
       'spilNavn.test.js',
       'spilProfil.test.js',
+      'ligaKopi.test.js',
     ],
     exclude: ['node_modules/**'],
     testTimeout: 10000,

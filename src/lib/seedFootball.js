@@ -525,8 +525,8 @@ function kampKickoffMs(v) {
 
 /**
  * MÅ HOLDENES START-ELO ÆNDRES? Ja, når spillets kampliste er kendt, og INGEN
- * kamp er sparket i gang (kickoff i fremtiden) eller har et facit (result
- * eller mål). En kamp uden læseligt kickoff tæller som i gang — den sikre
+ * kamp er sparket i gang (kickoff i fremtiden OG intet live-objekt) eller har
+ * et facit (result eller mål). En kamp uden læseligt kickoff tæller som i gang — den sikre
  * retning. Et spil uden kampe: ja (der er intet at låse).
  *
  * HVORFOR (planens tillæg, Elo): PL-foråret seedes tidligt med efterårets Elo
@@ -540,8 +540,14 @@ export function eloKanAendres(kampe, nowMs = Date.now()) {
   return kampe.every((k) => {
     const facit = (k?.result != null && k.result !== '')
       || (k?.homeGoals != null && k.homeGoals !== '') || (k?.awayGoals != null && k.awayGoals !== '');
+    // ET LIVE-OBJEKT ER EN STARTET KAMP (Security-kan fra PR1): minut-synken
+    // skriver `live` på kampen, når kilden melder den i gang — også hvis
+    // kickoff-feltet endnu står i fremtiden (en kamp, der starter før tid,
+    // eller en kickoff-synk, der ikke har nået at rette tiden). Så er tip
+    // låst, og elo er historie.
+    const live = k?.live != null;
     const ms = kampKickoffMs(k?.kickoff);
-    return !facit && ms != null && ms > nowMs;
+    return !facit && !live && ms != null && ms > nowMs;
   });
 }
 

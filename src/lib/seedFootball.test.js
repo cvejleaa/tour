@@ -627,6 +627,17 @@ describe('teamsVagt — elo før første kickoff (eloKanAendres)', () => {
     expect(teamsVagt(eloPlan, { kampe: [kamp({ result: '', homeGoals: null })], nowMs: NU }).ok).toBe(true);
   });
 
+  it('en kamp med et live-objekt tæller som startet — også med kickoff i fremtiden (Security-kan)', () => {
+    expect(eloKanAendres([kamp(), kamp({ live: { minut: 3, home: 0, away: 0 } })], NU)).toBe(false);
+    // Et tomt objekt er stadig et live-objekt: minut-synken har set kampen i gang.
+    expect(eloKanAendres([kamp({ live: {} })], NU)).toBe(false);
+    const v = teamsVagt(eloPlan, { kampe: [kamp({ live: { minut: 1 } })], nowMs: NU });
+    expect(v.ok).toBe(false);
+    expect(v.eloTilladt).toBe(false);
+    // Uden live-objekt (null/udeladt) og kickoff i fremtiden: stadig tilladt.
+    expect(eloKanAendres([kamp({ live: null }), kamp()], NU)).toBe(true);
+  });
+
   it('en kamp uden læseligt kickoff tæller som i gang (den sikre retning)', () => {
     expect(eloKanAendres([kamp(), { kickoff: null }], NU)).toBe(false);
     expect(eloKanAendres([{ kickoff: 'ikke en dato' }], NU)).toBe(false);

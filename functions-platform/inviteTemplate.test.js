@@ -496,15 +496,40 @@ describe('invitationen — PL-foråret (saesonDel)', async () => {
     expect(invitationsHtml({ ...opts, liga: ligaProfil(spil, NU) })).not.toContain('F&oslash;rste kamp');
   });
 
-  it('det, der IKKE må stå: efterårets ord, Juletabellen, efterårets point — og intet løfte om ligaerne', () => {
+  it('det, der IKKE må stå: efterårets ord, Juletabellen, efterårets point', () => {
     expect(html).not.toContain('18 runder');
     expect(html).not.toContain('afgjort til jul');
     expect(html).not.toContain('Juletabellen');
     expect(html).not.toContain('efter&aring;rets point');
     expect(html).not.toContain('efterårets point');
     expect(html).not.toContain('blanke tavler');
-    expect(html).not.toMatch(/liga(en|erne)? (f&oslash;lger|følger) med/i);
     expect(html).not.toContain('Pulje-tippet &#127942;');
+  });
+
+  // VENDT BEVIDST (PR2): før lovede forårsmailen IKKE, at ligaerne følger
+  // med — liga-kopien var ikke live. Nu er den (knappen + triggeren), og
+  // løftet står — gated på evnen (harLigaKopi: forgaenger), ikke på saesonDel.
+  // Løftet er præcist det, maskineriet gør: kopien kommer, når EJEREN er med.
+  it('LOVER, at ligaerne følger med — præcist som maskineriet gør det', () => {
+    expect(l.ligaTekst).toBe('<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>: stod du i en liga i efter&aring;ret, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. ');
+    expect(html).toContain('<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>');
+    // Står i «Jeres egen mini-liga», før den almindelige liga-tekst.
+    expect(html).toMatch(/Jeres egen mini-liga[\s\S]{0,400}Dine ligaer fra efter&aring;ret[\s\S]{0,400}Intern stilling, en liga-v&aelig;g/);
+    // Det, der IKKE må loves: ny kode, automatisk tilmelding til SPILLET, alle.
+    expect(html).not.toMatch(/ny (invitations)?kode/i);
+    expect(html).not.toMatch(/meldes automatisk til (for&aring;ret|spillet)/i);
+    expect(html).not.toMatch(/alle (dine )?ligaer/i);
+  });
+
+  it('uden evnen (ingen forgaenger) — og i efteråret — står løftet IKKE', () => {
+    const { forgaenger, ...udenForgaenger } = spil;
+    expect(forgaenger).toBe('pl2627-efteraar');
+    const uden = invitationsHtml({ ...opts, liga: ligaProfil(udenForgaenger, NU, { foersteKickoffMs: KICKOFF }) });
+    expect(uden).toContain('Anden halvleg'); // stadig forårets mail …
+    expect(uden).not.toMatch(/f&oslash;lger med|følger med/); // … men uden løftet
+    const efteraar = invitationsHtml({ ...opts, liga: ligaProfil(GAMES.find((g) => g.id === 'pl2627-efteraar'), NU) });
+    expect(efteraar).not.toMatch(/f&oslash;lger med|følger med/);
+    expect(ligaProfil(GAMES.find((g) => g.id === 'pl2627-efteraar'), NU).ligaTekst).toBeUndefined();
   });
 
   it('efteråret er uberørt af forårs-grenen (samme hash som før)', () => {

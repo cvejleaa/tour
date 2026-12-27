@@ -8,10 +8,12 @@ vi.mock('../games/useGames', () => ({ useGames: () => mockGames() }));
 const mockHent = vi.fn();
 const mockSaet = vi.fn();
 const mockNulstil = vi.fn();
+const mockKopier = vi.fn();
 vi.mock('./adminActions', () => ({
   callHentLigaMedlemmer: (...a) => mockHent(...a),
   callSaetLigaMedlem: (...a) => mockSaet(...a),
   callNulstilSpilNavn: (...a) => mockNulstil(...a),
+  callKopierLigaer: (...a) => mockKopier(...a),
 }));
 
 const SPIL = [{ id: 'sl', name: 'Superligaen' }, { id: 'pl', name: 'Premier League' }];
@@ -383,5 +385,177 @@ describe('GameLeagueMembersTab', () => {
     fireEvent.change(vaelger, { target: { value: 'fri' } });
     fireEvent.click(screen.getByRole('button', { name: 'Meld ind' }));
     expect(await screen.findByText(/var allerede medlem — intet ændret/i)).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// «🔁 Kopiér ligaerne» (PL-foråret). Render-gaten er EVNEN (harLigaKopi —
+// spillets forgænger), samme helper som serveren. Tør først; skriv-knappen
+// findes først efter en tør-kørsel med noget at gøre; bekræftelsen siger
+// præcist, hvad der sker — og hvad der ikke gør.
+// ---------------------------------------------------------------------------
+describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
+  const EFTERAAR = { id: 'pl2627-efteraar', name: 'Premier League 2026/27 — efterår' };
+  const FORAAR = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
+  const TOER = {
+    dryRun: true,
+    kilde: { id: 'pl2627-efteraar', navn: 'Premier League 2026/27 — efterår' },
+    ligaer: [
+      { kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Anne' }, status: 'opret', meldesInd: 3, nye: ['Eva', 'Finn', 'Gry'] },
+      { kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Bo' }, status: 'tilfoej', meldesInd: 2, nye: ['Hans', 'Ida'] },
+      { kildeId: 'C', navn: 'Naboerne', ejer: { uid: 'e3', navn: 'Carl' }, status: 'venter-paa-ejer', meldesInd: 0, nye: [] },
+      { kildeId: 'D', navn: 'Gamle', ejer: { uid: 'e4', navn: 'Dorte' }, status: 'slettet-af-ejer', meldesInd: 0, nye: [] },
+    ],
+    opretter: 1,
+    melderInd: 5,
+    aabneAlarmer: 0,
+  };
+  const kopiKnap = () => screen.queryByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ });
+
+  it('knappen vises KUN for et spil med forgænger — ikke for efteråret, ikke for et spil uden', async () => {
+    for (const [spil, forventet] of [[FORAAR, true], [EFTERAAR, false], [{ id: 'sl', name: 'Superligaen' }, false], [{ ...FORAAR, forgaenger: '' }, false]]) {
+      mockGames.mockReturnValue({ games: [spil, EFTERAAR], loading: false });
+      const { unmount } = render(<GameLeagueMembersTab />);
+      await screen.findByText('Vennerne'); // ligaerne er hentet
+      expect(!!kopiKnap(), spil.id + JSON.stringify(spil.forgaenger)).toBe(forventet);
+      unmount();
+    }
+  });
+
+  it('tør-kørsel: tabellen med liga, ejer, status og NAVNENE på dem, der meldes ind — og INGEN skriv-knap før', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValue({ ok: true, data: TOER });
+    render(<GameLeagueMembersTab />);
+    const knap = await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ });
+    expect(screen.getByTestId('liga-kopi').textContent).toContain('Ligaerne fra Premier League 2026/27 — efterår');
+    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    fireEvent.click(knap);
+    const tabel = await screen.findByTestId('liga-kopi-tabel');
+    expect(mockKopier).toHaveBeenCalledWith({ gameId: 'pl2627-foraar', dryRun: true });
+    const raekker = [...tabel.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(raekker).toEqual([
+      ['Vennerne', 'Anne', 'Oprettes', 'Eva, Finn, Gry'],
+      ['Kollegerne', 'Bo', 'Nye medlemmer', 'Hans, Ida'],
+      ['Naboerne', 'Carl', 'Venter på ejeren — ejeren er ikke med i spillet endnu', '—'],
+      ['Gamle', 'Dorte', 'Slettet af ejeren — genskabes ikke', '—'],
+    ]);
+    // «Spærret» findes ikke længere: kopiens id er tilfældigt (Security).
+    expect(tabel.textContent).not.toMatch(/Spærret|kopiens id/);
+    expect(screen.getByTestId('liga-kopi-besked').textContent)
+      .toBe('Tør-kørsel: 1 liga oprettes, og 5 spillere meldes ind. Intet er skrevet endnu.');
+    expect(screen.getByRole('button', { name: 'Opret 1 og meld 5 ind' })).toBeInTheDocument();
+  });
+
+  it('tør-kørsel uden noget at gøre og uden åbne alarmer: ingen skriv-knap', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValue({ ok: true, data: { ...TOER, ligaer: [{ ...TOER.ligaer[2] }], opretter: 0, melderInd: 0 } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    expect((await screen.findByTestId('liga-kopi-besked')).textContent).toBe('Tør-kørsel: intet at gøre lige nu.');
+    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Luk \d+ alarm/ })).toBeNull();
+  });
+
+  // QC: alarmen lukkes kun af en våd kørsel — og skriv-knappen fandtes kun med
+  // noget at gøre. Fyldte admin hullet med «Meld ind», stod alarmen for evigt.
+  it('intet at gøre, men åbne alarmer: «Luk N alarmer — intet mangler» kører den våde kørsel', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    const intet = { ...TOER, ligaer: [{ ...TOER.ligaer[2] }], opretter: 0, melderInd: 0, aabneAlarmer: 2 };
+    mockKopier.mockResolvedValueOnce({ ok: true, data: intet })
+      .mockResolvedValueOnce({ ok: true, data: { ...intet, dryRun: false, skrevet: { oprettet: 0, meldtInd: 0, fejl: [] }, lukkedeAlarmer: 2 } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    expect((await screen.findByTestId('liga-kopi-besked')).textContent)
+      .toBe('Tør-kørsel: intet mangler i ligaerne, men 2 alarmer om ligaerne står åbne i 🩺 Drift. Luk dem her.');
+    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Luk 2 alarmer — intet mangler' }));
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false }));
+    const tekst = window.confirm.mock.calls.at(-1)[0];
+    expect(tekst).toBe('Intet mangler i ligaerne lige nu. Luk 2 alarmer om ligaerne i 🩺 Drift?\n\n'
+      + 'Kørslen regner planen igen på serveren og skriver kun, hvis der er kommet noget til siden tør-kørslen.');
+    expect(tekst).not.toMatch(/oprettes|meldes ind/);
+    expect((await screen.findByText('0 ligaer oprettet, 0 spillere meldt ind. 2 alarmer om ligaerne lukket i 🩺 Drift.'))).toBeInTheDocument();
+  });
+
+  // TM-fund (blokerende): fejllisten kunne fjernes, og `kind` kunne altid være
+  // 'ok', med grøn suite — så admin så grønt, selv om ligaer fejlede.
+  it('delvis fejl vises som ALERT med liganavn, besked og «Tryk «vis hvad der sker» igen» — ikke grønt', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValueOnce({ ok: true, data: TOER })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          ...TOER, dryRun: false, lukkedeAlarmer: 0,
+          skrevet: { oprettet: 1, meldtInd: 3, fejl: [{ kildeId: 'B', navn: 'Kollegerne', besked: '5 NOT_FOUND' }] },
+        },
+      });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Opret 1 og meld 5 ind' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('1 liga oprettet, 3 spillere meldt ind. Fejlede: Kollegerne (5 NOT_FOUND). Tryk «vis hvad der sker» igen.');
+    expect(alert.className).toContain('badge--red');
+    expect(alert.className).not.toContain('badge--green');
+    expect(alert.textContent).not.toMatch(/lukket/);
+  });
+
+  it('skriv: bekræftelsen siger præcist hvad der sker (og ikke sker); bagefter hentes listen igen', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValueOnce({ ok: true, data: TOER })
+      .mockResolvedValueOnce({ ok: true, data: { ...TOER, dryRun: false, skrevet: { oprettet: 1, meldtInd: 5, fejl: [] } } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    const skriv = await screen.findByRole('button', { name: 'Opret 1 og meld 5 ind' });
+    const hentFoer = mockHent.mock.calls.length;
+    fireEvent.click(skriv);
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false }));
+    const tekst = window.confirm.mock.calls.at(-1)[0];
+    expect(tekst).toBe(
+      'Kopiér ligaerne fra Premier League 2026/27 — efterår til Premier League 2026/27 — forår?\n\n'
+      + '1 liga oprettes med samme navn, samme ejer og samme invitationskode som i Premier League 2026/27 — efterår, '
+      + 'og 5 spillere meldes ind i ligaerne. '
+      + 'Kun spillere, der selv har meldt sig til Premier League 2026/27 — forår, og som stod i ligaen i Premier League 2026/27 — efterår, kommer med.\n\n'
+      + 'De nye medlemmer kan se ALLE ligaens tips i spillet — og ligaen kan se deres.\n\n'
+      + 'Ingen meldes ind i selve spillet, og der sendes ingen mails. '
+      + 'En liga, hvis ejer ikke er med endnu, venter. En liga, ejeren har slettet, genskabes ikke. '
+      + 'Den, der har forladt en kopieret liga eller er fjernet fra den, meldes ikke ind igen.',
+    );
+    // Det, der IKKE må stå: en ny kode, alle spillets deltagere, mails.
+    expect(tekst).not.toMatch(/ny (invitations)?kode/i);
+    expect(tekst).not.toMatch(/alle (spillets )?deltagere/i);
+    expect(tekst).not.toMatch(/sendes en mail|får en mail/i);
+    expect((await screen.findByText('1 liga oprettet, 5 spillere meldt ind.'))).toBeInTheDocument();
+    await waitFor(() => expect(mockHent.mock.calls.length).toBeGreaterThan(hentFoer));
+    // Planen er brugt: skriv-knappen er væk.
+    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+  });
+
+  it('fortryder admin, skrives intet', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValue({ ok: true, data: TOER });
+    window.confirm.mockReturnValue(false);
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Opret 1 og meld 5 ind' }));
+    expect(mockKopier).toHaveBeenCalledTimes(1);
+    expect(mockKopier).not.toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }));
+  });
+
+  it('svarer serveren ikke med dryRun:false på skriv, siges det — ikke «oprettet»', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    mockKopier.mockResolvedValue({ ok: true, data: TOER }); // også «skriv» svarer tørt
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Opret 1 og meld 5 ind' }));
+    expect((await screen.findByText('Serveren tørkørte og skrev INTET. Prøv igen.'))).toBeInTheDocument();
+    expect(screen.queryByText(/ligaer? oprettet/)).toBeNull();
+  });
+
+  it('kortet peger på 🩺 Drift, hvor en fejlet automatisk indmelding står', async () => {
+    mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false });
+    render(<GameLeagueMembersTab />);
+    const kort = await screen.findByTestId('liga-kopi');
+    expect(kort.textContent).toContain('står der en alarm om ligaerne i 🩺 Drift, så tryk her');
+    expect(kort.textContent).toContain('samme navn, ejer og invitationskode');
   });
 });

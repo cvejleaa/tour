@@ -132,7 +132,7 @@ Liga-admin følger med at have oprettet ligaen.
   |---|---|
   | **Åben** | Kan tilmeldes. Spillerne kan også forlade spillet igen, også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres (`forladt: true` på deltagelsen) — kommer de tilbage i sæsonen (eller turneringen), får de stillingen igen. Ejer spilleren en liga i spillet, skal ligaen slettes først. |
   | **I gang** | Forlad-knappen er væk. Påmindelser sendes — medmindre de er sat på pause under 🔔 Påmindelser. |
-  | **Afsluttet** | Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. Den officielle tabel FRYSES (standings-synken springer spillet over) — sæt derfor **aldrig PL-foråret til Afsluttet, før 🏁 Sluttabellen er afregnet** (docs/drift.md, *PL-foråret*). |
+  | **Afsluttet** | Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. Den officielle tabel FRYSES (standings-synken springer spillet over) — sæt derfor **aldrig PL-foråret til Afsluttet, før 🏁 Sluttabellen er afregnet** (docs/drift.md, *PL-foråret*). Står det allerede som Afsluttet uden afregning, siger advarslen under vælgeren det: sæt det tilbage til **I gang**, så opdateres tabellen igen. |
 
   Et **eksternt** spil (fx Touren, der kører i sin egen app) bliver stående på
   oversigten som link-ud, også når det er afsluttet — bare med grå etiket.
@@ -305,6 +305,42 @@ en ejerløs liga er en tilstand, ingen flade kan rette.
 
 En **afvist** bruger kan ikke meldes ind, men kan godt meldes ud. Det er med
 vilje: afvisningen skal kunne følges op af en oprydning.
+
+### 🔁 Kopiér ligaerne (kun spil med et forrige spil — PL-foråret)
+
+Vælger du **PL-foråret**, står kortet **🔁 Ligaerne fra Premier League
+2026/27 — efterår** øverst. Det vises kun for et spil, der har et forrige spil
+(`forgaenger` i spillets opsætning) — for alle andre spil er det der ikke.
+
+- **🔁 Kopiér ligaerne — vis hvad der sker** er en tør-kørsel: den skriver
+  intet og viser en tabel med hver efterårsliga, dens ejer, hvad der vil ske
+  (Oprettes · Nye medlemmer · Venter på ejeren · Slettet af ejeren — genskabes
+  ikke · Allerede kopieret), og **hvem** der meldes ind (navnene).
+- Har tør-kørslen noget at gøre, kommer knappen **Opret N og meld M ind**.
+  Dialogen siger præcist, hvad der sker: ligaerne får samme navn, ejer og
+  invitationskode som i efteråret, og kun spillere, der **selv** har meldt
+  sig til foråret og stod i efterårsligaen, kommer med. De nye medlemmer kan
+  se alle ligaens tips i foråret — og ligaen deres. Ingen meldes ind i selve
+  spillet, og der sendes ingen mails.
+- En liga kopieres først, når **ejeren** er med i foråret. En kopi, ejeren
+  har slettet, genskabes ikke.
+- **Det sker også af sig selv:** melder en spiller sig til foråret, kommer hun
+  med i kopierne af sine efterårsligaer. Knappen er til dem, der meldte sig
+  til, før det var udrullet — og til at reparere: står alarmen **«En ny
+  spiller kom ikke med i sine ligaer»** på 🩺 Driftstatus, så tryk knappen.
+  En våd kørsel uden fejl lukker alarmen. Mangler der intet længere (fx
+  fordi du har brugt «Meld ind»), viser tør-kørslen knappen **Luk N
+  alarmer — intet mangler** i stedet.
+- **Den, der er gået, meldes ikke ind igen.** Kopien husker, hvem der har
+  forladt den eller er fjernet fra den — uanset om hun kom ind med kopien,
+  ligakoden eller «Meld ind», og også når hun har forladt hele foråret (så
+  forlader hun dets ligaer med). Hun meldes ikke ind igen — hverken af sig
+  selv eller af knappen. Brug «Meld ind» ovenfor, hvis hun beder om det.
+- Melder du med «Meld ind» en spiller ind i en forårsliga, som aldrig har
+  været med i foråret, bliver hun samtidig spiller i foråret — og kommer så
+  også med i kopierne af sine efterårsligaer.
+
+Runbook (hvornår knappen trykkes): docs/drift.md, *PL-foråret*, trin 7.
 
 ### Navne pr. spil — og «Nulstil spil-navn»
 

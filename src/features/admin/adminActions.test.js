@@ -66,6 +66,7 @@ import {
   removeBonusAnswer,
   formatTimestamp,
   datetimeToTimestamp,
+  callKopierLigaer,
 } from './adminActions';
 
 describe('adminActions', () => {
@@ -820,5 +821,43 @@ describe('callDeleteUser — broen mellem serverens kanForceres og «Slet allige
   it('ved succes returneres serverens data', async () => {
     mockHttpsCallable.mockReturnValue(vi.fn().mockResolvedValue({ data: { ok: true, uid: 'x', spil: [] } }));
     expect(await callDeleteUser('x', true)).toEqual({ ok: true, data: { ok: true, uid: 'x', spil: [] } });
+  });
+});
+
+// «🔁 Kopiér ligaerne» (PL-foråret): navn = serverens export, timeout = dens
+// timeoutSeconds: 120, og standarden er TØR-KØRSEL.
+describe('callKopierLigaer', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  it('kalder kopierLigaerFraForgaenger med 120 s timeout og tørkører som standard', async () => {
+    const fn = vi.fn().mockResolvedValue({ data: { dryRun: true, ligaer: [] } });
+    mockHttpsCallable.mockReturnValue(fn);
+    expect(await callKopierLigaer({ gameId: 'pl2627-foraar' })).toEqual({ ok: true, data: { dryRun: true, ligaer: [] } });
+    expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'kopierLigaerFraForgaenger', { timeout: 120000 });
+    expect(fn).toHaveBeenCalledWith({ gameId: 'pl2627-foraar', dryRun: true });
+    // Kun et eksplicit false skriver — alt andet tørkører.
+    await callKopierLigaer({ gameId: 'g', dryRun: undefined });
+    expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: true });
+    // null/0/'false' er ikke et eksplicit false — klienten sender altid en boolean.
+    for (const v of [null, 0, 'false']) {
+      await callKopierLigaer({ gameId: 'g', dryRun: v });
+      expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: true });
+    }
+    await callKopierLigaer({ gameId: 'g', dryRun: false });
+    expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: false });
+  });
+  it('fejl: serverens besked — og «ikke udrullet» kun for SDK\'ets egen not-found', async () => {
+    mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(new Error('Spillet har intet forrige spil at kopiere ligaer fra.')));
+    expect(await callKopierLigaer({ gameId: 'g' })).toEqual({ ok: false, error: 'Spillet har intet forrige spil at kopiere ligaer fra.' });
+    mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(Object.assign(new Error('not-found'), { code: 'functions/not-found' })));
+    expect((await callKopierLigaer({ gameId: 'g' })).error).toBe('Cloud Function "kopierLigaerFraForgaenger" er ikke udrullet endnu.');
+    mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(Object.assign(new Error('Spillet findes ikke.'), { code: 'functions/not-found' })));
+    expect((await callKopierLigaer({ gameId: 'g' })).error).toBe('Spillet findes ikke.');
+  });
+  it('navnet og timeouten findes som export i functions-platform/index.js', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
+    expect(kilde).toMatch(/^exports\.kopierLigaerFraForgaenger = onCall\(\{ region: REGION, timeoutSeconds: 120 \}/m);
   });
 });

@@ -15,6 +15,9 @@
 const { aktiveSpillere } = require('./forladSpil');
 const { hentSpilVisning, visningsKort, spillerKort, somMs } = require('./spilProfil');
 const { beggeNavne } = require('./spilNavn');
+const { memberUidsOf } = require('./playerLeagues');
+const { harLigaKopi } = require('./ligaKopi');
+const { meldAlarm, loesDriftAlarmer } = require('./driftlog');
 
 function normalizeCode(code) {
   return String(code || '').trim().toUpperCase();
@@ -43,6 +46,9 @@ const LEAGUE_ERR = {
   'no-league': ['not-found', 'Ligaen findes ikke i dette spil.'],
   'no-target': ['not-found', 'Brugeren findes ikke.'],
   'owner-locked': ['failed-precondition', 'Ligaens ejer kan ikke fjernes. Slet ligaen i stedet.'],
+  // Liga-kopien (PL-foråret): spillet har ingen forgænger (harLigaKopi), eller
+  // forgængeren findes ikke. Kilden læses af spil-dokumentet, aldrig af kaldet.
+  'no-source': ['failed-precondition', 'Spillet har intet forrige spil at kopiere ligaer fra.'],
 };
 
 /**
@@ -412,8 +418,484 @@ async function saetLigaMedlemCore(db, FieldValue, { uid, gameId, leagueId, maalU
   return { aendret: true, medlem: true };
 }
 
+// ---------------------------------------------------------------------------
+// LIGA-KOPIEN (PL-foråret): forgængerens ligaer følger med ind i spillet.
+//
+// To veje, ÉN kerne (ligaKopiPlan):
+//   - knappen «🔁 Kopiér ligaerne» (kopierLigaerCore, admin, tør først) —
+//     bagfyldningen for alle, der meldte sig til, før triggeren fandtes, og
+//     reparationen, hvis triggeren fejlede;
+//   - triggeren ligaKopiVedTilmelding (ny spiller i spillet) — melder den nye
+//     spiller ind i de kopier, der findes, og opretter kopien, når den nye
+//     spiller ER kildeligaens ejer.
+//
+// MEDLEMSKAB AFGØR, HVEM DER SER HVIS TIPS. Derfor kommer kun den med, der
+// SELV har meldt sig til spillet (aktiv players-dokument), stod i kildeligaen
+// og ikke er afvist. Ingen meldes ind i SPILLET af kopien; ingen mails sendes.
+//
+// MARKØREN ER NØGLEN OG LÅSEN. games/{g}/ligaKopier/{kildeLigaId} (server-only
+// — ingen regel matcher den) skrives i SAMME batch som kopien, begge med
+// create(). Findes markøren, oprettes kopien aldrig igen — heller ikke når
+// ejeren har slettet den (status «slettet-af-ejer»).
+//
+// KOPIENS ID ER TILFÆLDIGT (leagues.doc()) og står i markøren (kopiId) — ALDRIG
+// forudsigeligt. Security, bekræftet i emulatoren: en aktiv spiller må selv
+// oprette en liga med et vilkårligt id, og Firestore beholder underkollektioner,
+// når forælderen slettes. Med id'et kopi_{kildeLigaId} kunne et medlem oprette
+// ligaen først, plante afgjorte liga-spørgsmål med egne svar, slette den — og
+// kopien blev så oprettet oven på dem: liga-point uden loft. Et id, ingen
+// kender, før kopien findes, kan ingen plante under.
+//
+// MARKØREN HUSKER, HVEM DER HAR FORLADT KOPIEN (udmeldte), og planen trækker
+// dem fra. Den, der har forladt kopien («Forlad liga»), er fjernet (admins
+// «Fjern»/ejeren), eller har forladt spillet (forladSpil rydder hendes
+// ligaer), meldes ALDRIG ind igen af knappen eller triggeren — det ville være
+// indmelding mod hendes vilje, og knappen er alarmens anviste remedie (QC +
+// Security). Vejen tilbage er ligakoden eller admins «Meld ind».
+//
+// HUSKET VED AFGANG, ÉT STED: huskKopiAfgangCore, kaldt af syncPlayerLeagues
+// (index.js) for hver ændring af en ligas memberUids. Første udgave huskede i
+// stedet, hvem KOPIEN havde meldt ind — og så kunne den, der var kommet ind
+// med ligakoden eller «Meld ind», forlade kopien og blive meldt ind igen af
+// næste tryk (QC + TM, reproduceret). Kun afgangen ser ALLE veje ud af en liga
+// (klientens arrayRemove, Fjern, forladSpil, kontosletning, ejerens sletning)
+// — og en afgang er præcis det, reglen handler om. Knap og trigger skriver
+// derfor INTET i udmeldte: et andet skrivepunkt om samme regel ville være en
+// vagt, der kan fjernes med suiten grøn.
+// ---------------------------------------------------------------------------
+
+/** Statusser i planen — samme ord som fladen viser (GameLeagueMembersTab). */
+const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', 'uaendret'];
+
+/**
+ * REN PLAN — ingen læsning, ingen skrivning. Alle beslutninger om liga-kopien
+ * står her, så de kan mutationstestes.
+ *
+ * For hver kildeliga:
+ *   medlemmer = kildens memberUids ∩ aktive spillere i spillet ∖ afviste
+ *   - markør + kopi  → «tilfoej» (de manglende, som ALDRIG har forladt kopien
+ *                      — markørens udmeldte) / «uaendret»
+ *   - markør, ingen kopi → «slettet-af-ejer» (genskabes ALDRIG)
+ *   - ingen markør:
+ *       ejeren aktiv (og ikke afvist) → «opret» med ejeren først
+ *       ellers                        → «venter-paa-ejer»
+ *
+ * EJEREN SKAL VÆRE AKTIV. En liga, hvis ejer ikke selv har valgt spillet, ville
+ * stå med en ejer uden players-dokument — applyMembershipDelta springer ham
+ * over, og han ville være usynlig i sin egen liga for altid (arkitekt B1).
+ *
+ * kunUid (triggeren): kun kildeligaer, uid stod i; «tilfoej» kun af uid selv;
+ * «opret» kun når uid ER ejeren. Alt andet udelades — knappens tør-kørsel er
+ * stedet, hvor resten ses.
+ *
+ * @param {{kildeLigaer:Array<{id:string,data:object}>,
+ *   markoerer:Map<string,{kopiId:string|null, udmeldte:Set<string>}>,
+ *   kopier:Map<string,object>, aktive:Set<string>, afviste:Set<string>, kunUid?:string|null}} g
+ * @returns {Array<{kildeId:string, kopiId:string|null, navn:string, ejerUid:string|null,
+ *   status:string, medlemmer:string[], tilfoej:string[]}>}
+ */
+function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid = null }) {
+  const med = (u) => aktive.has(u) && !afviste.has(u);
+  const ud = [];
+  for (const { id, data } of kildeLigaer || []) {
+    const kilde = memberUidsOf(data);
+    if (kunUid && !kilde.includes(kunUid)) continue;
+    const ejerUid = typeof data?.ownerUid === 'string' && data.ownerUid ? data.ownerUid : null;
+    // TYPE-VAGT (som hentLigaMedlemmer): ejer-grenen i reglerne type-tjekker
+    // ikke name ved opdatering, og et objekt må ikke vælte hele kopien.
+    const navn = (typeof data?.name === 'string' ? data.name : '').slice(0, 80);
+    const m = markoerer.get(id);
+    const post = { kildeId: id, kopiId: m?.kopiId || null, navn, ejerUid, status: 'uaendret', medlemmer: [], tilfoej: [] };
+
+    if (m) {
+      const kopi = m.kopiId ? kopier.get(m.kopiId) : undefined;
+      // En kopi med en ANDEN ejer end kildens er ikke vores: ejeren har slettet
+      // kopien, og en anden har oprettet en liga under samme id (reglerne
+      // tillader et vilkårligt liga-id). Ingen meldes ind dér (Security på
+      // 8b3e70c) — samme vagt som kapløbsgrenen i udfoerLigaKopiPlan.
+      if (!kopi || kopi.ownerUid !== ejerUid) post.status = 'slettet-af-ejer';
+      else {
+        const har = new Set(memberUidsOf(kopi));
+        post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.udmeldte.has(u));
+        post.status = post.tilfoej.length ? 'tilfoej' : 'uaendret';
+      }
+    } else if (ejerUid && med(ejerUid)) {
+      post.status = 'opret';
+      post.medlemmer = [ejerUid, ...kilde.filter((u) => u !== ejerUid && med(u))];
+    } else {
+      post.status = 'venter-paa-ejer';
+    }
+
+    if (kunUid) {
+      if (post.status === 'tilfoej') {
+        post.tilfoej = post.tilfoej.filter((u) => u === kunUid);
+        if (!post.tilfoej.length) continue;
+      } else if (!(post.status === 'opret' && ejerUid === kunUid)) {
+        continue;
+      }
+    }
+    ud.push(post);
+  }
+  return ud;
+}
+
+/** Markørens felter i planens form — et ugyldigt felt er fravær, ikke en fejl. */
+function markoerFra(d) {
+  return {
+    kopiId: typeof d?.kopiId === 'string' && d.kopiId ? d.kopiId : null,
+    udmeldte: new Set(Array.isArray(d?.udmeldte) ? d.udmeldte.filter((u) => typeof u === 'string') : []),
+  };
+}
+
+/**
+ * Læs grundlaget for planen: kildeligaerne, markørerne, kopierne (via
+ * markørens kopiId) og — for hver uid i kildeligaerne — om hun er aktiv i
+ * spillet og om hun er afvist. Med kunUid kun de kildeligaer, hun står i
+ * (array-contains — enkeltfelt-indekset findes, intet nyt indeks).
+ */
+async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
+  const spil = db.collection('games').doc(gameId);
+  const kildeCol = db.collection('games').doc(kildeId).collection('leagues');
+  const kildeSnap = kunUid
+    ? await kildeCol.where('memberUids', 'array-contains', kunUid).get()
+    : await kildeCol.get();
+  const kildeLigaer = kildeSnap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+  const tom = { kildeLigaer, markoerer: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set() };
+  if (!kildeLigaer.length) return tom;
+
+  const uids = new Set();
+  for (const l of kildeLigaer) {
+    for (const u of memberUidsOf(l.data)) uids.add(u);
+    if (typeof l.data.ownerUid === 'string' && l.data.ownerUid) uids.add(l.data.ownerUid);
+  }
+  const liste = [...uids];
+  const refs = [
+    ...kildeLigaer.map((l) => spil.collection('ligaKopier').doc(l.id)),
+    ...liste.map((u) => spil.collection('players').doc(u)),
+    ...liste.map((u) => db.collection('users').doc(u)),
+  ];
+  const docs = await db.getAll(...refs);
+  const n = kildeLigaer.length;
+  kildeLigaer.forEach((l, i) => {
+    if (docs[i]?.exists) tom.markoerer.set(l.id, markoerFra(docs[i].data()));
+  });
+  liste.forEach((u, i) => {
+    const p = docs[n + i];
+    const b = docs[n + liste.length + i];
+    if (p?.exists && p.data()?.forladt !== true) tom.aktive.add(u);
+    if (b?.exists && b.data()?.status === 'rejected') tom.afviste.add(u);
+  });
+  // Kopierne kendes kun gennem markøren (tilfældigt id).
+  const kopiIds = [...tom.markoerer.values()].map((m) => m.kopiId).filter(Boolean);
+  if (kopiIds.length) {
+    const ks = await db.getAll(...kopiIds.map((k) => spil.collection('leagues').doc(k)));
+    ks.forEach((k, i) => { if (k?.exists) tom.kopier.set(kopiIds[i], k.data() || {}); });
+  }
+  return tom;
+}
+
+/** Firestore's ALREADY_EXISTS (gRPC 6) — create() på et dokument, der findes. */
+function erAlleredeFindes(err) {
+  return err?.code === 6 || /ALREADY_EXISTS|already exists/i.test(String(err?.message || ''));
+}
+
+/**
+ * UDFØR planen. Kaldes KUN efter dryRun-vagten (kopierLigaerCore) eller af
+ * triggeren. Skriver ALDRIG leagueIds — det gør syncPlayerLeagues, når
+ * memberUids ændres (to skrivepunkter om samme sandhed: den sidste vinder).
+ *
+ * «opret»: ÉN batch med create(markør {kopiId}) + create(kopi) under
+ * et TILFÆLDIGT id. Kopien får KUN de hvidlistede felter {name, ownerUid,
+ * memberUids, code, createdAt} — aldrig id, startRound (null = hele spillet:
+ * subsetRanking, og puljen tæller), spørgsmål eller væg. Koden er kildens:
+ * kopiens medlemmer er en delmængde af kildens, og en gammel kode i en
+ * gruppechat virker så også her.
+ * Fejler batchen med ALREADY_EXISTS, er det markøren — låsen: knap og trigger
+ * kørte samtidig, og den anden nåede først. Så meldes de manglende (som ikke
+ * har forladt den) ind i DENS kopi, men KUN hvis den findes og har kildens
+ * ejer.
+ * «tilfoej»: arrayUnion på kopiens memberUids. Markørens udmeldte skrives
+ * ALDRIG her — kun ved afgang (huskKopiAfgangCore).
+ *
+ * Én ligas fejl stopper ikke de andre; fejlene samles og returneres.
+ * @returns {Promise<{oprettet:number, meldtInd:number, fejl:Array<{kildeId:string, navn:string, besked:string}>}>}
+ */
+async function udfoerLigaKopiPlan(db, FieldValue, { gameId, kildeId, plan, kildeLigaer, af }) {
+  const spil = db.collection('games').doc(gameId);
+  const kodeFor = new Map((kildeLigaer || []).map((l) => [l.id, l.data?.code]));
+  const ud = { oprettet: 0, meldtInd: 0, fejl: [] };
+  const log = (kopiIdTekst, p, uids) => {
+    for (const u of uids) {
+      console.log(`Liga-kopi: medlem TILFOEJET spil=${gameId} liga=${kopiIdTekst} kilde=${kildeId}/${p.kildeId} maal=${u} af=${af}`);
+    }
+  };
+  const meldInd = (kopiRef, uids) => kopiRef.update({ memberUids: FieldValue.arrayUnion(...uids) });
+  for (const p of plan) {
+    try {
+      if (p.status === 'opret') {
+        const markoerRef = spil.collection('ligaKopier').doc(p.kildeId);
+        const kopiRef = spil.collection('leagues').doc(); // TILFÆLDIGT id — se afsnittets hoved
+        const kode = kodeFor.get(p.kildeId);
+        const batch = db.batch();
+        batch.create(markoerRef, {
+          kildeGameId: kildeId, kildeLeagueId: p.kildeId, kopiId: kopiRef.id,
+          af, oprettetAt: FieldValue.serverTimestamp(),
+        });
+        batch.create(kopiRef, {
+          name: p.navn,
+          ownerUid: p.ejerUid,
+          memberUids: p.medlemmer,
+          code: typeof kode === 'string' ? kode : null,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        try {
+          await batch.commit();
+          ud.oprettet += 1;
+          ud.meldtInd += p.medlemmer.length - 1;
+          log(kopiRef.id, p, p.medlemmer.filter((u) => u !== p.ejerUid));
+        } catch (err) {
+          if (!erAlleredeFindes(err)) throw err;
+          const m = await markoerRef.get();
+          const mk = markoerFra(m.exists ? m.data() : null);
+          const andenRef = mk.kopiId ? spil.collection('leagues').doc(mk.kopiId) : null;
+          const k = andenRef ? await andenRef.get() : null;
+          if (!k?.exists || k.data()?.ownerUid !== p.ejerUid) {
+            // Ikke en LEAGUE_ERR-kode: beskeden står i svarets fejlliste og i alarmen.
+            const besked = 'kopien blev oprettet af en anden kørsel samtidig, men findes ikke længere med kildens ejer';
+            throw new Error(besked);
+          }
+          const har = new Set(memberUidsOf(k.data()));
+          const mangler = p.medlemmer.filter((u) => !har.has(u) && !mk.udmeldte.has(u));
+          if (mangler.length) {
+            await meldInd(andenRef, mangler);
+            ud.meldtInd += mangler.length;
+            log(mk.kopiId, p, mangler);
+          }
+        }
+      } else if (p.status === 'tilfoej') {
+        await meldInd(spil.collection('leagues').doc(p.kopiId), p.tilfoej);
+        ud.meldtInd += p.tilfoej.length;
+        log(p.kopiId, p, p.tilfoej);
+      }
+    } catch (err) {
+      console.error(`Liga-kopi fejlede: spil=${gameId} kilde=${kildeId}/${p.kildeId}:`, err?.message || err);
+      ud.fejl.push({ kildeId: p.kildeId, navn: p.navn, besked: String(err?.message || err).slice(0, 200) });
+    }
+  }
+  return ud;
+}
+
+/** Spillets kilde — eller kast 'no-source'. Læses af spil-dokumentet. */
+function kildeFor(game, gameId) {
+  if (!harLigaKopi(game) || game.forgaenger === gameId) throw new Error('no-source');
+  return game.forgaenger;
+}
+
+/** Åbne ligaKopi-alarmer for spillet (samme forespørgsel som loesDriftAlarmer). */
+async function taelLigaKopiAlarmer(db, gameId) {
+  const snap = await db.collection('driftAlarmer')
+    .where('gameId', '==', gameId)
+    .where('type', '==', 'ligaKopi')
+    .where('loestAt', '==', null)
+    .get();
+  return snap.docs.length;
+}
+
+/**
+ * KNAPPEN «🔁 Kopiér ligaerne» (callable kopierLigaerFraForgaenger).
+ * Gate: tjekMedlemsstyringAdgang (owner/globalAdmin OG godkendt) — medlemskab
+ * afgør, hvem der ser hvis tips; requireAdmin tjekker ikke status.
+ *
+ * SVARET INDEHOLDER ALDRIG `code` (som hentLigaMedlemmer): pr. liga kun navn,
+ * ejer (uid + navn i kildespillet), status, antal og NAVNENE på dem, der
+ * meldes ind — tør-kørslen er kontroltrinnet før skrivningen, og alarmen
+ * lover, at den viser hvem. Svaret bærer `dryRun`, så fladen kan skelne en
+ * tør fra en våd kørsel, og `aabneAlarmer`: står der ligaKopi-alarmer, men
+ * intet mangler, skal fladen stadig kunne lukke dem (ellers står de for
+ * evigt — QC).
+ *
+ * Planen regnes på SERVEREN ved hver kørsel — klientens tør-plan stoles der
+ * ikke på. Anden kørsel efter en skriv har intet at gøre (0 skrivninger).
+ */
+async function kopierLigaerCore(db, FieldValue, {
+  uid, gameId, dryRun, loes = loesDriftAlarmer, taelAlarmer = taelLigaKopiAlarmer, nowMs = Date.now(),
+}) {
+  if (!uid) throw new Error('unauthenticated');
+  if (!gameId) throw new Error('bad-code');
+  const brugerSnap = await db.collection('users').doc(uid).get();
+  tjekMedlemsstyringAdgang(brugerSnap.exists ? brugerSnap.data() : null);
+
+  const gameSnap = await db.collection('games').doc(gameId).get();
+  if (!gameSnap.exists) throw new Error('no-game');
+  const kildeId = kildeFor(gameSnap.data(), gameId);
+  const kildeSnap = await db.collection('games').doc(kildeId).get();
+  if (!kildeSnap.exists) throw new Error('no-source');
+  const kildeData = kildeSnap.data() || {};
+
+  const grundlag = await hentLigaKopiGrundlag(db, { gameId, kildeId });
+  const plan = ligaKopiPlan(grundlag);
+  // De, der meldes ind (ejeren tæller ikke — han ejer kopien).
+  const nyeFor = (p) => (p.status === 'opret' ? p.medlemmer.slice(1) : p.tilfoej);
+  const visning = await hentSpilVisning(db, kildeId, [
+    ...plan.map((p) => p.ejerUid).filter(Boolean),
+    ...plan.flatMap(nyeFor),
+  ]);
+  const navnPaa = (u) => String(visning.get(u)?.navn || 'Spiller').slice(0, 60);
+  const ligaer = plan.map((p) => ({
+    kildeId: p.kildeId,
+    navn: p.navn,
+    ejer: { uid: p.ejerUid, navn: navnPaa(p.ejerUid) },
+    status: p.status,
+    meldesInd: nyeFor(p).length,
+    nye: nyeFor(p).map(navnPaa).sort((a, b) => a.localeCompare(b, 'da')),
+  })).sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
+  let aabneAlarmer = null;
+  try {
+    aabneAlarmer = await taelAlarmer(db, gameId);
+  } catch (err) {
+    console.error(`kopierLigaerCore(${gameId}): ligaKopi-alarmerne kunne ikke tælles:`, err?.message || err);
+  }
+  const svar = {
+    dryRun,
+    kilde: { id: kildeId, navn: (typeof kildeData.name === 'string' ? kildeData.name : kildeId).slice(0, 80) },
+    ligaer,
+    opretter: plan.filter((p) => p.status === 'opret').length,
+    melderInd: ligaer.reduce((s, l) => s + l.meldesInd, 0),
+    aabneAlarmer,
+  };
+
+  // DEN ENE VAGT. Alt under denne linje skriver.
+  if (dryRun) return svar;
+
+  const skrevet = await udfoerLigaKopiPlan(db, FieldValue, {
+    gameId, kildeId, plan, kildeLigaer: grundlag.kildeLigaer, af: uid,
+  });
+  // En våd kørsel uden fejl har fyldt hullerne, triggeren efterlod — eller der
+  // var intet at fylde: så er dens alarmer for spillet løst. En fejlet liga
+  // lader dem stå (alarmen er det eneste spor efter en tabt tilmelding).
+  // Alarmen må ikke vælte svaret.
+  let lukkedeAlarmer = 0;
+  if (!skrevet.fejl.length) {
+    try {
+      const r = await loes(db, FieldValue, { type: 'ligaKopi', gameId, aktuelleKampIds: [], nowMs });
+      lukkedeAlarmer = Number(r?.lukket) || 0;
+    } catch (err) {
+      console.error(`kopierLigaerCore(${gameId}): ligaKopi-alarmerne kunne ikke lukkes:`, err?.message || err);
+    }
+  }
+  return { ...svar, skrevet, lukkedeAlarmer };
+}
+
+/**
+ * TRIGGEREN (onDocumentCreated på games/{gameId}/players/{uid}): en ny
+ * spiller kommer med i sine gamle ligaers kopier.
+ *
+ * KUN CREATE. Players-dokumentet omskrives ved hver afregning, og en
+ * tilbagevenden fra «forladt» er en UPDATE — den meldes bevidst IKKE ind:
+ * hun har aktivt forladt spillet, og knappen eller ligakoden er vejen tilbage.
+ *
+ * Gaten er harLigaKopi (spil-dokumentet). En afvist bruger kommer aldrig med —
+ * det afgør planen (afviste), ÉT sted. Det samme gør «udmeldte»: sletter en
+ * spiller sit players-dokument og opretter det igen, meldes hun ikke ind i en
+ * kopi, hun har forladt.
+ *
+ * KAN IKKE FEJLE TAVST: en fejl melder alarmen `ligaKopi` (🩺 Drift og
+ * alarm-mailen) med spillerens navn og næste skridt: knappen, hvis
+ * tør-kørsel viser præcis, hvem der mangler — og hvis våde kørsel lukker
+ * alarmen.
+ * @returns {Promise<object>}
+ */
+async function ligaKopiVedTilmeldingCore(db, FieldValue, {
+  gameId, uid, meld = meldAlarm, nowMs = Date.now(),
+}) {
+  const gameSnap = await db.collection('games').doc(gameId).get();
+  const game = gameSnap.exists ? gameSnap.data() : null;
+  if (!harLigaKopi(game) || game.forgaenger === gameId) return { sprunget: 'ingen-ligakopi' };
+  const kildeId = game.forgaenger;
+  try {
+    const grundlag = await hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid: uid });
+    const plan = ligaKopiPlan({ ...grundlag, kunUid: uid });
+    if (!plan.length) return { oprettet: 0, meldtInd: 0, fejl: [] };
+    const res = await udfoerLigaKopiPlan(db, FieldValue, {
+      gameId, kildeId, plan, kildeLigaer: grundlag.kildeLigaer, af: `tilmelding:${uid}`,
+    });
+    if (res.fejl.length) throw new Error(res.fejl.map((f) => `«${f.navn}»: ${f.besked}`).join('; '));
+    return res;
+  } catch (err) {
+    const besked = String(err?.message || err).slice(0, 300);
+    console.error(`ligaKopiVedTilmelding(${gameId}/${uid}):`, besked);
+    // HVEM — så alarmen kan holdes op mod tør-kørslens navne. Et navn, der
+    // ikke kan slås op, må ikke koste alarmen.
+    let hvem = 'En ny spiller';
+    try {
+      const navn = (await hentSpilVisning(db, gameId, [uid], { fallback: '' })).get(uid)?.navn;
+      if (typeof navn === 'string' && navn) hvem = `«${navn.slice(0, 60)}»`;
+    } catch (e1) {
+      console.error(`ligaKopiVedTilmelding(${gameId}/${uid}): navnet kunne ikke slås op:`, e1?.message || e1);
+    }
+    try {
+      await meld(db, FieldValue, {
+        type: 'ligaKopi', gameId, kampId: uid, nowMs,
+        besked: `${hvem} meldte sig til «${typeof game.name === 'string' ? game.name.slice(0, 60) : gameId}», men kom ikke med i sine ligaer fra det forrige spil: ${besked}. `
+          + 'Vælg spillet under Admin → 🧑‍🤝‍🧑 Liga-medlemmer og tryk «🔁 Kopiér ligaerne — vis hvad der sker». '
+          + 'Tør-kørslen viser, hvem der mangler i hvilke ligaer; den våde kørsel melder dem ind og lukker alarmen — '
+          + 'også når intet mangler længere.',
+      });
+    } catch (e2) {
+      console.error(`ligaKopiVedTilmelding(${gameId}/${uid}): alarmen kunne ikke skrives:`, e2?.message || e2);
+    }
+    return { fejl: [besked] };
+  }
+}
+
+/**
+ * AFGANGEN HUSKES (syncPlayerLeagues, index.js — onDocumentWritten på
+ * games/{gameId}/leagues/{leagueId}): forsvinder nogen fra en KOPIS memberUids,
+ * lægges de i markørens udmeldte, og hverken knappen eller triggeren melder
+ * dem ind igen (ligaKopiPlan). Det gælder UANSET hvordan de kom ind — kopien
+ * selv, ligakoden eller admins «Meld ind» — og hvordan de gik: «Forlad liga»
+ * (klientens arrayRemove), admins «Fjern», forladSpil og kontosletning
+ * (rydOpEfterSpiller), eller at ejeren sletter kopien. Se afsnittets hoved.
+ *
+ * Kun AFGANGEN huskes — ikke tilgangen. Reglen handler om den, der er gået;
+ * en tilgang er allerede dækket af, at planen aldrig melder et medlem ind, og
+ * at huske den også ville give reglen to vagter (CLAUDE.md).
+ *
+ * En liga, der ikke er en kopi, har ingen markør — så skrives intet. Opslaget
+ * er én enkeltfelt-lighed (kopiId ==), som Firestore indekserer automatisk.
+ * Uden afgang læses intet: triggeren kører ved HVER liga-skrivning.
+ *
+ * FEJL GIVER INGEN DRIFT-ALARM — kun Cloud Logging: en fejl logges med
+ * spillet, ligaen og hvem der IKKE blev husket («Liga-kopi: afgang IKKE
+ * husket»), og kastes videre, så funktionskaldet står som fejlet. De kan
+ * meldes ind igen af næste tryk, men tør-kørslen viser dem ved navn først
+ * (docs/drift.md, trin 7). Bevidst valgt: samme synlighed som leagueIds-synken.
+ * @returns {Promise<{husket:number, kildeId?:string}>}
+ */
+async function huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed }) {
+  const uids = (Array.isArray(removed) ? removed : []).filter((u) => typeof u === 'string' && u);
+  if (!gameId || !leagueId || !uids.length) return { husket: 0 };
+  try {
+    const snap = await db.collection('games').doc(gameId).collection('ligaKopier')
+      .where('kopiId', '==', leagueId).limit(1).get();
+    if (snap.empty) return { husket: 0 };
+    const markoer = snap.docs[0];
+    await markoer.ref.update({ udmeldte: FieldValue.arrayUnion(...uids) });
+    for (const u of uids) {
+      console.log(`Liga-kopi: afgang HUSKET spil=${gameId} liga=${leagueId} markoer=${markoer.id} uid=${u}`);
+    }
+    return { husket: uids.length, kildeId: markoer.id };
+  } catch (err) {
+    console.error(`Liga-kopi: afgang IKKE husket spil=${gameId} liga=${leagueId} uids=${uids.join(',')} — `
+      + '«🔁 Kopiér ligaerne» kan melde dem ind igen (tør-kørslen viser dem ved navn):', err?.message || err);
+    throw err;
+  }
+}
+
 module.exports = {
   normalizeCode, redeemLeagueCodeCore, LEAGUE_ERR,
   byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang,
   tjekMedlemsstyringAdgang, hentLigaMedlemmer, saetLigaMedlemCore,
+  KOPI_STATUS, ligaKopiPlan, hentLigaKopiGrundlag, udfoerLigaKopiPlan,
+  kopierLigaerCore, ligaKopiVedTilmeldingCore, taelLigaKopiAlarmer, huskKopiAfgangCore,
 };

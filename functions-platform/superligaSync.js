@@ -602,8 +602,9 @@ async function syncStandingsCore(db, FieldValue, opts = {}) {
  * KØRER VED HVER TABEL-SYNK, ikke kun ved en ændring: fejler afregningen, prøves
  * den igen ved næste synk (minut-jobbet eller Times-sweep'et), og fejlen
  * rapporteres op (`pulje.fejl`), så sweep-kortet bliver rødt — ikke tavst.
- * `puljeAfregnetAt` skrives først EFTER en afregning, der ikke kastede.
- * Knappen 🎖️ Afregn puljen er den manuelle vej (samme kerne).
+ * `puljeAfregnetAt` skrives af settlePuljeBets (ÉT sted, efter en afregning,
+ * der ikke kastede) — ikke her. Knappen 🎖️ Afregn puljen er den manuelle vej
+ * (samme kerne, samme stempel).
  *
  * null for alle andre spil (Superligaen: uændret — dens pulje afregnes af
  * triggeren som før).
@@ -629,8 +630,9 @@ async function afregnVedKomplet(db, FieldValue, gameId, spil, rows, opts = {}) {
       if (!plan.kanAfregnes) throw new Error(`serveren vil ikke afregne: ${plan.aarsag}`);
       return settlePuljeBets(d, fv, id, matches);
     });
+    // Stemplet `puljeAfregnetAt` skrives af settlePuljeBets selv (ÉT sted —
+    // så knappen 🎖️ Afregn puljen stempler med samme kode som udløseren).
     const res = await afregn(db, FieldValue, gameId);
-    await db.collection('games').doc(gameId).set({ puljeAfregnetAt: FieldValue.serverTimestamp() }, { merge: true });
     return { afregnet: Number(res?.settled) || 0 };
   } catch (err) {
     console.error(`afregnVedKomplet(${gameId}): puljen kunne ikke afregnes (prøves igen ved næste tabel-synk):`, err?.message || err);

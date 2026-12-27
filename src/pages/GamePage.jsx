@@ -29,6 +29,7 @@ import FootballHelp from '../features/games/football/FootballHelp';
 import { GAME_TYPE } from '../lib/constants';
 import { withTab } from '../features/games/GameTabLink';
 import { rundeOrdene } from '../lib/faser';
+import { ligaKopiDeltagTekst } from '../features/games/ligaKopiTekst';
 
 // Faner i spillet. football: true = kun for fodbold-spil. Rækkefølgen er
 // visnings-rækkefølgen; navnene er valgt så de ikke kolliderer med top-nav
@@ -151,6 +152,11 @@ export default function GamePage() {
                 Tilmeld dig for at tippe. Du kan forlade spillet igen fra spiloversigten — kommer du tilbage
                 {' '}i {rundeOrdene(game).saesonen}, får du din stilling igen.
               </p>
+              {/* Løftet om ligaerne står KUN med evnen (harLigaKopi — spillets
+                  forgænger), samme gate som serveren. */}
+              {ligaKopiDeltagTekst(game) && (
+                <p data-testid="liga-kopi-loefte">{ligaKopiDeltagTekst(game)}</p>
+              )}
             </>
           )}
           {error && <p className="badge badge--red mb-2">{error}</p>}

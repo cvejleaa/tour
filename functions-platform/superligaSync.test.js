@@ -519,6 +519,11 @@ describe('syncStandingsCore — spil-dokumentet', () => {
 // TRIGGEREN for et halvsæson-spil: når tabellen NETOP er komplet, afregnes
 // puljen — og puljeAfregnetAt stemples, så det sker én gang. Fejler det,
 // stemples intet, og næste synk prøver igen.
+//
+// STEMPLET SKRIVES AF settlePuljeBets (ÉT sted — QC-rest fra PR1: knappen
+// 🎖️ Afregn puljen stemplede ikke). afregnVedKomplet skriver det IKKE selv;
+// de injicerede afregnere her stempler derfor, som den ægte gør, når de
+// lykkes. Den ægte vej er bundet i gameScoring.test.js.
 // ---------------------------------------------------------------------------
 describe('syncStandingsCore → afregnVedKomplet (PL-foråret)', () => {
   const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
@@ -532,10 +537,17 @@ describe('syncStandingsCore → afregnVedKomplet (PL-foråret)', () => {
   // konfiguration er det, der afgør.
   const opts = (rows, afregn) => ({ fetchFn: fakeStandingsFetch(rows), gameId: 'pl2627-foraar', afregn });
 
-  it('komplet tabel (alle 38): afregner ÉN gang og stempler puljeAfregnetAt', async () => {
+  // Som settlePuljeBets' våde gren: afregn, og stempl derefter.
+  const stemplende = (kald, settled) => async (d, fv, id) => {
+    kald.push(id);
+    await d.collection('games').doc(id).set({ puljeAfregnetAt: fv.serverTimestamp() }, { merge: true });
+    return { settled };
+  };
+
+  it('komplet tabel (alle 38): afregner ÉN gang — stemplet (fra afregneren) stopper næste', async () => {
     const kald = [];
     const db = makeGameDb({ spil: FORAAR });
-    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), async (...a) => { kald.push(a[2]); return { settled: 7 }; }));
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), stemplende(kald, 7)));
     expect(kald).toEqual(['pl2627-foraar']);
     expect(res.pulje).toEqual({ afregnet: 7 });
     expect(db._game.puljeAfregnetAt).toBe('@ts');
@@ -543,6 +555,14 @@ describe('syncStandingsCore → afregnVedKomplet (PL-foråret)', () => {
     const igen = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => { kald.push('igen'); return { settled: 0 }; }));
     expect(kald).toEqual(['pl2627-foraar']);
     expect(igen.pulje).toBeUndefined();
+  });
+
+  it('afregnVedKomplet stempler IKKE selv — en afregner, der intet stempler, efterlader intet stempel', async () => {
+    // Stod stemplingen stadig her (to skrivepunkter), var denne rød.
+    const db = makeGameDb({ spil: FORAAR });
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => ({ settled: 2 })));
+    expect(res.pulje).toEqual({ afregnet: 2 });
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
   });
 
   it('ufuldstændig tabel (37): ingen afregning, intet stempel', async () => {

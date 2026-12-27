@@ -176,12 +176,15 @@ export function rundeAfventerTekst(konfig) {
  * runde-puljen (rundeAfventerTekst, uændret) og HALVSÆSON-spillet, hvis facit
  * er den komplette officielle tabel. Dér afregner tabel-synken
  * (superligaSync.afregnVedKomplet) — ikke «næste afgjorte kamp»: efter
- * sæsonens sidste kamp kommer der ingen (QC).
+ * sæsonens sidste kamp kommer der ingen (QC). Heller ikke «inden for den
+ * næste time»: afregningen venter på tabel-synken, og fejler den, prøves den
+ * igen ved næste synk (eller med 🎖️ Afregn puljen) — et klokkeslæt ville være
+ * et løfte, ingen kode holder (QC-rest fra PR1).
  * @param {object} konfig  puljeKonfig(game)
  */
 export function afventerAfregningTekst(konfig) {
   if (officielHalvsaeson(konfig)) {
-    return 'Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.';
+    return 'Den officielle tabel er komplet. Pointene skrives på stillingen, så snart puljen er afregnet.';
   }
   return rundeAfventerTekst(konfig);
 }

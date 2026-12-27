@@ -1970,6 +1970,75 @@ describe('afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret
   });
 });
 
+// STEMPLET puljeAfregnetAt — ÉT sted: settlePuljeBets' våde gren, når planen
+// kunne afgøre puljen (QC-rest fra PR1: knappen 🎖️ Afregn puljen stemplede
+// ikke, så advarslen ved Afsluttet stod efter et knaptryk, og udløseren
+// afregnede igen). Kun halvsæson-spillet (officielKampe) stemples.
+describe('settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson)', () => {
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const KONFIG = { poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10, facitKilde: 'officiel', officielKampe: 38, tabelDeling: false };
+  const spil = (played, pulje = KONFIG) => ({
+    status: 'live', teams: navne.map((name) => ({ name })), pulje,
+    standings: navne.map((teamName, i) => ({ rank: i + 1, teamName, played })),
+  });
+  const kampe = [{ id: 'r38-1', round: 38, home: 'H3', away: 'H4', homeGoals: 1, awayGoals: 0 }];
+  const tip = { P1: { championship: ['H1', 'H2', 'H3', 'H4'], relegation: ['H18', 'H19', 'H20'] } };
+
+  it('våd + komplet tabel: afregner OG stempler — det er knappens vej (afregnPuljeNu)', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    const res = await settlePuljeBets(db, FieldValue, 'g1', kampe);
+    expect(res).toEqual({ settled: 1 });
+    expect(db._game.puljeAfregnetAt).toBe('@ts');
+  });
+
+  it('komplet tabel uden ét eneste tip: stempler (intet tilbage at afregne)', async () => {
+    const db = makeDb([], kampe, spil(38), {}, {});
+    expect(await settlePuljeBets(db, FieldValue, 'g1', kampe)).toEqual({ settled: 0 });
+    expect(db._game.puljeAfregnetAt).toBe('@ts');
+  });
+
+  it('tør-kørsel: intet stempel', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    await settlePuljeBets(db, FieldValue, 'g1', kampe, { dryRun: true });
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  // RÆKKEFØLGEN: stemplet er gaten for afregnVedKomplet. Sættes det, før
+  // skrivningen og genberegningen er lykkedes, prøver udløseren aldrig igen —
+  // og pulje-pointene mangler uden et ord (TM-fund: stemplet kunne flyttes op
+  // foran `if (plan.tip.length)` med grøn suite).
+  it('batch.commit kaster: intet puljeAfregnetAt — udløseren prøver igen', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    const aegte = db.batch;
+    db.batch = () => { const b = aegte(); b.commit = async () => { throw new Error('skrivning nede'); }; return b; };
+    await expect(settlePuljeBets(db, FieldValue, 'g1', kampe)).rejects.toThrow('skrivning nede');
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('recalcPlayerTotal kaster EFTER commit: intet puljeAfregnetAt', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    db.runTransaction = async () => { throw new Error('genberegning nede'); };
+    await expect(settlePuljeBets(db, FieldValue, 'g1', kampe)).rejects.toThrow('genberegning nede');
+    // Skrivningen nåede igennem (tippet bærer sine point) — men stemplet ikke.
+    expect(db._pulje.P1.points).toBeDefined();
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('ufuldstændig tabel (37): intet stempel', async () => {
+    const db = makeDb([], kampe, spil(37), { P1: {} }, tip);
+    expect(await settlePuljeBets(db, FieldValue, 'g1', kampe)).toEqual({ settled: 0 });
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('Superligaen (officiel UDEN officielKampe) og Juletabellen (egneKampe): intet stempel', async () => {
+    for (const pulje of [{ poolSize: 4 }, { ...KONFIG, facitKilde: 'egneKampe', officielKampe: undefined }]) {
+      const db = makeDb([], kampe, spil(38, pulje), { P1: {} }, tip);
+      await settlePuljeBets(db, FieldValue, 'g1', kampe);
+      expect(db._game.puljeAfregnetAt, JSON.stringify(pulje)).toBeUndefined();
+    }
+  });
+});
+
 describe('settlePuljeBets — Superligaen er UÆNDRET', () => {
   // Superligaens tilbagefald består: en tabel, der ikke passer med kampene,
   // giver toppen af spillets egne kampe (som altid).
