@@ -865,9 +865,11 @@ async function ligaKopiVedTilmeldingCore(db, FieldValue, {
  * er én enkeltfelt-lighed (kopiId ==), som Firestore indekserer automatisk.
  * Uden afgang læses intet: triggeren kører ved HVER liga-skrivning.
  *
- * KAN IKKE FEJLE TAVST: en fejl logges med spillet, ligaen og hvem der IKKE
- * blev husket (de kan meldes ind igen af næste tryk — tør-kørslen viser dem
- * ved navn), og kastes videre, så funktionskaldet står som fejlet i loggen.
+ * FEJL GIVER INGEN DRIFT-ALARM — kun Cloud Logging: en fejl logges med
+ * spillet, ligaen og hvem der IKKE blev husket («Liga-kopi: afgang IKKE
+ * husket»), og kastes videre, så funktionskaldet står som fejlet. De kan
+ * meldes ind igen af næste tryk, men tør-kørslen viser dem ved navn først
+ * (docs/drift.md, trin 7). Bevidst valgt: samme synlighed som leagueIds-synken.
  * @returns {Promise<{husket:number, kildeId?:string}>}
  */
 async function huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed }) {
