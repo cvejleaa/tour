@@ -259,6 +259,15 @@ PR-teksten, ikke her.
   fejle tavst": hvilken hændelse regner den, og sker den i netop fejl-scenariet?
   Udeblivelse kræver en sweep eller en alarm hos den, der OPRETTER (D9).
 
+- **En idempotent kopi/synk, der tilføjer «de manglende», kan ikke skelne
+  «aldrig kommet med» fra «gået igen»** (forladt liga, fjernet af admin): næste
+  tryk melder dem ind mod deres vilje — og knappen er ofte alarmens remedie.
+  «Anden kørsel skriver 0» beviser det ikke. Spørg: hvad sker efter FORLAD/FJERN?
+  Kræv en husket liste (markøren) over allerede indmeldte.
+- **En alarm, der kun lukkes af en skriv-knap, som kun findes «når der er noget
+  at gøre»,** kan blive ulukkelig (problemet løst ad anden vej, ingen kvittér).
+- **«Tør-kørslen viser HVEM»** — tjek, at svaret bærer navne og ikke kun antal.
+
 ## Data, kilder og målinger
 
 - **En parser, der KASTER på en ukendt statuskode, kaster også på LIVE** — og

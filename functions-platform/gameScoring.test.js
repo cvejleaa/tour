@@ -2003,6 +2003,27 @@ describe('settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson)', (
     expect(db._game.puljeAfregnetAt).toBeUndefined();
   });
 
+  // RÆKKEFØLGEN: stemplet er gaten for afregnVedKomplet. Sættes det, før
+  // skrivningen og genberegningen er lykkedes, prøver udløseren aldrig igen —
+  // og pulje-pointene mangler uden et ord (TM-fund: stemplet kunne flyttes op
+  // foran `if (plan.tip.length)` med grøn suite).
+  it('batch.commit kaster: intet puljeAfregnetAt — udløseren prøver igen', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    const aegte = db.batch;
+    db.batch = () => { const b = aegte(); b.commit = async () => { throw new Error('skrivning nede'); }; return b; };
+    await expect(settlePuljeBets(db, FieldValue, 'g1', kampe)).rejects.toThrow('skrivning nede');
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('recalcPlayerTotal kaster EFTER commit: intet puljeAfregnetAt', async () => {
+    const db = makeDb([], kampe, spil(38), { P1: {} }, tip);
+    db.runTransaction = async () => { throw new Error('genberegning nede'); };
+    await expect(settlePuljeBets(db, FieldValue, 'g1', kampe)).rejects.toThrow('genberegning nede');
+    // Skrivningen nåede igennem (tippet bærer sine point) — men stemplet ikke.
+    expect(db._pulje.P1.points).toBeDefined();
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
   it('ufuldstændig tabel (37): intet stempel', async () => {
     const db = makeDb([], kampe, spil(37), { P1: {} }, tip);
     expect(await settlePuljeBets(db, FieldValue, 'g1', kampe)).toEqual({ settled: 0 });

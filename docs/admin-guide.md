@@ -315,7 +315,7 @@ Vælger du **PL-foråret**, står kortet **🔁 Ligaerne fra Premier League
 - **🔁 Kopiér ligaerne — vis hvad der sker** er en tør-kørsel: den skriver
   intet og viser en tabel med hver efterårsliga, dens ejer, hvad der vil ske
   (Oprettes · Nye medlemmer · Venter på ejeren · Slettet af ejeren — genskabes
-  ikke · Allerede kopieret · Spærret), og hvor mange der meldes ind.
+  ikke · Allerede kopieret), og **hvem** der meldes ind (navnene).
 - Har tør-kørslen noget at gøre, kommer knappen **Opret N og meld M ind**.
   Dialogen siger præcist, hvad der sker: ligaerne får samme navn, ejer og
   invitationskode som i efteråret, og kun spillere, der **selv** har meldt
@@ -328,10 +328,16 @@ Vælger du **PL-foråret**, står kortet **🔁 Ligaerne fra Premier League
   med i kopierne af sine efterårsligaer. Knappen er til dem, der meldte sig
   til, før det var udrullet — og til at reparere: står alarmen **«En ny
   spiller kom ikke med i sine ligaer»** på 🩺 Driftstatus, så tryk knappen.
-  En våd kørsel uden fejl lukker alarmen.
-- En spiller, der har **forladt** foråret og vender tilbage, meldes ikke ind
-  i ligaerne igen af sig selv — hun valgte at gå. Brug knappen eller
-  «Meld ind» ovenfor, hvis hun beder om det.
+  En våd kørsel uden fejl lukker alarmen. Mangler der intet længere (fx
+  fordi du har brugt «Meld ind»), viser tør-kørslen knappen **Luk N
+  alarmer — intet mangler** i stedet.
+- **Ingen meldes ind to gange.** Kopien husker, hvem den har meldt ind. Den,
+  der har forladt en kopieret liga, er fjernet fra den, eller har forladt
+  foråret og er vendt tilbage, meldes ikke ind igen — hverken af sig selv
+  eller af knappen. Brug «Meld ind» ovenfor, hvis hun beder om det.
+- Melder du med «Meld ind» en spiller ind i en forårsliga, som ikke var med i
+  foråret, bliver hun samtidig spiller i foråret — og kommer så også med i
+  kopierne af sine efterårsligaer.
 
 Runbook (hvornår knappen trykkes): docs/drift.md, *PL-foråret*, trin 7.
 

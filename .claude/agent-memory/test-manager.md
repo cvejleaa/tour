@@ -1925,3 +1925,14 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   nulstilles combi-bonussen ved afregningen (0 i stedet for 4, bevist med
   midlertidig test). En test af en afregning skal have bets, så totalens ØVRIGE
   led (combi) har noget at miste — ikke kun pulje-pointene.
+
+- **Et stempel/flag, der er gaten for genforsøg, skal have en test, hvor
+  SKRIVNINGEN fejler** (PL-forår PR2, 15fc82b): `puljeAfregnetAt` kunne flyttes
+  op foran `batch.commit()`/`recalcPlayerTotal` med grøn suite. "Fejl dér
+  stempler intet" fejlede allerede i LÆSNINGEN, og "plan siger nej" rammer før
+  begge. Fælde i egen mutation: flyttes stemplet ind i `if (tip.length)`, dræbes
+  den af "uden tip"-testen, ikke af rækkefølgen. Flyt den UDEN for blokken.
+- **Fejlgrenen i en admin-knap testes sjældent** (samme PR): `skrevet.fejl`
+  ikke-tom blev aldrig kørt gennem `kopierLigaerCore` eller fladen, så alarmen
+  kunne lukkes trods fejl, og delvis fejl kunne vises grønt. Muter altid
+  `if (!fejl.length)` og `fejl.length ? 'err' : 'ok'`.

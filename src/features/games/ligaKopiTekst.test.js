@@ -12,7 +12,9 @@ describe('ligaKopiTekst', () => {
   });
 
   it('tom-tilstanden: ordret — og rådet mod dubletter', () => {
-    expect(ligaKopiTomTekst(FORAAR)).toBe('Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Opret derfor ikke en ny liga med de samme venner; så får I to.');
+    expect(ligaKopiTomTekst(FORAAR)).toBe('Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Vent derfor med at oprette en ny liga med de samme venner, til I ved, om ejeren er med — ellers får I to. Er ejeren ikke med, eller har ejeren slettet ligaen, så opret en ny.');
+    // Ingen blindgyde: et forbud uden udvej ville lade spilleren vente forgæves.
+    expect(ligaKopiTomTekst(FORAAR)).not.toMatch(/Opret derfor ikke/);
   });
 
   it('uden evnen: ingen tekst — også når saesonDel er forår (gaten er forgaenger, ikke sæsonen)', () => {

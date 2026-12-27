@@ -37,11 +37,13 @@ function dato(ms) {
 export const KOPI_STATUS_TEKST = {
   opret: 'Oprettes',
   tilfoej: 'Nye medlemmer',
-  'venter-paa-ejer': 'Venter på ejeren — han er ikke med i spillet endnu',
+  'venter-paa-ejer': 'Venter på ejeren — ejeren er ikke med i spillet endnu',
   'slettet-af-ejer': 'Slettet af ejeren — genskabes ikke',
   uaendret: 'Allerede kopieret — intet at gøre',
-  optaget: 'Spærret — en anden liga har kopiens id; røres ikke',
 };
+
+/** «1 alarm» / «2 alarmer». */
+const alarmOrd = (n) => `${n} ${n === 1 ? 'alarm' : 'alarmer'}`;
 
 /**
  * Bekræftelsen før den VÅDE kørsel. Siger præcis, hvad der sker — og hvad der
@@ -55,14 +57,27 @@ export function kopiBekraeftelse({ kildeNavn, spilNavn, opretter, melderInd }) {
     + `Kun spillere, der selv har meldt sig til ${spilNavn}, og som stod i ligaen i ${kildeNavn}, kommer med.\n\n`
     + 'De nye medlemmer kan se ALLE ligaens tips i spillet — og ligaen kan se deres.\n\n'
     + 'Ingen meldes ind i selve spillet, og der sendes ingen mails. '
-    + 'En liga, hvis ejer ikke er med endnu, venter. En liga, ejeren har slettet, genskabes ikke.';
+    + 'En liga, hvis ejer ikke er med endnu, venter. En liga, ejeren har slettet, genskabes ikke. '
+    + 'Den, der har forladt en kopieret liga eller er fjernet fra den, meldes ikke ind igen.';
+}
+
+/**
+ * Bekræftelsen, når intet mangler, men triggerens alarmer står åbne: den våde
+ * kørsel er det, der lukker dem (QC: uden denne vej stod de for evigt, for
+ * skriv-knappen fandtes kun med noget at gøre, og alarmen kræver ingen
+ * kvittering).
+ */
+export function lukBekraeftelse({ aabneAlarmer }) {
+  return `Intet mangler i ligaerne lige nu. Luk ${alarmOrd(aabneAlarmer)} om ligaerne i 🩺 Drift?\n\n`
+    + 'Kørslen regner planen igen på serveren og skriver kun, hvis der er kommet noget til siden tør-kørslen.';
 }
 
 /**
  * «🔁 Kopiér ligaerne» — kun når spillet har en forgænger (harLigaKopi, den
  * delte helper — samme gate som serveren). Tør først: tabellen viser pr. liga
- * ejer, status og hvor mange der meldes ind. Skriv-knappen findes først efter
- * en tør-kørsel med noget at gøre; bagefter hentes listen igen.
+ * ejer, status og HVEM der meldes ind. Skriv-knappen findes først efter en
+ * tør-kørsel med noget at gøre — eller med åbne ligaKopi-alarmer, som kun den
+ * våde kørsel lukker; bagefter hentes listen igen.
  */
 function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
   const [busy, setBusy] = useState(false);
@@ -85,7 +100,9 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
         text: d.ligaer.length === 0
           ? `Der er ingen ligaer i ${d.kilde.navn}.`
           : d.opretter + d.melderInd === 0
-            ? 'Tør-kørsel: intet at gøre lige nu.'
+            ? (d.aabneAlarmer > 0
+              ? `Tør-kørsel: intet mangler i ligaerne, men ${alarmOrd(d.aabneAlarmer)} om ligaerne står åbne i 🩺 Drift. Luk dem her.`
+              : 'Tør-kørsel: intet at gøre lige nu.')
             : `Tør-kørsel: ${d.opretter} ${d.opretter === 1 ? 'liga oprettes' : 'ligaer oprettes'}, og ${d.melderInd} ${d.melderInd === 1 ? 'spiller meldes' : 'spillere meldes'} ind. Intet er skrevet endnu.`,
       });
     }
@@ -93,10 +110,12 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
   }
 
   async function skriv() {
-    const ok = window.confirm(kopiBekraeftelse({
-      kildeNavn: plan.kilde.navn, spilNavn: game.name || game.id,
-      opretter: plan.opretter, melderInd: plan.melderInd,
-    }));
+    const ok = window.confirm(harNogetAtGoere
+      ? kopiBekraeftelse({
+        kildeNavn: plan.kilde.navn, spilNavn: game.name || game.id,
+        opretter: plan.opretter, melderInd: plan.melderInd,
+      })
+      : lukBekraeftelse({ aabneAlarmer: plan.aabneAlarmer }));
     if (!ok) return;
     setBusy(true); setMsg(null);
     const r = await callKopierLigaer({ gameId: game.id, dryRun: false });
@@ -105,10 +124,12 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
     else {
       const s = r.data.skrevet || { oprettet: 0, meldtInd: 0, fejl: [] };
       const fejl = s.fejl || [];
+      const lukket = Number(r.data.lukkedeAlarmer) || 0;
       setMsg({
         kind: fejl.length ? 'err' : 'ok',
         text: `${s.oprettet} ${s.oprettet === 1 ? 'liga oprettet' : 'ligaer oprettet'}, ${s.meldtInd} ${s.meldtInd === 1 ? 'spiller' : 'spillere'} meldt ind.`
-          + (fejl.length ? ` Fejlede: ${fejl.map((f) => `${f.navn} (${f.besked})`).join('; ')}. Tryk «vis hvad der sker» igen.` : ''),
+          + (fejl.length ? ` Fejlede: ${fejl.map((f) => `${f.navn} (${f.besked})`).join('; ')}. Tryk «vis hvad der sker» igen.` : '')
+          + (lukket ? ` ${alarmOrd(lukket)} om ligaerne lukket i 🩺 Drift.` : ''),
       });
       setPlan(null);
       await onSkrevet();
@@ -116,7 +137,8 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
     setBusy(false);
   }
 
-  const harNogetAtGoere = plan && plan.opretter + plan.melderInd > 0;
+  const harNogetAtGoere = !!plan && plan.opretter + plan.melderInd > 0;
+  const kunAlarmer = !!plan && !harNogetAtGoere && plan.aabneAlarmer > 0;
   return (
     <div className="card mb-2" data-testid="liga-kopi">
       <h3 className="card__title">🔁 Ligaerne fra {kildeNavn}</h3>
@@ -134,6 +156,11 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
         {harNogetAtGoere && (
           <button type="button" className="btn btn--sm" onClick={skriv} disabled={busy}>
             Opret {plan.opretter} og meld {plan.melderInd} ind
+          </button>
+        )}
+        {kunAlarmer && (
+          <button type="button" className="btn btn--sm" onClick={skriv} disabled={busy}>
+            Luk {alarmOrd(plan.aabneAlarmer)} — intet mangler
           </button>
         )}
         {msg && (
@@ -156,7 +183,9 @@ function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
                 <td>{l.navn || '(uden navn)'}</td>
                 <td>{l.ejer?.navn}</td>
                 <td>{KOPI_STATUS_TEKST[l.status] || l.status}</td>
-                <td>{l.status === 'opret' || l.status === 'tilfoej' ? l.meldesInd : '—'}</td>
+                {/* NAVNENE, ikke et antal: tør-kørslen er kontroltrinnet før
+                    skrivningen, og alarmen lover, at den viser hvem (QC). */}
+                <td>{(l.status === 'opret' || l.status === 'tilfoej') && l.nye?.length ? l.nye.join(', ') : '—'}</td>
               </tr>
             ))}
           </tbody>

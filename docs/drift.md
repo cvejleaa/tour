@@ -159,8 +159,8 @@ bindende:
    valgt → **🔁 Kopiér ligaerne — vis hvad der sker**). Tryk **én gang lige
    efter, at functions med liga-kopien er udrullet** — den bagfylder alle,
    der meldte sig til foråret, før triggeren fandtes. Tør-kørslen er
-   standard og skriver intet; den viser pr. liga ejer, status og hvor mange
-   der meldes ind. Skriv-knappen («Opret N og meld M ind») findes først
+   standard og skriver intet; den viser pr. liga ejer, status og navnene på
+   dem, der meldes ind. Skriv-knappen («Opret N og meld M ind») findes først
    efter en tør-kørsel med noget at gøre, og klikket er en
    produktionsskrivning: **ejerens ja først**.
    - Hvad den gør: hver efterårsliga, hvis **ejer er med i foråret**, får en
@@ -174,15 +174,22 @@ bindende:
    - **Fejler den automatiske indmelding**, står alarmen «En ny spiller kom
      ikke med i sine ligaer» på 🩺 Driftstatus (og i alarm-mailen). Tryk så
      knappen igen: tør-kørslen viser, hvem der mangler, og en våd kørsel uden
-     fejl lukker alarmen.
+     fejl lukker alarmen. Mangler der intet længere, hedder skriv-knappen
+     **Luk N alarmer — intet mangler**; den lukker dem.
    - Status i tabellen: **Oprettes**, **Nye medlemmer**, **Venter på
      ejeren** (ejeren er ikke med endnu — kopien kommer, når han melder sig
      til), **Slettet af ejeren — genskabes ikke** (markøren i
-     `games/pl2627-foraar/ligaKopier` husker, at den var kopieret), **Allerede
-     kopieret**, og **Spærret** (en anden liga har kopiens id — den røres
-     ikke; sig til udvikleren).
+     `games/pl2627-foraar/ligaKopier` husker, at den var kopieret), og
+     **Allerede kopieret**.
    - Knappen kan trykkes igen når som helst; anden kørsel skriver intet, hvis
-     der intet mangler.
+     der intet mangler. Den melder **aldrig** en ind igen, som en kopi
+     allerede har haft med (markøren husker det i `tilbudt`): den, der har
+     forladt en kopi eller er fjernet, kommer kun tilbage med ligakoden eller
+     «Meld ind».
+   - **Tryk igen efter de første dages tilmeldinger** (tør først). Melder et
+     medlem sig til i præcis det øjeblik, ejerens egen tilmelding er ved at
+     oprette kopien, kan hun blive sprunget over uden alarm; tør-kørslen
+     viser hende, og den våde kørsel melder hende ind.
 
 ## Seed et nyt fodbold-spil
 

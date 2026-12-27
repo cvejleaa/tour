@@ -390,6 +390,26 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
+- **Forhåndsplantning under et FORUDSIGELIGT liga-id (liga-kopien, PR2 15fc82b, 2026-12-27 —
+  BEKRÆFTET i emulator, BLOKERENDE).** Kopien oprettes som `games/{forår}/leagues/kopi_{kildeLigaId}`.
+  Create-reglen (firestore.rules ~1208) tillader et vilkårligt doc-id, og subcollections OVERLEVER
+  slet af forælderen. Kæde: medlem A af kildeliga L (kender L fra sit eget `leagueIds`) er aktiv
+  i foråret → opretter `kopi_L` som ejer → opretter N spørgsmål à 100 p (`facit: null` ved create,
+  ellers fejler svar-reglen på `.facit`), svarer, sætter facit → sletter `kopi_L`. Knappen/triggeren
+  ser kun forælder-dokumentet (findes ikke → «opret») og opretter kopien OVEN PÅ de forældreløse
+  `questions`/`questionAnswers`/`messages`. Målt: B læser 3 afgjorte spørgsmål + A's svar;
+  `leagueQuestionPointsByUid` → A +300 (ingen createdBy-filter); kan hverken besvares eller slettes
+  (afgjort). Ubegrænset (intet loft på antal spørgsmål). Rettelse: tilfældigt kopi-id
+  (`leagues.doc()`) gemt i markøren — markøren er nøglen alligevel; fjerner også «optaget»-sporet.
+  GENERELT: ethvert server-skabt dokument med et id, en klient kan forudsige OG selv må oprette,
+  arver hvad klienten plantede i subcollections. Script: scratchpad sec-kopi/poc.cjs.
+- **Liga-kopiens knap melder den ind IGEN, der har forladt kopien (PR2 15fc82b, BEKRÆFTET).**
+  `ligaKopiPlan` «tilfoej» = kilde ∩ aktive ∖ afviste ∖ kopiens nuværende medlemmer — intet
+  husker, hvem der allerede er tilbudt. B forlader `kopi_L` (regel: fjern mig) → næste våde
+  knaptryk (runbook/alarm siger «tryk») melder B ind igen. Samme for admin-fjernelse via
+  `saetLigaMedlem` og for tilbagevenden fra forladt. Rettelse: `tilbudt`-liste i markøren
+  (arrayUnion i samme skrivning), trækkes fra i planen.
+
 - **Fælles navn (users.displayName) er fri klient-skrivning → navne-omvending og
   homoglyf-forfalskning (ÅBENT pr. 7da8bfd / #264; plan-gennemgang 2026-12-26).**
   (1) displayName = andens kaldenavn → skelnDubletter sætter parentes på OFFERET.
@@ -1046,6 +1066,14 @@
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
+- **Liga-kopien (PR2 15fc82b, 2026-12-27, emulator + ægte kerner):** `ligaKopier/*` lukket for
+  spiller OG admin-klient (læs+skriv); medlem kan ikke skrive fremmede ind i kopien; kan ikke
+  genskabe en eksisterende `kopi_L`; `kopierLigaerCore` afviser player, liga-ejer, pending,
+  rejected og ukendt uid (not-admin/not-approved) før kilde-læsning; afvist (R) i kilden kommer
+  ikke med; triggeren for et almindeligt medlem opretter aldrig kopien (kun ejeren), opretter
+  aldrig players-dokumenter, og spil uden `forgaenger` koster 1 læsning. Ingen løkke:
+  playerLeagues.js gør kun `update` på players.
+
 - **Navne-forsøgsloftet efter fa620b4 (2026-12-26, ægte callables + REST):** nulstilling
   via users-felt virker ikke længere (loftet holder efter klient-oprettet
   `users.navneForsoeg`); klient kan hverken læse/oprette/patche/slette `navneForsoeg/{uid}`;
@@ -1251,6 +1279,11 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **Liga-kopien, læk (PR2 15fc82b):** tør-svaret indeholder ikke `code` (regex på JSON);
+  logs har kun ids (`maal=uid af=uid`) — kun alarm-teksten bærer liganavne, og postbud.js
+  escaper `besked`. Invitationens `ligaTekst` er statisk HTML. Kilden læses af spil-dokumentet
+  (`forgaenger`), aldrig af kaldet; ejeren kan ikke ændre kildens memberUids/ownerUid/code.
 
 - **Reservation efter ø/å-fold (fa620b4):** afviser Runde-Bøtten/RUNDE-BØTTEN/Rundebøtten/
   Runde Bøt/Bøt/Bøtten/Rundens Bøtte/Ådmin/Ädmin/Runde-Bǿtten/Fælles-Navn/FÆLLES NAVN;
@@ -2446,6 +2479,11 @@
   injicere et forbudt felt i `skriv` (spy/stub), ikke i kilde-JSON'en.
 
 ## Faste faldgruber i dette repo (vedligeholdes her)
+
+- **Et deterministisk dokument-id, som klienter selv må oprette, er en plante-flade.** Firestore
+  sletter ikke subcollections med forælderen. Spørg ved hvert `doc("prefix_" + x)`, der skabes af
+  serveren: kan en klient oprette samme id FØR, plante børn og slette igen? (liga-kopien, PR2.)
+  Et «ikke-eksisterende» forælder-dokument beviser intet om dets subcollections.
 
 - **En validator, der TRIMMER, mens læseren sammenligner RÅT, er en evne-gate, der lyver.**
   grupperFejl trimmede `navn` (' A' godkendt), grupperOversigt slog op med `x.navn === b` → TypeError i

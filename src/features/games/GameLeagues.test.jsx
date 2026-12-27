@@ -248,7 +248,7 @@ describe('GameLeagues — tom-tilstand og liga-kopien', () => {
     vis({ id: 'pl2627-foraar', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' });
     expect(screen.getByText('Du er ikke med i nogen ligaer endnu.')).toBeInTheDocument();
     expect(screen.getByTestId('liga-kopi-loefte').textContent).toBe(
-      'Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Opret derfor ikke en ny liga med de samme venner; så får I to.',
+      'Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Vent derfor med at oprette en ny liga med de samme venner, til I ved, om ejeren er med — ellers får I to. Er ejeren ikke med, eller har ejeren slettet ligaen, så opret en ny.',
     );
   });
 
