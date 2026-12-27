@@ -23,7 +23,7 @@ import { useVisibleGameStandings } from '../games/useVisibleGameStandings';
 import { ligaRanking } from '../games/gameStandings';
 import { ligaPointFor, harRundeVektor, vektorStemmer } from '../../lib/ligaPoint';
 import { fetchLegacyResults } from './legacyResults';
-import { lavQuiz } from './quiz';
+import { lavQuiz, aktivtSpil } from './quiz';
 import { faellesNavnAf } from '../../lib/spilNavn';
 
 const BOGSTAVER = ['A', 'B', 'C', 'D'];
@@ -167,9 +167,10 @@ export default function QuizTab() {
   // Tæller pr. tryk: et nyt tryk på samme liga skal hente forfra (ny key).
   const [koersel, setKoersel] = useState(0);
 
-  // De to levende fodboldspil: Superligaen og Premier League (ikke afsluttede).
-  const slId = games.find((g) => g.id.startsWith('superliga') && g.status !== 'finished')?.id ?? null;
-  const plId = games.find((g) => g.id.startsWith('pl') && g.status !== 'finished')?.id ?? null;
+  // De to levende fodboldspil: Superligaen og Premier League (ikke afsluttede;
+  // PL-efteråret før PL-foråret — aktivtSpil).
+  const slId = aktivtSpil(games, 'superliga');
+  const plId = aktivtSpil(games, 'pl');
 
   // Nulstil i HANDLINGEN, ikke i en effekt: børnenes effekter kører før
   // forælderens, så en nulstilling her i en effekt ville slette det, et barn

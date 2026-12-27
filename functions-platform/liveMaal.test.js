@@ -377,15 +377,20 @@ describe('syncLiveMaalCore — målscorere for kampe i gang', () => {
     // Et budget-tjek i toppen af løkken kan ikke afbryde et await: loftet pr.
     // spil er budget + KALD_TIMEOUT_MS. Første udgave gav 60 s ved to spil
     // og 70 s ved tre — præcis timeouten og over (Security målte).
-    expect(LIVE_TIMEOUT_S).toBe(60);
+    // PL-FORÅRET gjorde live-spillene til TRE (SL, PL-efterår, PL-forår).
+    // Med den gamle timeout på 60 s gav det budget (60.000 − 30.000 − 5.000)/3
+    // = 8.333 → gulvet 10.000, og loftet 3 × (10.000 + 10.000) = 60.000 >
+    // 55.000: RØDT. Med 75 s: (75.000 − 30.000 − 5.000)/3 = 13.333, loft
+    // 3 × 23.333 = 69.999 ≤ 70.000. Begge tal står her, så et bånd, der rummer
+    // dem begge, ikke kan sniges ind.
+    expect(LIVE_TIMEOUT_S).toBe(75);
     expect(KALD_TIMEOUT_MS).toBe(10000);
     // Kun spil MED livescore kører jobbet — de tælles, ikke hele SYNCED_GAMES
-    // (Dame-EM har ingen livescore). Med 3 synkede spil og 2 live-spil gav
-    // den gamle tælling 3 × (11.666 + 10.000) = 65 s > 55 s: rød for et spil,
-    // der aldrig kører. Den nye: 2 × (17.500 + 10.000) = 55 s.
+    // (Dame-EM har ingen livescore).
     const liveSpil = SYNCED_GAMES.filter((g) => g.livescore).length;
+    expect(liveSpil).toBe(3);
     expect(LIVE_SPIL).toBe(liveSpil);
-    expect(LIVE_BUDGET_MS).toBe(17500);
+    expect(LIVE_BUDGET_MS).toBe(13333);
     const loft = liveSpil * (LIVE_BUDGET_MS + KALD_TIMEOUT_MS);
     expect(loft).toBeLessThanOrEqual(LIVE_TIMEOUT_S * 1000 - 5000);
     // Og ikke degenereret: der er tid til mindst ét kald pr. spil. Gulvet i

@@ -34,6 +34,16 @@ import { dirname, join } from 'path';
 
 const require = createRequire(import.meta.url);
 const { PROVIDERS, SYNCED_GAMES, matchDocId } = require('../functions-platform/syncProviders');
+// ÉN KØRSEL PR. KILDE. PL-efteråret og PL-foråret læser samme pulselive-feed
+// (competition 8, season 2026); uden denne linje blev hver PL-kamp talt TO
+// gange i «begge spil samlet». Den første post (efteråret) beholdes.
+const sete = new Set();
+const KILDER = SYNCED_GAMES.filter((g) => {
+  const noegle = `${g.provider}:${JSON.stringify(g.sync)}`;
+  if (sete.has(noegle)) return false;
+  sete.add(noegle);
+  return true;
+});
 
 const HER = dirname(fileURLToPath(import.meta.url));
 const tal = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -139,7 +149,7 @@ function rapportér(navn, { raekker, faerdige, ukendte, udenXg }) {
 
 async function main() {
   console.log(`Målt: ${new Date().toISOString()}`);
-  for (const g of SYNCED_GAMES) {
+  for (const g of KILDER) {
     rapportér(g.gameId, await hentSpil(g));
   }
 }

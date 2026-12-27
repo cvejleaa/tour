@@ -21,6 +21,50 @@ const koer = (ref, teams, skriv) => koerTeamsOnly({
   gameRef: ref, teams, skriv, serverTimestamp: 'NU',
 });
 
+// Med kampene: elo-undtagelsen (teamsVagt/eloKanAendres) læser spillets
+// matches-subcollection. Navnet skal RAMME.
+const fakeRefMedKampe = (teams, kampe) => {
+  const ref = fakeRef(teams);
+  ref.laest = 0;
+  ref.collection = (navn) => {
+    if (navn !== 'matches') throw new Error(`uventet subcollection ${navn}`);
+    return { get: async () => { ref.laest += 1; return { docs: kampe.map((k) => ({ data: () => k })) }; } };
+  };
+  return ref;
+};
+
+describe('koerTeamsOnly — elo før spillets første kickoff (PL-foråret)', () => {
+  const NU = Date.UTC(2026, 11, 31, 12);
+  const FOERSTE = { toMillis: () => Date.UTC(2027, 0, 1, 20) };
+
+  it('SKRIVER en ændret elo, når ingen kamp er sparket i gang — og beder om Ompris', async () => {
+    const ref = fakeRefMedKampe([{ ...rfc, elo: 1502 }, ...andre], [{ kickoff: FOERSTE }, { kickoff: FOERSTE }]);
+    const log = [];
+    const r = await koerTeamsOnly({ gameRef: ref, teams: [rfc, ...andre], skriv: true, serverTimestamp: 'NU', nowMs: NU, log: (x) => log.push(x) });
+    expect(r.grund).toBe('skrevet');
+    expect(ref.kald).toHaveLength(1);
+    expect(ref.kald[0].data.teams[0].elo).toBe(1472);
+    // KUN teams og updatedAt — eloCurrent/odds rører Ompris bagefter.
+    expect(Object.keys(ref.kald[0].data).sort()).toEqual(['teams', 'updatedAt']);
+    expect(log.join('\n')).toContain('tilladt, fordi ingen af spillets 2 kampe er sparket i gang');
+    expect(log.join('\n')).toContain('💰 Ompris');
+  });
+
+  it('KASTER og skriver INTET, når én kamp er sparket i gang', async () => {
+    const ref = fakeRefMedKampe([{ ...rfc, elo: 1502 }, ...andre], [{ kickoff: FOERSTE }, { kickoff: { toMillis: () => NU - 1 } }]);
+    await expect(koerTeamsOnly({ gameRef: ref, teams: [rfc, ...andre], skriv: true, serverTimestamp: 'NU', nowMs: NU }))
+      .rejects.toThrow(/rører point/);
+    expect(ref.kald).toHaveLength(0);
+  });
+
+  it('læser kun kampene, når elo faktisk ændres (en farveændring koster ingen læsning)', async () => {
+    const ref = fakeRefMedKampe([rfc, ...andre], [{ kickoff: FOERSTE }]);
+    await koerTeamsOnly({ gameRef: ref, teams: [{ ...rfc, thirdColor: '#FC8033' }, ...andre], skriv: true, serverTimestamp: 'NU', nowMs: NU });
+    expect(ref.laest).toBe(0);
+    expect(ref.kald).toHaveLength(1);
+  });
+});
+
 describe('koerTeamsOnly', () => {
   it('SKRIVER IKKE i en tør-kørsel, selv når ændringen er lovlig', () => {
     const ref = fakeRef([rfc, ...andre]);

@@ -32,6 +32,16 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { PROVIDERS, SYNCED_GAMES } = require('../functions-platform/syncProviders');
+// ÉN KØRSEL PR. KILDE. PL-efteråret og PL-foråret læser samme pulselive-feed
+// (competition 8, season 2026); uden denne linje blev hver PL-kamp talt TO
+// gange i «begge spil samlet». Den første post (efteråret) beholdes.
+const sete = new Set();
+const KILDER = SYNCED_GAMES.filter((g) => {
+  const noegle = `${g.provider}:${JSON.stringify(g.sync)}`;
+  if (sete.has(noegle)) return false;
+  sete.add(noegle);
+  return true;
+});
 
 /** Hvilken provider hører spillet til? Samme opslag som serveren laver. */
 function providerFor(g) {
@@ -185,7 +195,7 @@ async function main() {
   console.log(`Målt: ${new Date().toISOString()}`);
   const alle = [];
   const perSpil = new Map();
-  for (const g of SYNCED_GAMES) {
+  for (const g of KILDER) {
     const { raekker, faerdige, bortfaldet } = await hentSpil(g);
     perSpil.set(g.gameId, raekker);
     if (bortfaldet) {
@@ -200,7 +210,7 @@ async function main() {
   // (superliga.dk mod Opta/Pulselive) kan have hver sin skala. Et samlet
   // gennemsnit kan skjule, at den ene kilde opfører sig anderledes — samme
   // fælde som DRAW_BASE: et gennemsnit kan ikke se kurvens form.
-  for (const g of SYNCED_GAMES) {
+  for (const g of KILDER) {
     const kun = perSpil.get(g.gameId) || [];
     if (kun.length) baandtabel(g.gameId, kun);
   }

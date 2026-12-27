@@ -41,12 +41,13 @@ export function landeflagLinje(teams, nuvaerende) {
  * @param {boolean} o.skriv                         --skriv
  * @param {*} o.serverTimestamp                     FieldValue.serverTimestamp()
  * @param {(s:string)=>void} [o.log]
+ * @param {number} [o.nowMs]  «nu» for elo-undtagelsen (teamsVagt)
  * @returns {Promise<{skrevet:boolean, plan:object, vagt:object, ov:object, grund:string}>}
  *   `grund` er maskinlæsbar: 'skrevet' | 'toerkoersel' | 'blokeret' | 'uaendret'
  * @throws hvis spillet ikke findes, eller hvis vagten afviser under --skriv
  */
 export async function koerTeamsOnly({
-  gameRef, teams, skriv, serverTimestamp, log = () => {},
+  gameRef, teams, skriv, serverTimestamp, log = () => {}, nowMs = Date.now(),
 }) {
   const snap = await gameRef.get();
   if (!snap.exists) throw new Error(`${gameRef.id ?? 'spillet'} findes ikke — seed spillet først.`);
@@ -108,7 +109,18 @@ export async function koerTeamsOnly({
   // skrives — alt eller intet, så «31 af 32» er ingen flag nogen steder.
   log(`  landeflag     : ${landeflagLinje(teams, nuvaerende)}`);
 
-  const vagt = teamsVagt(plan);
+  // Spillets kampe — kun til elo-undtagelsen (teamsVagt: elo må ændres, så
+  // længe ingen kamp er sparket i gang). Kan de ikke læses, er svaret nej.
+  let kampe = null;
+  if (plan.aendringer.some((a) => a.felt === 'elo') && typeof gameRef.collection === 'function') {
+    const ms = await gameRef.collection('matches').get();
+    kampe = ms.docs.map((d) => d.data());
+  }
+  const vagt = teamsVagt(plan, { kampe, nowMs });
+  if (vagt.eloTilladt) {
+    log(`\n  elo ændres for ${plan.aendringer.filter((a) => a.felt === 'elo').length} hold — tilladt, fordi ingen af spillets ${kampe.length} kampe er sparket i gang.`);
+    log('  Tryk 💰 Ompris (Admin → 🗓️ Spil-tidsplan) bagefter: de seedede kampe er priset af de gamle tal.');
+  }
   const uaendret = !plan.aendringer.length && !plan.tilfoejede.length
     && !plan.forsvundne.length && !plan.dubletter.length && !plan.omrokeret;
 

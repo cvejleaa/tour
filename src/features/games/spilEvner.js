@@ -84,7 +84,7 @@ export const LIVE_KAMPUR_PROVIDERE = new Set(['ehf']);
 // Mangler et spil her, mister det BÅDE sit Drift-kort OG sin manuelle
 // "⚽ Synk kampdetaljer nu"-knap — altså bliver en tavst fejlende synk
 // usynlig, og en rettelse i parsningen kan ikke prøves af med vilje.
-export const KAMPDETALJE_SPIL = new Set(['superliga2627', 'pl2627-efteraar']);
+export const KAMPDETALJE_SPIL = new Set(['superliga2627', 'pl2627-efteraar', 'pl2627-foraar']);
 
 // Spil, hvis NÆSTE FASES KAMPE kan HENTES fra kilden (📥-panelets
 // «📋 Hent fra …», Admin → 🗓️ Spil-tidsplan) — spil-id → kildens navn på

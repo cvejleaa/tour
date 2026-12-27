@@ -1911,3 +1911,17 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   gang** (PR-B fa620b4, `reserveretPrOrd` ø→o): `/ø/g` → `/ø/` overlevede.
   Fixture med to forekomster: «Øst-Rundebøtten». Kør også baseline for
   rules-emulatoren, før røde rules-mutanter tælles som dræbt.
+
+- **Injicerbar afhængighed (`opts.afregn || (async () => …)`), hvor alle
+  succes-tests injicerer.** Standard-vejen (den produktionen kører) var kun
+  testet på FEJL (kaster/plan-nej): `return settlePuljeBets(...)` → `return plan`
+  overlevede begge suiter — spillet stemples `puljeAfregnetAt` uden at nogen får
+  point (PL-foråret PR1, `superligaSync.afregnVedKomplet`, 27/12 2026). Tjek:
+  findes der en SUCCES-test uden injektion, der asserterer de skrevne point?
+- **Tidsbomber:** kør suiten med forskudt `Date` (lille setupFile i egen
+  worktree, fx +6 mdr.) når en ændring bærer datoer tæt på i dag.
+- **Opfølgning 0f1d29a (PL-foråret):** standard-vejen fik en succes-test, men
+  uden bets i fixturet: `matches = []` i `afregnVedKomplet` overlever, og så
+  nulstilles combi-bonussen ved afregningen (0 i stedet for 4, bevist med
+  midlertidig test). En test af en afregning skal have bets, så totalens ØVRIGE
+  led (combi) har noget at miste — ikke kun pulje-pointene.

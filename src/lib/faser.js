@@ -312,6 +312,18 @@ export function rundeOrdene(game) {
 }
 
 /**
+ * HVORNÅR PULJEN BLEV TIPPET, som et led efter «før»: «runde 20», når spillet
+ * har en deadline-runde efter sin første (puljeLockRound > 1 — PL-foråret
+ * lukker ved runde 20, efteråret ved runde 3), ellers «sæsonen» /
+ * «turneringen». Liga-dialogen og guiden sagde før altid «før sæsonen» — og
+ * det er forkert for et spil, hvis pulje lukker i runde 20.
+ */
+export function puljeTippetFoer(game) {
+  const r = game?.puljeLockRound;
+  return Number.isInteger(r) && r > 1 ? rundeOrd(game, r) : rundeOrdene(game).saesonen;
+}
+
+/**
  * Har turneringen knockout-faser? Til tekster, der gælder HELE spillet
  * (invitationen, guiden) — en enkelt kamp spørger erKnockout(game, round).
  */

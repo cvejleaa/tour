@@ -43,6 +43,9 @@ const SHAPES = {
 const FORVENTET_SYNC = {
   superliga2627: { provider: 'superliga', seasonId: 35802, tournamentId: 46, stageId: 935487 },
   'pl2627-efteraar': { provider: 'pulselive', competitionId: 8, season: 2026 },
+  // PL-foråret: SAMME feed som efteråret — runde 19-38 vælges af kampene,
+  // ikke af sync (seed-filer.mjs' interval).
+  'pl2627-foraar': { provider: 'pulselive', competitionId: 8, season: 2026 },
   // Dame-EM: EHF's ticker fra 3/12 2026 (før: Highlightly, liga 113967).
   'hem2026-damer': { provider: 'ehf', knockoutFraRunde: 15 },
 };
@@ -54,7 +57,7 @@ describe('spil-listen', () => {
   // players, bets, leagues og matches hænger alle under games/{gameId}/.
   it('har præcis de spil-id\'er, platformen kender', () => {
     expect(GAMES.map((g) => g.id)).toEqual([
-      'vm2026', 'tour2026', 'superliga2627', 'pl2627-efteraar', 'hvm2027', 'hem2026-damer',
+      'vm2026', 'tour2026', 'superliga2627', 'pl2627-efteraar', 'hvm2027', 'hem2026-damer', 'pl2627-foraar',
     ]);
   });
 
@@ -107,6 +110,24 @@ describe('spil-listen', () => {
     // 'finished', ville påmindelserne aldrig starte, og spillet ville bære en
     // usand etiket.
     expect(pl.status).toBe('open');
+  });
+
+  // PL-FORÅRET: skjult og åbent som efteråret — afsløres efter gennemgangen.
+  // order 7: efter alle eksisterende, så efteråret står først, til det er
+  // afsluttet. forgaenger/saesonDel er DATA, som invitationen, guiden og
+  // Runde-Botten læser (ikke navnet).
+  it('opretter PL-foråret skjult, åbent, som fortsættelsen af efteråret', () => {
+    const f = GAMES.find((g) => g.id === 'pl2627-foraar');
+    expect(f).toMatchObject({
+      type: 'football', status: 'open', joinable: false, season: '2026-27', order: 7,
+      saesonDel: 'foraar', forgaenger: 'pl2627-efteraar',
+    });
+    expect(GAMES.find((g) => g.id === 'pl2627-efteraar').saesonDel).toBe('efteraar');
+    // saesonDel og forgaenger kun på de to PL-spil.
+    expect(GAMES.filter((g) => g.saesonDel).map((g) => g.id).sort()).toEqual(['pl2627-efteraar', 'pl2627-foraar']);
+    expect(GAMES.filter((g) => g.forgaenger).map((g) => g.id)).toEqual(['pl2627-foraar']);
+    // forgaenger peger på et spil, der findes.
+    expect(GAMES.some((g) => g.id === f.forgaenger)).toBe(true);
   });
 
   // Håndbold-VM oprettes skjult af samme grund: seedGames skriver spillet,
@@ -210,9 +231,35 @@ describe('sync — hvor facit hentes fra', () => {
 describe('pulje — sæson-spørgsmålene pr. spil (#8)', () => {
   // Feltets TILSTEDEVÆRELSE er signalet. GamePage.faneVises læser det, og
   // settlePuljeBets afviser at afregne uden det.
-  it('findes på Superligaen, PL-efteråret, Håndbold-VM og dame-EM — og ingen andre', () => {
+  // UDVIDET BEVIDST 27/12 2026: PL-foråret (🏁 Sluttabellen).
+  it('findes på Superligaen, begge PL-spil, Håndbold-VM og dame-EM — og ingen andre', () => {
     expect(GAMES.filter((g) => g.pulje).map((g) => g.id).sort())
-      .toEqual(['hem2026-damer', 'hvm2027', 'pl2627-efteraar', 'superliga2627']);
+      .toEqual(['hem2026-damer', 'hvm2027', 'pl2627-efteraar', 'pl2627-foraar', 'superliga2627']);
+  });
+
+  // Planens tillæg, ordret: officiel tabel efter alle 38 runder (officielKampe),
+  // top 4 + bund 3, deadline første kamp i runde 20 — og maksStartRunde 20,
+  // så ligaer fra forårets start til og med runde 20 får puljen.
+  it('PL-foråret: 🏁 Sluttabellen — den LITERALE form', () => {
+    const f = GAMES.find((g) => g.id === 'pl2627-foraar');
+    expect(f.pulje).toEqual({
+      poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10,
+      facitKilde: 'officiel', officielKampe: 38, tabelDeling: false, maksStartRunde: 20,
+      labels: {
+        overskrift: '🏁 Sluttabellen',
+        top: 'top 4, når sæsonen slutter',
+        ned: 'nedrykningszonen, når sæsonen slutter',
+        facit: 'den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med',
+      },
+    });
+    expect(f.puljeLockRound).toBe(20);
+    expect('puljeLockAt' in f).toBe(false);
+  });
+
+  // officielKampe KUN på foråret: uden feltet er SL og Juletabellen byte for
+  // byte som før (tilbagefaldet for SL, egne kampe for Juletabellen).
+  it('officielKampe står kun på PL-foråret', () => {
+    expect(GAMES.filter((g) => g.pulje && 'officielKampe' in g.pulje).map((g) => g.id)).toEqual(['pl2627-foraar']);
   });
 
   // Ejerens valg (planen §11-tillæg 3): semifinalisterne, deadline = første
@@ -294,7 +341,7 @@ describe('faser på spillene', () => {
   // deres sidste oprettede runde ER sæsonens sidste, og «Runde N af M» er
   // rigtigt dér. Får de en kalender, skifter alle deres tekster til «Dag N».
   it('Superligaen og Premier League har INGEN kalender', () => {
-    for (const id of ['superliga2627', 'pl2627-efteraar']) {
+    for (const id of ['superliga2627', 'pl2627-efteraar', 'pl2627-foraar']) {
       expect(GAMES.find((g) => g.id === id), id).not.toHaveProperty('faser');
     }
   });
@@ -429,7 +476,7 @@ describe('faser på spillene', () => {
   });
 
   it('Superligaen og Premier League har INGEN grupper', () => {
-    for (const id of ['superliga2627', 'pl2627-efteraar']) {
+    for (const id of ['superliga2627', 'pl2627-efteraar', 'pl2627-foraar']) {
       expect(GAMES.find((g) => g.id === id), id).not.toHaveProperty('grupper');
       expect(harGrupper(GAMES.find((g) => g.id === id)), id).toBe(false);
     }
@@ -558,12 +605,19 @@ describe('runde-puljer på spillene', () => {
   // FRAVÆRS-ASSERTION MED VILJE: Superligaen og Premier League skal have
   // præcis de puljer, de har i dag. maksStartRunde er en turnerings-knap
   // (dage, ikke uger); facitFase findes kun på en runde-pulje.
-  it('Superligaen og Premier League har hverken maksStartRunde eller facitFase', () => {
+  // FORÅRET STÅR BEVIDST UDEN FOR fraværet af maksStartRunde: dets deadline er
+  // runde 20, og standarden 3 ville tage puljen fra ligaer, der starter i
+  // runde 19-20 (testet positivt i «PL-foråret: 🏁 Sluttabellen»).
+  it('Superligaen og PL-efteråret har hverken maksStartRunde eller facitFase', () => {
     for (const id of ['superliga2627', 'pl2627-efteraar']) {
       const g = GAMES.find((x) => x.id === id);
       expect(g.pulje, id).not.toHaveProperty('maksStartRunde');
       expect(g.pulje, id).not.toHaveProperty('facitFase');
       expect(g.pulje.facitKilde, id).not.toBe('runde');
     }
+    const f = GAMES.find((x) => x.id === 'pl2627-foraar');
+    expect(f.pulje).not.toHaveProperty('facitFase');
+    expect(f.pulje.facitKilde).not.toBe('runde');
+    expect(f.pulje.maksStartRunde).toBe(20);
   });
 });

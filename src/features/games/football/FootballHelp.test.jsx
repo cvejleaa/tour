@@ -765,6 +765,9 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     let h = tilbage(html(spil('pl2627-efteraar')), RUBRIK_NY, RUBRIK_GAMMEL);
     h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = tilbage(h, '— i Elo-tabellen, i trøjeoversigten under', '— i Elo-tabellen, i den officielle tabel, i trøjeoversigten under');
+    // BEVIDST 27/12 2026 (PL-forårets tillæg): «tippet før» er afledt af
+    // spillets deadline-runde (puljeLockRound 3), ikke altid «sæsonen».
+    h = tilbage(h, 'den blev tippet før runde 3, så nye medlemmer', 'den blev tippet før sæsonen, så nye medlemmer');
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     h = navnTilbage(h);
@@ -834,7 +837,7 @@ describe('guiden forklarer «stadig med» — kun for runde-puljen', () => {
   });
 
   it('Superligaen og Premier League: ingen af sætningerne', () => {
-    for (const id of ['superliga2627', 'pl2627-efteraar']) {
+    for (const id of ['superliga2627', 'pl2627-efteraar', 'pl2627-foraar']) {
       const { unmount } = vis({ ...GAMES.find((g) => g.id === id), id });
       expect(screen.queryByTestId('hjaelp-stadig-med')).toBeNull();
       expect(screen.queryByTestId('hjaelp-bot-puls')).toBeNull();
@@ -895,5 +898,62 @@ describe('guiden forklarer chance-mærket i Mine tips', () => {
     visHjaelp();
     const fede = [...screen.getByTestId('hjaelp-chance-maerke').querySelectorAll('strong')].map((e) => e.textContent);
     expect(fede).toEqual([ramt.indsats, ramt.maerke, 'heraf', tabt.maerke]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PL-FORÅRET i guiden (saesonDel 'foraar'): Elo fortsætter fra efterårets
+// slutrating, «tippet før runde 20», 🏁 Sluttabellen med top OG bund — og
+// efterårets sætninger står IKKE. Fixturen er spillets egen post.
+// ---------------------------------------------------------------------------
+describe('guiden for PL-foråret', () => {
+  const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+  const efteraar = GAMES.find((g) => g.id === 'pl2627-efteraar');
+  const vis = (game) => render(
+    <MemoryRouter initialEntries={[`/spil/${game.id}?fane=hjaelp`]}>
+      <Routes><Route path="/spil/:gameId" element={<FootballHelp game={game} />} /></Routes>
+    </MemoryRouter>,
+  );
+  const tekst = () => document.body.textContent.replace(/\s+/g, ' ');
+
+  it('Elo: starter på efterårets slutrating — ikke «sidste 3 års resultater»', () => {
+    vis(foraar);
+    const li = screen.getByTestId('hjaelp-foraar-elo').textContent.replace(/\s+/g, ' ');
+    expect(li).toContain('hvert hold starter på sin slutrating fra efteråret');
+    expect(li).toContain('dine point starter på 0');
+    expect(tekst()).not.toContain('sidste 3 års resultater');
+  });
+
+  it('formen: den spejlede forårs-sætning — og ikke efterårets', () => {
+    vis(foraar);
+    const t = tekst();
+    expect(t).toContain('Efterårets kampe tæller ikke i forårets point, men Elo starter fra efterårets slutrating.');
+    expect(t).not.toContain('Er spillet kun et efterår, tæller forårets kampe ikke med.');
+  });
+
+  it('puljen: «🏁 Sluttabellen»-ordene, top 4 OG de 3 i bunden, afgjort på den officielle tabel efter 38 runder', () => {
+    vis(foraar);
+    const t = tekst();
+    expect(t).toContain('forudsiger du de 4 hold, der står i top 4, når sæsonen slutter');
+    expect(t).toContain('og de 3, der hænger i nedrykningszonen, når sæsonen slutter');
+    // QC: den første etiket gav «hænger i de 3, der rykker ned» — knækket dansk.
+    expect(t).not.toContain('hænger i de 3');
+    expect(t).toContain('Afgøres på den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med');
+    expect(t).not.toContain('Juletabellen');
+  });
+
+  it('ligaens startrunde: «tippet før runde 20», ikke «før sæsonen»', () => {
+    vis(foraar);
+    const t = tekst();
+    expect(t).toContain('Starter ligaen efter runde 20, tæller puljebonussen ikke med — den blev tippet før runde 20');
+    expect(t).not.toContain('tippet før sæsonen');
+  });
+
+  it('efteråret: ingen af forårets sætninger', () => {
+    vis(efteraar);
+    const t = tekst();
+    expect(screen.queryByTestId('hjaelp-foraar-elo')).toBeNull();
+    expect(t).not.toContain('slutrating fra efteråret');
+    expect(t).toContain('Er spillet kun et efterår, tæller forårets kampe ikke med.');
   });
 });

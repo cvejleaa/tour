@@ -8,7 +8,10 @@ import { describe, it, expect } from 'vitest';
 import {
   alleKampeSpillet, facitFase, faseHold, rundeFacit, puljeKanAfregnes, puljeKonfigFejl,
   puljeFaseFejl, puljeSeedFejl, rundePuljeDato, rundePuljeTekster,
+  officielHalvsaeson, puljeAfgoeresUdenResultat, officielFacit, puljeLigeNu, officielTabelFejl,
+  OFFICIEL_TABEL_FRIST_MS,
 } from './puljeFacit';
+import { GAMES } from '../../scripts/games.mjs';
 import { puljeKonfig } from './superligaScoring';
 import {
   TEST_FASER, TEST_FASER_EN_KVARTRUNDE, HAANDBOLD_SPIL, kl18,
@@ -374,5 +377,229 @@ describe('puljeSeedFejl — seedets vagt', () => {
     expect(fejl).toContain('placeringskampe skal være en liste');
     expect(fejl).toContain('maksStartRunde skal sættes eksplicit på en runde-pulje (ejerens valg — håndbold-VM: 1)');
     expect(fejl).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HALVSÆSON-FACIT (PL-foråret): den officielle tabel efter alle 38 runder.
+// Fixturen er spillets EGEN post i scripts/games.mjs — ikke en kopi.
+// ---------------------------------------------------------------------------
+const FORAAR = GAMES.find((g) => g.id === 'pl2627-foraar');
+const HOLD20 = Array.from({ length: 20 }, (_, i) => `Hold ${String.fromCharCode(65 + i)}`); // Hold A … Hold T
+/** En officiel tabel: rækkefølgen er rangen, `played` for alle. */
+const tabel = (navne, played = 38) => navne.map((teamName, i) => ({ rank: i + 1, teamName, played, points: 100 - i }));
+const FORAAR_SPIL = (standings) => ({ ...FORAAR, teams: HOLD20.map((name) => ({ name })), standings });
+const KF = puljeKonfig(FORAAR);
+// Forårets EGNE kampe: kun 2 hold har spillet — og de har spillet det
+// OMVENDTE af tabellen. Faldt facit tilbage på egne kampe, ville toppen være
+// Hold T og Hold S.
+const EGNE = [
+  { id: 'r19-1', round: 19, home: 'Hold T', away: 'Hold A', homeGoals: 5, awayGoals: 0, kickoff: Date.UTC(2027, 4, 23, 15) },
+  { id: 'r19-2', round: 19, home: 'Hold S', away: 'Hold B', homeGoals: 4, awayGoals: 0, kickoff: Date.UTC(2027, 4, 23, 15) },
+];
+
+describe('officielFacit — halvsæson (pulje.officielKampe)', () => {
+  it('foråret ER et halvsæson-spil, og knappen-gaten følger evnen', () => {
+    expect(KF.officielKampe).toBe(38);
+    expect(officielHalvsaeson(KF)).toBe(true);
+    expect(puljeAfgoeresUdenResultat(KF)).toBe(true);
+    // Superligaen (officiel UDEN officielKampe) og Juletabellen (egneKampe): nej.
+    const sl = GAMES.find((g) => g.id === 'superliga2627');
+    const jul = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    expect(officielHalvsaeson(puljeKonfig(sl))).toBe(false);
+    expect(puljeAfgoeresUdenResultat(puljeKonfig(sl))).toBe(false);
+    expect(officielHalvsaeson(puljeKonfig(jul))).toBe(false);
+    expect(puljeAfgoeresUdenResultat(puljeKonfig(jul))).toBe(false);
+    expect('officielKampe' in puljeKonfig(sl)).toBe(false);
+  });
+
+  it('komplet tabel (alle 20 har spillet 38): top 4 og BUNDEN 3 af tabellen — ikke af egne kampe', () => {
+    const g = FORAAR_SPIL(tabel(HOLD20));
+    expect(officielFacit(KF, g, EGNE)).toEqual({
+      top: ['Hold A', 'Hold B', 'Hold C', 'Hold D'],
+      bund: ['Hold R', 'Hold S', 'Hold T'],
+    });
+    expect(puljeKanAfregnes(KF, g, EGNE)).toBe(true);
+    // Kampene behøver IKKE alle have facit: tabellen afgør (den tæller
+    // efteråret med) — en ufærdig forårskamp i vores egen liste blokerer ikke.
+    expect(puljeKanAfregnes(KF, g, [...EGNE, { id: 'x', home: 'Hold A', away: 'Hold B' }])).toBe(true);
+  });
+
+  it('INGEN tilbagefald: ét hold med 37 kampe → intet facit, heller ikke af egne kampe', () => {
+    const st = tabel(HOLD20);
+    st[7] = { ...st[7], played: 37 };
+    const g = FORAAR_SPIL(st);
+    expect(officielFacit(KF, g, EGNE)).toBeNull();
+    expect(puljeKanAfregnes(KF, g, EGNE)).toBe(false);
+    // Uden tabel overhovedet: også null (SL ville falde tilbage — se nedenfor).
+    expect(officielFacit(KF, FORAAR_SPIL(undefined), EGNE)).toBeNull();
+    expect(puljeKanAfregnes(KF, FORAAR_SPIL(undefined), EGNE)).toBe(false);
+  });
+
+  it('played skal være PRÆCIS 38 — også 39 (kildefejl) afvises', () => {
+    expect(officielFacit(KF, FORAAR_SPIL(tabel(HOLD20, 39)), EGNE)).toBeNull();
+    expect(officielFacit(KF, FORAAR_SPIL(tabel(HOLD20, 18)), EGNE)).toBeNull(); // efterårets tal
+  });
+
+  it('NAVNEVAGTEN: et holdnavn, spillet ikke kender, giver intet facit', () => {
+    const st = tabel(HOLD20);
+    st[2] = { ...st[2], teamName: 'Spurs' }; // ikke i game.teams
+    expect(officielFacit(KF, FORAAR_SPIL(st), EGNE)).toBeNull();
+    // Trimmet navn er det samme navn.
+    const trim = tabel(HOLD20);
+    trim[0] = { ...trim[0], teamName: ' Hold A ' };
+    expect(officielFacit(KF, FORAAR_SPIL(trim), EGNE)).not.toBeNull();
+  });
+
+  it('præcis spillets hold, hver én gang: 19 rækker, 21 rækker og en dublet afvises', () => {
+    expect(officielFacit(KF, FORAAR_SPIL(tabel(HOLD20.slice(0, 19))), EGNE)).toBeNull();
+    expect(officielFacit(KF, FORAAR_SPIL(tabel([...HOLD20, 'Hold A'])), EGNE)).toBeNull();
+    const dublet = tabel([...HOLD20.slice(0, 19), 'Hold A']);
+    expect(officielFacit(KF, FORAAR_SPIL(dublet), EGNE)).toBeNull();
+  });
+
+  it('en tabel med forkerte rang-numre (hul i toppen) giver intet facit frem for et halvt', () => {
+    const st = tabel(HOLD20).map((r) => (r.rank === 2 ? { ...r, rank: 0 } : r));
+    expect(officielFacit(KF, FORAAR_SPIL(st), EGNE)).toBeNull();
+  });
+});
+
+describe('officielFacit — Superligaen er UÆNDRET (officiel uden officielKampe)', () => {
+  const sl = GAMES.find((g) => g.id === 'superliga2627');
+  const SLK = puljeKonfig(sl);
+  const H12 = HOLD20.slice(0, 12);
+  const slSpil = (standings) => ({ ...sl, teams: H12.map((name) => ({ name })), standings });
+  // 132 kampe = 22 runder à 6 → forventet played 22.
+  const k132 = Array.from({ length: 132 }, (_, i) => ({ id: `m${i}`, home: 'Hold A', away: 'Hold B', homeGoals: 1, awayGoals: 0 }));
+
+  it('top 6 af tabellen, når played passer med kampene; ingen bund', () => {
+    expect(officielFacit(SLK, slSpil(tabel(H12, 22)), k132)).toEqual({
+      top: ['Hold A', 'Hold B', 'Hold C', 'Hold D', 'Hold E', 'Hold F'], bund: null,
+    });
+  });
+
+  it('null, når tabellen ikke passer med kampene (forbrugeren falder så tilbage som før)', () => {
+    expect(officielFacit(SLK, slSpil(tabel(H12, 21)), k132)).toBeNull();
+    expect(officielFacit(SLK, slSpil(tabel(H12.slice(0, 11), 22)), k132)).toBeNull();
+    expect(officielFacit(SLK, slSpil(null), k132)).toBeNull();
+  });
+
+  it('navnevagten gælder IKKE Superligaen — dens adfærd er byte for byte den gamle', () => {
+    const st = tabel(H12, 22);
+    st[0] = { ...st[0], teamName: 'Ukendt FC' };
+    expect(officielFacit(SLK, slSpil(st), k132).top[0]).toBe('Ukendt FC');
+    // Antal kampe går ikke op i 6: ingen played-kontrol (som før).
+    expect(officielFacit(SLK, slSpil(tabel(H12, 3)), k132.slice(0, 131))).not.toBeNull();
+  });
+
+  it('Juletabellen (egneKampe) får aldrig et officielt facit', () => {
+    const jul = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    expect(officielFacit(puljeKonfig(jul), { ...jul, standings: tabel(HOLD20, 18) }, EGNE)).toBeNull();
+  });
+});
+
+describe('puljeLigeNu — samme kilde som facit', () => {
+  it('halvsæson: «lige nu» læser den officielle TABEL, ikke forårets egne kampe', () => {
+    const g = FORAAR_SPIL(tabel(HOLD20, 20)); // midt i foråret: 20 spillet
+    const nu = puljeLigeNu(KF, g, EGNE);
+    expect([...nu.top]).toEqual(['Hold A', 'Hold B', 'Hold C', 'Hold D']);
+    expect([...nu.bund]).toEqual(['Hold R', 'Hold S', 'Hold T']);
+    // Egne kampe ville have sagt Hold T og Hold S i toppen.
+    expect(nu.top.has('Hold T')).toBe(false);
+    expect(nu.bund.has('Hold T')).toBe(true);
+    // Uden tabel: intet at vise (ikke et tilbagefald til egne kampe).
+    expect(puljeLigeNu(KF, FORAAR_SPIL(undefined), EGNE)).toBeNull();
+  });
+
+  it('Juletabellen: «lige nu» er stadig tabellen af spillets egne kampe', () => {
+    const jul = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    const nu = puljeLigeNu(puljeKonfig(jul), { ...jul, standings: tabel(HOLD20) }, [
+      ...EGNE,
+      { id: 'r1', home: 'Hold C', away: 'Hold D', homeGoals: 1, awayGoals: 0 },
+      { id: 'r2', home: 'Hold E', away: 'Hold F', homeGoals: 1, awayGoals: 0 },
+      { id: 'r3', home: 'Hold G', away: 'Hold H', homeGoals: 1, awayGoals: 0 },
+    ]);
+    expect(nu.top.has('Hold T')).toBe(true);
+    expect(nu.top.has('Hold A')).toBe(false);
+  });
+});
+
+describe('officielTabelFejl — alarmen for et halvsæson-spil', () => {
+  const SIDSTE = Date.UTC(2027, 4, 23, 15);
+  const alleSpillet = EGNE; // begge har facit; sidste kickoff SIDSTE
+
+  it('alle kampe har facit, men tabellen er ikke komplet EFTER fristen → fejl', () => {
+    const st = tabel(HOLD20, 37);
+    const fejl = officielTabelFejl(KF, FORAAR_SPIL(st), alleSpillet, SIDSTE + OFFICIEL_TABEL_FRIST_MS + 1);
+    expect(fejl).toBe('alle 2 kampe har facit, men den officielle tabel er ikke komplet (20 af 20 hold har ikke spillet 38 kampe)');
+  });
+
+  it('INDEN fristen: ingen fejl (kilden er bare forsinket) — grænsen er fristen', () => {
+    const g = FORAAR_SPIL(tabel(HOLD20, 37));
+    expect(officielTabelFejl(KF, g, alleSpillet, SIDSTE + OFFICIEL_TABEL_FRIST_MS - 1)).toBeNull();
+    expect(officielTabelFejl(KF, g, alleSpillet, SIDSTE + OFFICIEL_TABEL_FRIST_MS)).not.toBeNull();
+    expect(OFFICIEL_TABEL_FRIST_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('en kamp uden facit: sæsonen er ikke slut → ingen fejl, uanset tid', () => {
+    const g = FORAAR_SPIL(tabel(HOLD20, 37));
+    expect(officielTabelFejl(KF, g, [...EGNE, { id: 'x', home: 'Hold A', away: 'Hold B', kickoff: SIDSTE }], SIDSTE * 2)).toBeNull();
+  });
+
+  it('tabellen mangler helt: fejlen siger det', () => {
+    expect(officielTabelFejl(KF, FORAAR_SPIL(undefined), alleSpillet, SIDSTE + OFFICIEL_TABEL_FRIST_MS + 1))
+      .toBe('alle 2 kampe har facit, men den officielle tabel er ikke komplet (tabellen mangler)');
+  });
+
+  it('komplet tabel med et fremmed navn → fejl MED DET SAMME, med navnet', () => {
+    const st = tabel(HOLD20);
+    st[5] = { ...st[5], teamName: 'Spurs' };
+    expect(officielTabelFejl(KF, FORAAR_SPIL(st), [], 0)).toMatch(/^den officielle tabel er komplet, men Spurs står ikke i spillets holdliste/);
+  });
+
+  it('komplet tabel med en dublet → fejl', () => {
+    expect(officielTabelFejl(KF, FORAAR_SPIL(tabel([...HOLD20.slice(0, 19), 'Hold A'])), [], 0))
+      .toMatch(/ikke spillets 20 hold hver én gang/);
+  });
+
+  it('facit findes, eller spillet er ikke et halvsæson-spil → null', () => {
+    expect(officielTabelFejl(KF, FORAAR_SPIL(tabel(HOLD20)), alleSpillet, SIDSTE * 2)).toBeNull();
+    const sl = GAMES.find((g) => g.id === 'superliga2627');
+    expect(officielTabelFejl(puljeKonfig(sl), { ...sl, standings: [] }, alleSpillet, SIDSTE * 2)).toBeNull();
+  });
+});
+
+describe('puljeSeedFejl — officielKampe og puljeLockRound', () => {
+  it('alle spil i scripts/games.mjs består (med deres seed-interval)', async () => {
+    const { SEED_FILER } = await import('../../scripts/seed-filer.mjs');
+    for (const g of GAMES) expect(puljeSeedFejl(g, { runder: SEED_FILER[g.id]?.runder }), g.id).toEqual([]);
+  });
+
+  it('officielKampe: positivt heltal og KUN med officiel facit', () => {
+    expect(puljeSeedFejl({ ...FORAAR, pulje: { ...FORAAR.pulje, officielKampe: 0 } }))
+      .toContain('officielKampe skal være et positivt heltal, ikke 0');
+    expect(puljeSeedFejl({ ...FORAAR, pulje: { ...FORAAR.pulje, officielKampe: '38' } }))
+      .toContain('officielKampe skal være et positivt heltal, ikke "38"');
+    expect(puljeSeedFejl({ ...FORAAR, pulje: { ...FORAAR.pulje, facitKilde: 'egneKampe' } }))
+      .toContain("officielKampe kræver facitKilde 'officiel' (står: 'egneKampe')");
+  });
+
+  it('puljeLockRound må ikke ligge efter maksStartRunde', () => {
+    expect(puljeSeedFejl({ ...FORAAR, puljeLockRound: 21 }))
+      .toContain('puljeLockRound 21 ligger efter maksStartRunde 20 — en liga kunne tippe puljen uden at få den talt med');
+    expect(puljeSeedFejl({ ...FORAAR, puljeLockRound: 20 })).toEqual([]);
+  });
+
+  it('puljeLockRound skal være en af spillets egne runder (seed-intervallet)', () => {
+    expect(puljeSeedFejl({ ...FORAAR, puljeLockRound: 18 }, { runder: '19-38' }))
+      .toContain('puljeLockRound 18 ligger uden for spillets runder (19-38)');
+    expect(puljeSeedFejl({ ...FORAAR, puljeLockRound: 19 }, { runder: '19-38' })).toEqual([]);
+    // Øvre grænse — maksStartRunde løftet, så KUN interval-reglen kan slå til.
+    const langt = { ...FORAAR, pulje: { ...FORAAR.pulje, maksStartRunde: 40 } };
+    expect(puljeSeedFejl({ ...langt, puljeLockRound: 39 }, { runder: '19-38' }))
+      .toEqual(['puljeLockRound 39 ligger uden for spillets runder (19-38)']);
+    expect(puljeSeedFejl({ ...langt, puljeLockRound: 38 }, { runder: '19-38' })).toEqual([]);
+    // Uden interval: ingen interval-vagt (Superligaen).
+    expect(puljeSeedFejl({ ...FORAAR, puljeLockRound: 18 })).toEqual([]);
   });
 });

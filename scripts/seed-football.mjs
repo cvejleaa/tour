@@ -68,7 +68,7 @@ const { koerTeamsOnly } = await import('./lib/teamsOnly.mjs');
 const { koerFuldtSeed } = await import('./lib/fuldtSeed.mjs');
 // Ét opslag pr. spil: hvilke filer spillet seedes fra. Bruges, når kun
 // --game er givet — sådan kalder deploy-platform.yml scriptet.
-const { udfyldFraOpslag, opslagSlaaetFra } = await import('./seed-filer.mjs');
+const { udfyldFraOpslag, opslagSlaaetFra, seedIntervalFejl } = await import('./seed-filer.mjs');
 // Beslutningerne (hvad springes over, hvad ændres) bor i et testet modul.
 // To udgaver af "hvornår må vi skrive odds" er to steder at lave fejlen.
 const {
@@ -190,6 +190,14 @@ async function run() {
   fixtures = iInterval(fixtures, interval);
   if (interval) console.log(`Runde ${interval.fra}-${interval.til}: ${fixtures.length} kampe.`);
   if (!fixtures.length) throw new Error('Ingen kampe at seede — tjek --fixtures og --runder.');
+  // Kampe uden for spillets interval (seed-filer.mjs) ville blive afregnet i to
+  // spil. AFVIST ved --skriv — også når filerne er givet på kommandolinjen;
+  // tør-kørslen siger det højt, så den kan rettes, før nogen skriver.
+  const intervalFejl = seedIntervalFejl(GAME_ID, fixtures);
+  if (intervalFejl) {
+    if (SKRIV) throw new Error(`${intervalFejl} Der er IKKE skrevet noget.`);
+    console.log(`\n⛔ ${intervalFejl} Kørslen ville blive AFVIST med --skriv.\n`);
+  }
 
   const gameRef = db.collection('games').doc(GAME_ID);
   const matchesRef = gameRef.collection('matches');

@@ -5,8 +5,8 @@
  * kommer fra konfigurationen — ingen hårdkodede 6-taller.
  *
  * Facit-kilden SPEJLER serverens (settlePuljeBets): 'officiel' læser
- * game.standings; 'egneKampe' beregner af spillets egne kampe og rører aldrig
- * standings. Klienten regnede før sit eget facit med en 12-holds-antagelse og
+ * game.standings (puljeFacit.officielFacit — én funktion for begge ender);
+ * 'egneKampe' beregner af spillets egne kampe og rører aldrig standings. Klienten regnede før sit eget facit med en 12-holds-antagelse og
  * ville ALDRIG have vist facit-kortet for PL (QC-fund). 'runde' (fx "hvem når
  * semifinalerne?") er holdene i en fase af kalenderen — HVORNÅR den er
  * afgjort, spørges der om ét sted for både server og flade
@@ -15,16 +15,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { puljenTaeller, puljeMaksStartRunde, PULJE_MAKS_STARTRUNDE } from '../../../lib/ligaPoint';
 import {
-  puljeKanAfregnes, rundeFacit, rundePuljeTekster, stadigMed, pulsFor,
+  puljeKanAfregnes, rundeFacit, rundePuljeTekster, stadigMed, pulsFor, officielFacit, puljeLigeNu,
+  puljeAfgoeresUdenResultat,
 } from '../../../lib/puljeFacit';
 import { useGameStandings } from '../useGameStandings';
 import PuljeAfsloering from './PuljeAfsloering';
-import { rundeAfventerTekst, stadigMedTekst } from './puljeAfsloering';
+import { afventerAfregningTekst, stadigMedTekst } from './puljeAfsloering';
 import { useAuth } from '../../../context/AuthContext';
 import { teamsOf } from './teamInfo';
 import { useEgetPuljeBet } from './useEgetPuljeBet';
 import {
-  puljeKonfig, leagueTable, championshipTeams, bundTeams, puljeScore,
+  puljeKonfig, championshipTeams, bundTeams, puljeScore,
 } from '../../../lib/superligaScoring';
 import { setPuljeBet } from '../gameActions';
 import { toMillis } from './footballRounds';
@@ -169,19 +170,11 @@ export default function PuljeTip({ game, matches }) {
         bund: konfig.nedSize > 0 ? bundTeams(matches, konfig.nedSize) : null,
       };
     }
-    // 'officiel': game.standings, kun når hele sæsonen er synket igennem.
-    const st = Array.isArray(game?.standings) ? game.standings : null;
-    const antalHold = Array.isArray(game?.teams) && game.teams.length >= 2 ? game.teams.length : 12;
-    if (!st || st.length < antalHold) return null;
-    const kampePrRunde = antalHold / 2;
-    const expectedPlayed = matches.length % kampePrRunde === 0 ? matches.length / kampePrRunde : null;
-    if (expectedPlayed && !st.every((r) => Number(r.played) === expectedPlayed)) return null;
-    return {
-      top: st.filter((r) => Number(r.rank) <= konfig.poolSize).map((r) => r.teamName),
-      bund: konfig.nedSize > 0
-        ? st.filter((r) => Number(r.rank) > antalHold - konfig.nedSize).map((r) => r.teamName)
-        : null,
-    };
+    // 'officiel': game.standings, kun når hele sæsonen er synket igennem —
+    // SAMME funktion som serverens afregning (puljeFacit.officielFacit). For
+    // et halvsæson-spil (officielKampe) kræver den played == 38 for alle og
+    // holdnavne fra holdlisten; ingen fallback til egne kampe.
+    return officielFacit(konfig, game, matches);
   }, [konfig, game, matches]);
   const seasonDone = facit != null;
 
@@ -192,18 +185,15 @@ export default function PuljeTip({ game, matches }) {
   // IKKE for en runde-pulje: i en turnering er "tabellen, hvis den sluttede i
   // dag" en tabel på tværs af grupper, der intet siger om, hvem der når
   // semifinalerne. Et tal dér ville være en løgn med en decimal.
+  //
+  // KILDEN er puljeFacit.puljeLigeNu — den samme som facit: et halvsæson-spil
+  // (officielKampe) læser den OFFICIELLE tabel, ellers ville «lige nu» tælle
+  // forårets egne kampe, mens facit tæller alle 38 runder (to tabeller, der
+  // er uenige om, hvem der får 🏆).
   const ligeNu = useMemo(() => {
-    if (!konfig || seasonDone || konfig.facitKilde === 'runde') return null;
-    const spillede = (matches || []).filter((m) => {
-      const goalOf = (g) => (g == null || g === '' ? NaN : Number(g));
-      return Number.isFinite(goalOf(m.homeGoals)) && Number.isFinite(goalOf(m.awayGoals));
-    });
-    if (spillede.length === 0 || leagueTable(spillede).length < konfig.poolSize + konfig.nedSize) return null;
-    return {
-      top: new Set(championshipTeams(spillede, konfig.poolSize)),
-      bund: konfig.nedSize > 0 ? new Set(bundTeams(spillede, konfig.nedSize)) : null,
-    };
-  }, [konfig, seasonDone, matches]);
+    if (seasonDone) return null;
+    return puljeLigeNu(konfig, game, matches);
+  }, [konfig, seasonDone, game, matches]);
 
   // «STADIG MED»-PULSEN (runde-puljen). Udledt af de HELE faser i det
   // spejlede modul (puljeFacit.stadigMed) — samme funktion som Runde-Bottens
@@ -232,9 +222,16 @@ export default function PuljeTip({ game, matches }) {
   // første semifinale. Uden denne gren stod der "0/4 rigtige · +0" i timevis
   // på et tip, der havde ramt alle fire. Liga-puljerne afgøres af den sidste
   // kamp og afregnes af samme kørsel, så de har ingen ventetid at vise.
-  const ventetPaaAfregning = Boolean(seasonDone && bet && konfig.facitKilde === 'runde'
+  //
+  // HALVSÆSON-SPILLET (PL-foråret) har samme ventetid: facit er den komplette
+  // officielle tabel, og tabel-synken afregner bagefter (sekunder normalt,
+  // timer hvis den fejler). Gaten er DEN DELTE helper — ikke facitKilde —
+  // ellers stod der «0/4 rigtige · +0» og «0/3 · +0» på et perfekt tip (QC).
+  const ventetPaaAfregning = Boolean(seasonDone && bet && puljeAfgoeresUdenResultat(konfig)
     && !Number.isFinite(Number(bet.points ?? NaN)));
   const foreloebig = ventetPaaAfregning ? puljeScore(bet.championship, facit.top, valg) : null;
+  const foreloebigNed = ventetPaaAfregning && konfig.nedSize > 0 && facit.bund
+    ? puljeScore(bet.relegation, facit.bund, { ...valg, antal: konfig.nedSize }) : null;
   const ligeNuTop = ligeNu && bet ? puljeScore(picks, ligeNu.top, valg) : null;
   const ligeNuBund = ligeNu?.bund && bet
     ? puljeScore(nedPicks, ligeNu.bund, { ...valg, antal: konfig.nedSize }) : null;
@@ -409,15 +406,21 @@ export default function PuljeTip({ game, matches }) {
           </div>
           {ventetPaaAfregning && (
             <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.35rem 0 0' }}>
-              {rundeAfventerTekst(konfig)}
+              {afventerAfregningTekst(konfig)}
             </p>
           )}
           {konfig.nedSize > 0 && (
             <div className="flex items-center justify-between" style={{ gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
               <strong>Facit: {konfig.labels.ned}</strong>
-              <span className="badge badge--green">
-                {bet.nedCorrect ?? 0}/{konfig.nedSize} rigtige · +{fmtPoints(bet.nedPoints ?? 0)}
-              </span>
+              {foreloebigNed ? (
+                <span className="badge badge--yellow" data-testid="pulje-afventer-ned">
+                  {foreloebigNed.correct}/{konfig.nedSize} rigtige · +{fmtPoints(foreloebigNed.points)} på vej
+                </span>
+              ) : (
+                <span className="badge badge--green">
+                  {bet.nedCorrect ?? 0}/{konfig.nedSize} rigtige · +{fmtPoints(bet.nedPoints ?? 0)}
+                </span>
+              )}
             </div>
           )}
         </div>

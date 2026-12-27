@@ -71,7 +71,7 @@ on:
         # Egen knap, fordi holdlisten er det ENESTE, der skal rettes, når en
         # trøjefarve er forældet. Et gen-seed (seedSuperliga/seedKampe) skriver
         # ikke holdlisten, når spillet har en.
-        description: 'Ret KUN holdlisten for spillet i seedSpil (trøjefarver, landekoder og landefarver, stadion) — rører hverken kampe, odds, Elo eller resultater, og afviser ændret elo, kortkode eller antal hold'
+        description: 'Ret KUN holdlisten for spillet i seedSpil (trøjefarver, landekoder og landefarver, stadion) — rører hverken kampe, odds, Elo-historik eller resultater, og afviser ændret kortkode eller antal hold. Ændret elo afvises også — undtagen før spillets første kickoff (tryk så 💰 Ompris bagefter)'
         type: boolean
         default: false
       seedTeamsSkriv:

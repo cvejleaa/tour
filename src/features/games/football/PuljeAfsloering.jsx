@@ -35,8 +35,9 @@ import ClubBadge from '../../../components/ClubBadge';
 import { fmtPoints } from '../../../lib/daNum';
 import {
   erAfgjort, holdTilslutning, puljeRangliste, puljeVindere,
-  rundeAfventerTekst, rundeRanglisteVenter,
+  afventerAfregningTekst, rundeRanglisteVenter,
 } from './puljeAfsloering';
+import { puljeAfgoeresUdenResultat } from '../../../lib/puljeFacit';
 
 /** Set uanset om kilden gav et Set, en liste eller ingenting. */
 function saet(x) {
@@ -124,7 +125,12 @@ export default function PuljeAfsloering({
   // endeligt og kun ikke afregnet endnu (modstander-fund B1). Gaten er
   // facit-kilden, ikke sporten.
   const rundePulje = konfig.facitKilde === 'runde';
-  const fraFacit = afgjort || (rundePulje && facit != null);
+  // «Facit, ikke afregnet endnu» gælder ALLE puljer, der afgøres uden et
+  // resultat — også HALVSÆSON-spillet (PL-foråret): dér er facit den
+  // komplette officielle tabel, og afregningen kommer bagefter. Gaten er den
+  // delte helper (QC: facitKilde === 'runde' glemte foråret og sagde «Lige
+  // nu … Intet er afgjort endnu» under et kendt facit).
+  const fraFacit = afgjort || (puljeAfgoeresUdenResultat(konfig) && facit != null);
   const topSet = useMemo(() => saet(kilde?.top), [kilde]);
   const bundSet = useMemo(() => saet(kilde?.bund), [kilde]);
 
@@ -268,8 +274,8 @@ export default function PuljeAfsloering({
           </ol>
           {!afgjort && (
             <p style={{ color: 'var(--c-muted)', fontSize: '0.8rem', margin: '0.35rem 0 0' }} data-testid="pulje-rangliste-fodnote">
-              {rundePulje
-                ? rundeAfventerTekst(konfig)
+              {fraFacit
+                ? afventerAfregningTekst(konfig)
                 : 'Lige nu, hvis tabellen sluttede i dag. Intet er afgjort endnu.'}
             </p>
           )}

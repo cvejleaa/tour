@@ -449,13 +449,24 @@ export const OVERSKRIV_VEJ = 'et fuldt seed med --overskriv-hold, kørt LOKALT m
  * Vagten ligger ÉT sted, så en mutation af den bliver rød: scriptet spørger
  * her og skriver ikke selv reglen af.
  *
+ * UNDTAGELSEN for elo: før spillets første kickoff (eloKanAendres) er elo
+ * ikke historie — så må den ændres, og `eloTilladt` siger det. Antal hold,
+ * dubletter og kortkoder afvises altid.
+ *
  * @param {ReturnType<typeof teamsPlan>} plan
- * @returns {{ok:boolean, grunde:string[]}} grunde er færdige danske sætninger
+ * @param {{kampe?:Array<object>|null, nowMs?:number}} [o]  spillets kampe nu
+ * @returns {{ok:boolean, grunde:string[], eloTilladt:boolean}} grunde er færdige danske sætninger
  */
-export function teamsVagt(plan) {
+export function teamsVagt(plan, { kampe = null, nowMs = Date.now() } = {}) {
   const grunde = [];
   const eloRørt = (plan?.aendringer || []).filter((a) => a.felt === 'elo');
-  if (eloRørt.length) {
+  // ÉN BESLUTNING: må elo ændres? Kun når ingen af spillets kampe er sparket i
+  // gang og ingen har facit (eloKanAendres). Så har ingen odds været låst,
+  // ingen Elo-historik er skrevet, og 💰 Ompris bagefter giver hver kamp den
+  // pris, den ville have fået ved et seed med de nye tal. Uden kampliste
+  // (null) er svaret nej — som før.
+  const eloTilladt = eloRørt.length > 0 && eloKanAendres(kampe, nowMs);
+  if (eloRørt.length && !eloTilladt) {
     const liste = eloRørt.map((a) => `${a.name} ${a.fra} → ${a.til}`).join(', ');
     grunde.push(
       `${eloRørt.length} hold får ændret elo (${liste}). Feltet er seed for den `
@@ -498,7 +509,40 @@ export function teamsVagt(plan) {
       + 'kortkode og stadion, og antallet bærer pulje-afregningen.',
     );
   }
-  return { ok: grunde.length === 0, grunde };
+  return { ok: grunde.length === 0, grunde, eloTilladt };
+}
+
+/** Kampens kickoff som ms — Timestamp, Date, tal eller ISO-streng; ellers null. */
+function kampKickoffMs(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'string') { const t = Date.parse(v); return Number.isNaN(t) ? null : t; }
+  if (Number.isFinite(v.seconds)) return v.seconds * 1000;
+  return null;
+}
+
+/**
+ * MÅ HOLDENES START-ELO ÆNDRES? Ja, når spillets kampliste er kendt, og INGEN
+ * kamp er sparket i gang (kickoff i fremtiden) eller har et facit (result
+ * eller mål). En kamp uden læseligt kickoff tæller som i gang — den sikre
+ * retning. Et spil uden kampe: ja (der er intet at låse).
+ *
+ * HVORFOR (planens tillæg, Elo): PL-foråret seedes tidligt med efterårets Elo
+ * efter runde 17, og Elo efter runde 18 skal kunne skrives 31/12 FØR første
+ * kamp 1/1 20:00Z — via seedTeams, efterfulgt af 💰 Ompris. Før første kickoff
+ * er elo ikke historie endnu; efter er den (teamsVagt afviser som før).
+ * @param {Array<object>|null} kampe  kampdokumenternes data
+ */
+export function eloKanAendres(kampe, nowMs = Date.now()) {
+  if (!Array.isArray(kampe)) return false;
+  return kampe.every((k) => {
+    const facit = (k?.result != null && k.result !== '')
+      || (k?.homeGoals != null && k.homeGoals !== '') || (k?.awayGoals != null && k.awayGoals !== '');
+    const ms = kampKickoffMs(k?.kickoff);
+    return !facit && ms != null && ms > nowMs;
+  });
 }
 
 /**

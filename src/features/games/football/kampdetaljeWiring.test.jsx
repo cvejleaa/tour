@@ -55,6 +55,13 @@ describe('guidens kampdetalje-afsnit', () => {
     expect(screen.getByText(OVERSKRIFT)).toBeInTheDocument();
   });
 
+  // UDVIDET BEVIDST: PL-foråret har sin egen livescore-kortlægning
+  // (SYNCED_GAMES) og står derfor i KAMPDETALJE_SPIL — afsnittet skal med.
+  it('står der også for PL-foråret', () => {
+    vis({ id: 'pl2627-foraar', name: 'PL forår', sync: { provider: 'pulselive' } });
+    expect(screen.getByText(OVERSKRIFT)).toBeInTheDocument();
+  });
+
   it('er VÆK for et spil med samme facit-kilde, men uden kortlægning', () => {
     // DET FUND, FILEN FINDES FOR. En gate på sync.provider ville vise
     // afsnittet her — en regelbog, der forklarer et tal, spillet aldrig får.

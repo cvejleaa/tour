@@ -75,7 +75,7 @@ describe('invitationsHtml — Superligaen (default, bagudkompatibel)', () => {
 });
 
 describe('ligaProfil — profilen afledes af SPIL-DOKUMENTET', () => {
-  const plSpil = { name: 'Premier League 2026/27 — efterår', sync: { provider: 'pulselive', competitionId: 8, season: 2026 } };
+  const plSpil = { name: 'Premier League 2026/27 — efterår', saesonDel: 'efteraar', sync: { provider: 'pulselive', competitionId: 8, season: 2026 } };
   const slSpil = { name: 'Superligaen 2026/27', sync: { provider: 'superliga' }, pulje: { poolSize: 6 } };
 
   it('null → Superligaens fulde profil (gamle klienter sender intet gameId)', () => {
@@ -96,6 +96,15 @@ describe('ligaProfil — profilen afledes af SPIL-DOKUMENTET', () => {
     expect(l.harPulje).toBe(false);
     expect(l.rundeImg).toBe('salgstale/runde-pl-kampkort.png'); // PL's EGET screenshot
     expect(l.puljeImg).toBeNull();
+  });
+
+  it('halvdelen er DATA (saesonDel), ikke navnet: «efterår» i navnet alene giver ikke efterårs-teksten', () => {
+    // Før stod en regex på navnet. Uden feltet er spillet en hel sæson.
+    const l = ligaProfil({ ...plSpil, saesonDel: undefined });
+    expect(l.periode).toBe('hele s&aelig;sonen');
+    expect(l.chip3).not.toContain('18 runder');
+    // …og omvendt: feltet virker uden ordet i navnet.
+    expect(ligaProfil({ ...plSpil, name: 'PL 26/27' }).chip3).toContain('18 runder');
   });
 
   it('pulje er DATA, ikke en liga-liste: et pulselive-spil MED pulje får pulje-kapitlet', () => {
@@ -120,7 +129,7 @@ describe('ligaProfil — profilen afledes af SPIL-DOKUMENTET', () => {
 
 describe('invitationsHtml — Premier League-invitationen', () => {
   const html = invitationsHtml({
-    liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', sync: { provider: 'pulselive' } }),
+    liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', saesonDel: 'efteraar', sync: { provider: 'pulselive' } }),
     intro: 'Er du klar?',
     joinLink: 'https://tip.vejleaa.dk/tilmeld?spil=pl2627-efteraar&kode=4GGR99',
     leagueName: 'Buddy ligaen',
@@ -349,7 +358,7 @@ describe('invitationsHtml — en turnering med fasekalender', () => {
   it('Superligaen og Premier League: byte for byte den mail, de altid har fået', () => {
     const h = (s) => createHash('sha256').update(s).digest('hex');
     const sl = invitationsHtml({ ...opts, intro: 'Hej\nmed', liga: ligaProfil({ name: 'Superligaen 2026/27', sync: { provider: 'superliga' }, pulje: { poolSize: 6 } }) });
-    const pl = invitationsHtml({ ...opts, intro: 'Hej\nmed', liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', sync: { provider: 'pulselive', competitionId: 8, season: 2026 } }) });
+    const pl = invitationsHtml({ ...opts, intro: 'Hej\nmed', liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', saesonDel: 'efteraar', sync: { provider: 'pulselive', competitionId: 8, season: 2026 } }) });
     const ukendt = invitationsHtml({ ...opts, intro: 'Hej\nmed', liga: ligaProfil({ name: 'La Liga 2027', shortName: 'La Liga', sync: { provider: 'laliga-api' } }) });
     expect(h(sl)).toBe('2549416cf8688576940ba16e238bb04a78b44138c4ffc74c6bcbb609b4f1e876');
     expect(h(pl)).toBe('95a7600473e121268d336a6de0cc4f052cdf2cd78f662b700f7e15e6e9f056f4');
@@ -433,8 +442,76 @@ describe('invitationsHtml — turnering med runde-pulje og deadline', () => {
     const h = (s) => createHash('sha256').update(s).digest('hex');
     const o = { ...opts, intro: 'Hej\nmed' };
     const sl = invitationsHtml({ ...o, liga: ligaProfil({ name: 'Superligaen 2026/27', sync: { provider: 'superliga' }, pulje: { poolSize: 6 }, puljeLockAt: LOCK }, NU) });
-    const pl = invitationsHtml({ ...o, liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', sync: { provider: 'pulselive', competitionId: 8, season: 2026 }, puljeLockAt: LOCK }, NU) });
+    const pl = invitationsHtml({ ...o, liga: ligaProfil({ name: 'Premier League 2026/27 — efterår', saesonDel: 'efteraar', sync: { provider: 'pulselive', competitionId: 8, season: 2026 }, puljeLockAt: LOCK }, NU) });
     expect(h(sl)).toBe('2549416cf8688576940ba16e238bb04a78b44138c4ffc74c6bcbb609b4f1e876');
     expect(h(pl)).toBe('95a7600473e121268d336a6de0cc4f052cdf2cd78f662b700f7e15e6e9f056f4');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PL-FORÅRET (saesonDel 'foraar'). Spillet er en FORTSÆTTELSE: anden halvleg,
+// alle starter på 0. Fixturen er spillets EGEN post i scripts/games.mjs — en
+// håndskrevet kopi kunne drive fra spillet, mailen beskriver.
+// ---------------------------------------------------------------------------
+describe('invitationen — PL-foråret (saesonDel)', async () => {
+  const { GAMES } = await import('../scripts/games.mjs');
+  const opts = { joinLink: 'https://tip.vejleaa.dk/tilmeld/x', leagueName: 'Familien' };
+  const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+  // 1/1 2027 20:00Z = 21.00 dansk tid; deadline (puljeLockAt) senere.
+  const KICKOFF = Date.UTC(2027, 0, 1, 20, 0);
+  const NU = Date.UTC(2026, 11, 28, 12, 0);
+  const LOCK = { toMillis: () => Date.UTC(2027, 2, 14, 13, 30) };
+  const spil = { ...foraar, puljeLockAt: LOCK };
+  const l = ligaProfil(spil, NU, { foersteKickoffMs: KICKOFF });
+  const html = invitationsHtml({ ...opts, liga: l });
+
+  it('overskrift, periode og chip er forårets — af saesonDel', () => {
+    expect(foraar.saesonDel).toBe('foraar');
+    expect(l.overskrift).toBe('Anden halvleg &mdash; alle starter p&aring; 0');
+    expect(l.periode).toBe('hele for&aring;ret');
+    expect(l.chip3).toBe('&#128197; 20 runder &mdash; afgjort sidste spilledag');
+    expect(html).toContain('Anden halvleg &mdash; alle starter p&aring; 0');
+    expect(html).toContain('hele for&aring;ret');
+    expect(html).toContain('20 runder &mdash; afgjort sidste spilledag');
+  });
+
+  it('Sluttabellen: «tip top 4 og de 3, der rykker ned» + deadline — tallene af konfigurationen', () => {
+    expect(html).toContain('🏁 Sluttabellen');
+    expect(html).toContain('Tip <b>top 4</b> og de <b>3</b>, der rykker ned');
+    expect(html).toContain('efter alle 38 runder');
+    expect(html).toContain('<b>+4 point</b> pr. hold');
+    expect(html).toContain('<b>+10 bonus</b>');
+    expect(html).toContain('Puljen lukker søndag 14. marts kl. 14.30.');
+  });
+
+  it('første kamp «nytårsdag kl. 21.00» — AF KICKOFFET, ikke hardkodet', () => {
+    expect(l.foersteKamp).toBe('nytårsdag kl. 21.00');
+    expect(html).toContain('F&oslash;rste kamp: nytårsdag kl. 21.00');
+    // En anden første kamp giver en anden tekst …
+    const senere = ligaProfil(spil, NU, { foersteKickoffMs: Date.UTC(2027, 0, 2, 12, 30) });
+    expect(senere.foersteKamp).toBe('lørdag 2. januar kl. 13.30');
+    // … uden kickoff, eller når den er spillet, står linjen ikke.
+    expect(ligaProfil(spil, NU).foersteKamp).toBeNull();
+    expect(ligaProfil(spil, KICKOFF + 1, { foersteKickoffMs: KICKOFF }).foersteKamp).toBeNull();
+    expect(invitationsHtml({ ...opts, liga: ligaProfil(spil, NU) })).not.toContain('F&oslash;rste kamp');
+  });
+
+  it('det, der IKKE må stå: efterårets ord, Juletabellen, efterårets point — og intet løfte om ligaerne', () => {
+    expect(html).not.toContain('18 runder');
+    expect(html).not.toContain('afgjort til jul');
+    expect(html).not.toContain('Juletabellen');
+    expect(html).not.toContain('efter&aring;rets point');
+    expect(html).not.toContain('efterårets point');
+    expect(html).not.toContain('blanke tavler');
+    expect(html).not.toMatch(/liga(en|erne)? (f&oslash;lger|følger) med/i);
+    expect(html).not.toContain('Pulje-tippet &#127942;');
+  });
+
+  it('efteråret er uberørt af forårs-grenen (samme hash som før)', () => {
+    const h = (s) => createHash('sha256').update(s).digest('hex');
+    const efteraar = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    expect(efteraar.saesonDel).toBe('efteraar');
+    expect(ligaProfil(efteraar).overskrift).toBe('Ny liga, blanke tavler');
+    expect(h(html)).not.toBe('95a7600473e121268d336a6de0cc4f052cdf2cd78f662b700f7e15e6e9f056f4');
   });
 });

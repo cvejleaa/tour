@@ -224,3 +224,22 @@ describe('HelpPage (platform) — profil og navn pr. spil', () => {
     expect(t).not.toMatch(/følger dig på tværs af alle spillene/);
   });
 });
+
+// PL-FORÅRET: spillets EGEN post i scripts/games.mjs (afsløret, så den står
+// på siden). Blurben er forårets — fortsættelsen, alle starter på 0, Elo
+// fortsætter — og efterårets blurb står ikke ved det.
+describe('HelpPage (platform) — PL-foråret', () => {
+  beforeEach(() => { mockUse.mockReset(); });
+
+  it('egen blurb: anden halvleg, alle starter på 0, Elo fra efterårets slutrating', async () => {
+    const { GAMES } = await import('../../scripts/games.mjs');
+    const foraar = { ...GAMES.find((g) => g.id === 'pl2627-foraar'), joinable: true };
+    const { container } = renderMed([SL, foraar], []);
+    const t = container.textContent.replace(/\s+/g, ' ');
+    expect(screen.getByText('Premier League 2026/27 — forår')).toBeInTheDocument();
+    expect(t).toContain('Anden halvleg af Premier League: tip forårets kampe runde for runde (1X2).');
+    expect(t).toContain('Alle starter på 0 — men holdenes Elo fortsætter fra efterårets slutrating.');
+    // Ikke efterårets blurb ved foråret (den nævner hverken forår eller 0).
+    expect(t).not.toContain('Tip Premier League-kampene runde for runde (1X2).');
+  });
+});

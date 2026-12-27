@@ -37,9 +37,13 @@
 //          (src/lib/puljeFacit.js). poolSize skal være fasens antal hold
 //          (2 × antalKampe); games.test.mjs afviser andet. Ordene (fx
 //          "semifinalerne") kommer af kalenderen, ikke af labels.
+//          `officielKampe` (kun med facitKilde 'officiel'): sæsonens FULDE
+//          længde for et halvsæson-spil (PL-foråret: 38). Facit er da den
+//          officielle tabel, når alle rækker har spillet så mange kampe — uden
+//          fallback til spillets egne kampe (src/lib/puljeFacit.js).
 //          `maksStartRunde` er den sidste startrunde, en liga må have og stadig
 //          få puljen med (standard 3 i KODEN — se ligaPoint.js — men kun for
-//          Superligaen og Premier League). I en turnering er en runde en
+//          Superligaen og PL-efteråret; PL-foråret sætter 20). I en turnering er en runde en
 //          TIPDAG (i den indledende runde og hovedrunden én spilledag; efter
 //          hovedrunden én hel fase — kvartfinalerne er én runde over to
 //          datoer, se `sidsteDato` i src/lib/faser.js), så 3 betyder, at en
@@ -117,8 +121,9 @@ export const GAMES = [
     // Premier League er skåret i TO spil på rundenummer, ikke på dato: en
     // udsat runde 18-kamp, der spilles i januar, hører stadig til efteråret —
     // ellers ville en kamp skifte spil, efter folk har tippet på den.
-    // Forårsspillet (runde 19-38) oprettes først, når det bliver aktuelt; et
-    // tomt, usynligt spil i fem måneder køber ingenting.
+    // Forårsspillet (runde 19-38) er posten `pl2627-foraar` nedenfor;
+    // intervallerne står i scripts/seed-filer.mjs, og seed-filer.test.mjs
+    // kræver, at de er disjunkte og tilsammen dækker 1-38.
     id: 'pl2627-efteraar',
     name: 'Premier League 2026/27 — efterår', shortName: 'PL efterår', emoji: '⚽',
     // OPRETTES SKJULT. Seedet skriver spillet og de 180 kampe, og uden
@@ -129,6 +134,9 @@ export const GAMES = [
     // seed-kørsel ikke skjuler spillet igen.
     type: 'football', status: 'open', joinable: false,
     season: '2026-27', order: 4,
+    // HVILKEN HALVDEL AF SÆSONEN — gaten for TEKSTER (invitation, guide,
+    // Elo-fanen), så de aldrig regex'er på navnet. 'efteraar' | 'foraar'.
+    saesonDel: 'efteraar',
     sync: { provider: 'pulselive', competitionId: 8, season: 2026 },
     // 🎄 JULETABELLEN (#8): to sæson-spørgsmål — hvem sidder i top 4, og hvem
     // hænger i nedrykningszonen, når efterårets 18 runder er spillet. Facit er
@@ -344,5 +352,57 @@ export const GAMES = [
       labels: { overskrift: '🏆 Semifinalisterne' },
     },
     puljeLockRound: 1,
+  },
+  {
+    // PREMIER LEAGUE 2026/27 — FORÅR (runde 19-38, ejerens beslutninger 27/12
+    // 2026). Samme kilde og samme sync som efteråret: resolveDocs matcher kun
+    // på spillets EGNE dokumenter (syncProviders.js), så de to spil kan ikke
+    // skrive i hinandens kampe, SÅ LÆNGE intervallerne er disjunkte —
+    // seed-football.mjs afviser derfor et seed uden for spillets interval
+    // (scripts/seed-filer.mjs: seedIntervalFejl).
+    id: 'pl2627-foraar',
+    name: 'Premier League 2026/27 — forår', shortName: 'PL forår', emoji: '⚽',
+    // OPRETTES SKJULT, som efteråret: seedGames skriver spillet, seedKampe de
+    // 200 kampe, og kickoff-synken retter tiderne — synligheden slås til fra
+    // Spil-tidsplan, når gennemgangen er færdig (ADMIN_OWNED derefter).
+    type: 'football', status: 'open', joinable: false,
+    // order 7 (sidst): hvm/hem-dokumenterne røres ikke (ejerens valg).
+    season: '2026-27', order: 7,
+    saesonDel: 'foraar',
+    // RELATIONEN til efteråret — evnen «har en forgænger». Runde-Botten peger
+    // fra efterårets sidste opslag hertil, når et spil med forgaenger ==
+    // efterårets id findes; liga-kopien (PR2) og modtagerkredsen for
+    // invitationen gater på den. Ikke på navnet.
+    forgaenger: 'pl2627-efteraar',
+    sync: { provider: 'pulselive', competitionId: 8, season: 2026 },
+    // 🏁 SLUTTABELLEN: top 4 og de 3, der rykker ned, når ALLE 38 runder er
+    // spillet — afgjort på den OFFICIELLE Premier League-tabel (facitKilde
+    // 'officiel'). `officielKampe: 38` er det, der gør det muligt for et
+    // halvsæson-spil: facit kræver, at hver række i game.standings har
+    // played == 38, og at hvert holdnavn står i game.teams — og der er INGEN
+    // fallback til spillets egne kampe (src/lib/puljeFacit.js: officielFacit).
+    // Uden feltet (Superligaen) er adfærden præcis som før.
+    //
+    // DEADLINE: første kamp i runde 20 (puljeLockRound — kickoff-synken
+    // udleder puljeLockAt). maksStartRunde: 20 EKSPLICIT: standarden 3 er et
+    // absolut rundenummer (ligaPoint.js), så en forårsliga med startrunde 19
+    // ville ellers tavst miste puljen. puljeSeedFejl kræver
+    // puljeLockRound ≤ maksStartRunde og inden for spillets runder.
+    //
+    // AFSLUTNING: sæt ALDRIG spillet til Afsluttet, før puljen er afregnet —
+    // tabelsynken fryser ved status 'finished' (superligaSync.js), og så kan
+    // played 38 aldrig nås (docs/drift.md).
+    pulje: {
+      poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10,
+      facitKilde: 'officiel', officielKampe: 38, tabelDeling: false,
+      maksStartRunde: 20,
+      labels: {
+        overskrift: '🏁 Sluttabellen',
+        top: 'top 4, når sæsonen slutter',
+        ned: 'nedrykningszonen, når sæsonen slutter',
+        facit: 'den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med',
+      },
+    },
+    puljeLockRound: 20,
   },
 ];

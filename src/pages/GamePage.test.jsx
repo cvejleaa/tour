@@ -37,6 +37,17 @@ describe('faneVises', () => {
     expect(faneVises(tabel, CYKEL)).toBe(false);
   });
 
+  // PL-FORÅRET: 🏁 Sluttabellen er en pulje — fanen skal vises (med den
+  // RIGTIGE fane-definition fra GAME_TABS, ikke testens kopi), og ⚽ Tabel,
+  // når standings er skrevet.
+  it('PL-foråret: pulje-fanen vises, og Tabel-fanen, når stillingen findes', () => {
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    const rigtigPulje = GAME_TABS.find((t) => t.key === 'pulje');
+    expect(faneVises(rigtigPulje, foraar)).toBe(true);
+    const rigtigTabel = GAME_TABS.find((t) => t.key === 'tabel');
+    expect(faneVises(rigtigTabel, { ...foraar, standings: [{ rank: 1, teamName: 'Arsenal', played: 19 }] })).toBe(true);
+  });
+
   it('viser faner uden krav på alle spil', () => {
     for (const g of [FODBOLD_MED_PULJE, FODBOLD_UDEN_PULJE, CYKEL]) {
       expect(faneVises(tip, g)).toBe(true);
@@ -102,7 +113,7 @@ describe('faneVises', () => {
       const forkert = { ...HVM27G, grupper: { ...GRUPPER, faser: [GRUPPER.faser[0], { ...GRUPPER.faser[1], fase: 'Hovedrunden' }] } };
       expect(forkert.grupper).toBeTruthy();
       expect(faneVises(rigtig, forkert)).toBe(false);
-      for (const id of ['superliga2627', 'pl2627-efteraar']) {
+      for (const id of ['superliga2627', 'pl2627-efteraar', 'pl2627-foraar']) {
         expect(faneVises(rigtig, GAMES.find((g) => g.id === id)), id).toBe(false);
       }
     });

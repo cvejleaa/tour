@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, noeglerFor, PR_RUNDE } from './quiz';
+import { lavQuiz, rundeEt, rundeTo, tipStatistik, svarMuligheder, personNoegle, noeglerFor, PR_RUNDE, aktivtSpil } from './quiz';
+import { GAMES } from '../../../scripts/games.mjs';
 
 const VM = {
   source: 'vm', name: 'Dreamteam', memberCount: 12,
@@ -207,5 +208,27 @@ describe('lavQuiz', () => {
     expect(q.map((x) => x.spoergsmaal.length)).toEqual([10, 10]);
     expect(q[0].titel).toMatch(/Runde 1/);
     expect(q[1].titel).toMatch(/Runde 2/);
+  });
+});
+
+// PL HAR TO SPIL I SAMME SÆSON. Omkring nytår står begge 'open' — quizzen skal
+// handle om efteråret, til det er Afsluttet, og først derefter om foråret.
+// Før afhang svaret af games-listens rækkefølge.
+describe('aktivtSpil — det levende spil i serien', () => {
+  const pl = (id) => GAMES.find((g) => g.id === id);
+  it('begge PL-spil åbne: efteråret (laveste order) — uanset listens rækkefølge', () => {
+    expect(aktivtSpil([pl('pl2627-foraar'), pl('pl2627-efteraar')], 'pl')).toBe('pl2627-efteraar');
+    expect(aktivtSpil([pl('pl2627-efteraar'), pl('pl2627-foraar')], 'pl')).toBe('pl2627-efteraar');
+  });
+  it('efteråret afsluttet: foråret', () => {
+    expect(aktivtSpil([{ ...pl('pl2627-efteraar'), status: 'finished' }, pl('pl2627-foraar')], 'pl')).toBe('pl2627-foraar');
+  });
+  it('alt afsluttet eller intet med præfikset: null — og Superligaen findes af sit eget præfiks', () => {
+    expect(aktivtSpil([{ id: 'pl1', status: 'finished' }], 'pl')).toBeNull();
+    expect(aktivtSpil([], 'pl')).toBeNull();
+    expect(aktivtSpil(GAMES, 'superliga')).toBe('superliga2627');
+  });
+  it('uden order (testdata): id-orden som sidste udvej', () => {
+    expect(aktivtSpil([{ id: 'pl-b', status: 'open' }, { id: 'pl-a', status: 'open' }], 'pl')).toBe('pl-a');
   });
 });

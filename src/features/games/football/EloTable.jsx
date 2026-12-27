@@ -29,8 +29,13 @@ export default function EloTable({ game }) {
         <h3 className="card__title">📈 Elo-rating gennem {o.saesonen}</h3>
         <p style={{ color: 'var(--c-muted)', margin: 0 }}>
           Holdenes styrke-rating (elo-lite), som odds og point bygger på. Efter hver spillet {o.runde}
-          {' '}kommer en ny kolonne til venstre med den nye rating og udviklingen. Ratingen starter fra de
-          kalibrerede {harFaseKalender(game) ? 'startværdier' : 'sæson-startværdier'}.
+          {' '}kommer en ny kolonne til venstre med den nye rating og udviklingen.
+          {/* PL-FORÅRET fortsætter fra efterårets slutrating (saesonDel —
+              samme ord som guiden og hjælpesiden). */}
+          {game?.saesonDel === 'foraar'
+            ? <> Ratingen starter fra efterårets slutrating — foråret fortsætter, hvor efteråret slap.</>
+            : <> Ratingen starter fra de
+          kalibrerede {harFaseKalender(game) ? 'startværdier' : 'sæson-startværdier'}.</>}
         </p>
       </div>
 

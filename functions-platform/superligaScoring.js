@@ -495,6 +495,13 @@ function puljeKonfig(game) {
     ? game.faser.find((f) => f && f.navn === facitFase) : null;
   const bestemt = fase && typeof fase.bestemt === 'string' && fase.bestemt.trim() ? fase.bestemt.trim() : facitFase;
   const faseOrd = bestemt ? bestemt.toLowerCase() : null;
+  // SÆSONENS FULDE LÆNGDE for et halvsæson-spil med officiel facit (PL-
+  // foråret: 38). Kun et positivt heltal, og kun med 'officiel' — ellers
+  // findes nøglen IKKE i konfigurationen, så Superligaen og alle andre får
+  // præcis det objekt, de altid har fået (puljeFacit.js: officielFacit;
+  // puljeSeedFejl afviser en ugyldig værdi før seed).
+  const officielKampe = facitKilde === 'officiel' && Number.isInteger(p.officielKampe) && p.officielKampe > 0
+    ? p.officielKampe : null;
   return {
     poolSize: tal(p.poolSize, PULJE.POOL_SIZE),
     // 0 = intet bundspørgsmål (Superligaen). En runde-pulje har aldrig et:
@@ -509,6 +516,7 @@ function puljeKonfig(game) {
     // flad (PL)? Puljen på PL må ikke flippe Tabel-fanen (QC-fund). En
     // turnering deler aldrig sin tabel efter puljen.
     tabelDeling: p.tabelDeling === undefined ? !runde : !!p.tabelDeling,
+    ...(officielKampe ? { officielKampe } : {}),
     labels: {
       overskrift: typeof labels.overskrift === 'string' ? labels.overskrift : '🏆 Pulje-tip',
       top: typeof labels.top === 'string' ? labels.top : (runde ? faseOrd || 'næste fase' : 'mesterskabsspillet'),

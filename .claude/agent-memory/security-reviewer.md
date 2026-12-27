@@ -2038,6 +2038,32 @@
   FØR secret'en findes. PoC: scratchpad sec-navne/poc.mjs (genbruger korsel-stubben ved
   at regex-udtrække `String.raw`-blokkene fra testfilen + spejl-dir til mutanter).
 
+- **PL-foråret PR1 (601d1e4, 27/12 2026: halvsæson-pulje afregnet af synken, elo-undtagelse i
+  teamsVagt, !exists/finished-vagt i syncStandingsCore) — RENT, gentag ikke:** firestore.rules og
+  .github uændret. (a) `afregnVedKomplet` (superligaSync.js:612) mod jar-emulator med ÆGTE
+  settlePuljeBets, 14/14 (scratchpad sec-foraar/poc.mjs): played 37 / fremmed navn / dublet-række /
+  delt rank 4 / 21 rækker → intet afregnet, intet stempel; komplet → afregnet + `puljeAfregnetAt`;
+  3 SAMTIDIGE kørsler uden stempel → byte-identiske points/bonusPoints/totalPoints (settle skriver
+  absolutte værdier: update points + set bonusPoints, så dobbelt-afregning er ufarlig); efter stempel
+  + ændret tabel → ingen genafregning; status finished → frosset, intet skrevet; uden spil-dok →
+  intet oprettet; SL-form og `officielKampe:"38"` → synken afregner ikke. Mutant (played-tjek +
+  stempel-vagt fjernet i kopi) → 6 FEJL: PoC'en ser det. Afregning tjekker IKKE puljeLockAt —
+  uopnåeligt (lock = R20, tabel komplet efter R38), admin-tillid. (b) Regler mod forårs-config,
+  11/11 (sec-foraar/rules.mjs, REST+usigneret JWT): spiller skriver standings/puljeAfregnetAt/
+  status/points/bonusPoints → 403, pending tilmelder → 403, tip efter/uden puljeLockAt → 403,
+  kontrol-tip før deadline → 200. (c) `eloKanAendres` 16 fjendtlige kickoffs (NaN, Infinity,
+  {seconds:NaN}, "garbage", null-element, homeGoals 0, kickoff==nu) → alle nej; tom liste → ja;
+  elo+short → stadig afvist. Rest: en kamp med `live`-objekt men fremtidigt kickoff tæller som
+  ikke-startet. Privilegie-note: elo kan nu ændres via seedTeams-WORKFLOWET (repo-write) før første
+  kickoff — før krævede det lokalt --overskriv-hold. (d) Synk-config (competitionId/season) kommer
+  fra SYNCED_GAMES i kode (index.js:702/991/1037/1198), ikke fra doc → ingen SSRF-flade.
+  (e) Alarm-besked med kildens holdnavne går gennem escapeHtml i postbud.js:265.
+  Rettelses-commit 0f1d29a: rører ingen rules/functions-kode/src/lib (kun test i functions-platform);
+  workflow-ændringen er KUN input-description (YAML parser, ingen run:-blok) og bærer nu privilegie-
+  noten + Ompris-kravet (også drift.md). UI-grene (PuljeTip foreloebigNed, PuljeAfsloering fraFacit)
+  viser kun eget tip mod offentlig facit efter sæsonslut — ingen ny læsning. Kan-fund 1 (live-objekt
+  i eloKanAendres) og 3/4 står uændret åbne som kan.
+
 ### E2E mod emulatorer (destilleret sep 2026 fra to sag-afsnit)
 - **Emulator-fixturen kan ikke nå produktion — målt, ikke læst.** `.env.e2e`
   gælder kun `--mode e2e`, og begge deploy-workflows kører `npm run build` uden

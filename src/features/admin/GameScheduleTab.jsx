@@ -22,7 +22,7 @@ import { formatKickoff, formatDateRange } from '../../lib/daDate';
 import {
   rundeEtiket, rundeFlertal, rundeOrd, rundeOrdene, harFaseKalender, faseKalenderAdvarsel, placeringsKampeFejl,
 } from '../../lib/faser';
-import { puljeKonfigFejl } from '../../lib/puljeFacit';
+import { puljeKonfigFejl, puljeAfgoeresUdenResultat, officielHalvsaeson } from '../../lib/puljeFacit';
 import { grupperAdvarsel, harGrupper } from '../../lib/grupper';
 import { fmtDec, fmtPoints } from '../../lib/daNum';
 import { puljeKonfig } from '../../lib/superligaScoring';
@@ -37,8 +37,19 @@ export function statusHjaelp(status, game) {
   return {
     [GAME_STATUS.OPEN]: `Åbent for tilmelding. Vises under "Åbne spil — deltag", hvis spillet er sat til Synligt nedenfor. Spillerne kan forlade spillet igen — også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres, og kommer de tilbage i ${o.saesonen}, får de stillingen igen.`,
     [GAME_STATUS.LIVE]: 'I gang. Påmindelser sendes (medmindre de er sat på pause under 🔔 Påmindelser), og Forlad-knappen er væk.',
-    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses.',
+    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses.'
+      + (afslutFoerAfregning(game) ? ` ${AFSLUT_FOER_AFREGNING}` : ''),
   }[status] ?? null;
+}
+
+// HALVSÆSON-SPILLET (officielKampe — PL-foråret) afgøres af den officielle
+// tabel, og tabelsynken FRYSER ved Afsluttet (superligaSync.js). Sættes det til
+// Afsluttet, før puljen er afregnet, kan tabellen aldrig blive komplet, og
+// puljen afregnes aldrig — uden at nogen får besked (QC). Advarslen står,
+// hvor beslutningen træffes: under status-vælgeren.
+const AFSLUT_FOER_AFREGNING = '⚠️ Puljen er IKKE afregnet endnu. Afsluttes spillet nu, fryses tabellen, og puljen bliver aldrig afregnet. Vent, til puljen er afregnet (sker af sig selv, når alle hold har spillet sidste runde).';
+function afslutFoerAfregning(game) {
+  return officielHalvsaeson(puljeKonfig(game)) && game?.puljeAfregnetAt == null;
 }
 
 /** ms → værdi til <input type="datetime-local"> i LOKAL tid ('YYYY-MM-DDTHH:mm'). */
@@ -259,12 +270,14 @@ function GameRow({ game }) {
   // serveren kampen om 5. pladsen, og vagten mod en umærket er slukket. Det
   // må ikke være tavst (QC bør 3): fejlen står her, ved spillet.
   const placeringFejl = placeringsKampeFejl(game);
-  // AFREGN PULJEN MED VILJE — kun for en RUNDE-pulje. Liga-puljen afgøres af
-  // sæsonens sidste kamp, og den kamps facit starter selv afregningen. En
-  // runde-pulje afgøres af, at en fase LÆGGES IND; rettes en fejl i fasen
-  // efter finalen, ville intet resultat starte den igen (modstander-fund R4a).
-  // Gaten er facit-kilden, ikke sporten.
-  const rundePulje = puljeKonfig(game)?.facitKilde === 'runde';
+  // AFREGN PULJEN MED VILJE — for en pulje, der afgøres af noget ANDET end et
+  // resultat i spillets egne kampe (puljeFacit.puljeAfgoeresUdenResultat):
+  // en RUNDE-pulje afgøres af, at en fase LÆGGES IND, og et HALVSÆSON-spil
+  // (PL-foråret, officielKampe) af, at den officielle tabel bliver komplet —
+  // ingen af delene giver et resultat, der starter afregningen. Liga-puljen
+  // (Superligaen) afgøres af sæsonens sidste kamp, og den kamps facit starter
+  // selv afregningen. Gaten er den DELTE helper, ikke facitKilde eller sporten.
+  const afregnKnap = puljeAfgoeresUdenResultat(puljeKonfig(game));
   const statusChanged = gameStatus && gameStatus !== game.status;
   // Synlighed læses direkte af spillet — ikke af en lokal kopi. Knappen
   // skriver med det samme, og etiketten vender, når snapshottet kommer
@@ -871,10 +884,10 @@ function GameRow({ game }) {
         </div>
       )}
 
-      {/* PULJEN AFREGNES MED VILJE — kun en runde-pulje ("hvem når
-          semifinalerne?"). Ved siden af Genberegn, fordi det er samme slags
+      {/* PULJEN AFREGNES MED VILJE — en runde-pulje ("hvem når
+          semifinalerne?") og et halvsæson-spil (officiel sluttabel). Ved siden af Genberegn, fordi det er samme slags
           handling: få stillingen i takt, uden at vente på et resultat. */}
-      {rundePulje && (
+      {afregnKnap && (
         <div className="flex items-center" style={{ gap: '0.6rem', marginTop: '0.6rem', flexWrap: 'wrap' }}>
           <button className="btn btn--ghost btn--sm" onClick={afregnToer} disabled={afregnBusy}>
             {afregnBusy ? 'Regner…' : '🎖️ Afregn puljen — vis hvad der sker'}

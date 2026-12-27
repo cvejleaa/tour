@@ -48,7 +48,7 @@ function makeDb(matchDocs, gameData = {}) {
   };
   const gameDoc = {
     collection: () => matchesCol,
-    async get() { return { data: () => spil }; },
+    async get() { return { exists: true, data: () => spil }; },
     async set(patch, opts) {
       // Uden merge OVERSKRIVER Firestore hele dokumentet. På spil-dokumentet
       // ville det slette navn, teamStyles, standings … hvert minut, der
@@ -427,20 +427,26 @@ describe('syncResultsCore — kampe med facit sat i hånden', () => {
 });
 
 // --- Officiel stilling-synk --------------------------------------------------
-function makeGameDb() {
-  const game = {};
+function makeGameDb({ findes = true, spil = {}, kampe = [] } = {}) {
+  const game = { ...spil };
+  const skrevet = [];
   return {
     collection(name) {
       if (name !== 'games') throw new Error(`uventet ${name}`);
       return {
         doc: () => ({
           // get() bruges nu til at afgøre, om tabellen overhovedet har flyttet sig.
-          get: async () => ({ data: () => game }),
-          set: (data) => Object.assign(game, data),
+          get: async () => ({ exists: findes, data: () => (findes ? game : undefined) }),
+          set: (data, opts) => { skrevet.push({ data, opts }); Object.assign(game, data); },
+          collection: (sub) => {
+            if (sub !== 'matches') throw new Error(`uventet subcollection ${sub}`);
+            return { get: async () => ({ docs: kampe.map((k) => ({ id: k.id, data: () => k })) }) };
+          },
         }),
       };
     },
     _game: game,
+    _skrevet: skrevet,
   };
 }
 const fakeStandingsFetch = (rows, ok = true) => async () => ({ ok, status: ok ? 200 : 500, json: async () => rows });
@@ -469,6 +475,150 @@ describe('syncStandingsCore (officiel stilling)', () => {
   it('kaster ved API-fejl', async () => {
     await expect(syncStandingsCore(makeGameDb(), FieldValue, { fetchFn: fakeStandingsFetch([], false) }))
       .rejects.toThrow(/HTTP 500/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// OPRET ALDRIG SPIL-DOKUMENTET — og FRYS et afsluttet spil. SYNCED_GAMES
+// deployes med functions, ofte før seedGames har oprettet et nyt spil
+// (PL-foråret); en merge-skrivning ville skabe dokumentet med kun standings,
+// og seedGames ville så droppe status/joinable (ADMIN_OWNED).
+// ---------------------------------------------------------------------------
+describe('syncStandingsCore — spil-dokumentet', () => {
+  const rows = [
+    { rank: 1, teamName: 'A', points: 3, matchesPlayed: 1 },
+    { rank: 2, teamName: 'B', points: 0, matchesPlayed: 1 },
+  ];
+  it('uden spil-dokument: INTET skrives (dokumentet oprettes aldrig)', async () => {
+    const db = makeGameDb({ findes: false });
+    const res = await syncStandingsCore(db, FieldValue, { fetchFn: fakeStandingsFetch(rows) });
+    expect(res).toEqual({ rows: 2, changed: false, udenSpil: true });
+    expect(db._skrevet).toEqual([]);
+  });
+
+  it('afsluttet spil (status finished): tabellen FRYSES — intet skrives', async () => {
+    const db = makeGameDb({ spil: { status: 'finished', standings: [{ rank: 1, teamName: 'gammel' }] } });
+    const res = await syncStandingsCore(db, FieldValue, { fetchFn: fakeStandingsFetch(rows) });
+    expect(res).toEqual({ rows: 2, changed: false, frosset: true });
+    expect(db._skrevet).toEqual([]);
+    expect(db._game.standings).toEqual([{ rank: 1, teamName: 'gammel' }]);
+  });
+
+  it('et åbent spil (status open/ingen) skrives som før', async () => {
+    for (const status of ['open', undefined]) {
+      const db = makeGameDb({ spil: { status } });
+      const res = await syncStandingsCore(db, FieldValue, { fetchFn: fakeStandingsFetch(rows) });
+      expect(res.changed).toBe(true);
+      expect(db._skrevet).toHaveLength(1);
+      expect(db._skrevet[0].opts).toEqual({ merge: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TRIGGEREN for et halvsæson-spil: når tabellen NETOP er komplet, afregnes
+// puljen — og puljeAfregnetAt stemples, så det sker én gang. Fejler det,
+// stemples intet, og næste synk prøver igen.
+// ---------------------------------------------------------------------------
+describe('syncStandingsCore → afregnVedKomplet (PL-foråret)', () => {
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const kilde = (played) => navne.map((teamName, i) => ({ rank: i + 1, teamName, points: 80 - i, matchesPlayed: played }));
+  const FORAAR = {
+    status: 'open',
+    teams: navne.map((name) => ({ name })),
+    pulje: { poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10, facitKilde: 'officiel', officielKampe: 38, tabelDeling: false },
+  };
+  // Kilden er ligegyldig her (superliga-parseren er standard); spillets
+  // konfiguration er det, der afgør.
+  const opts = (rows, afregn) => ({ fetchFn: fakeStandingsFetch(rows), gameId: 'pl2627-foraar', afregn });
+
+  it('komplet tabel (alle 38): afregner ÉN gang og stempler puljeAfregnetAt', async () => {
+    const kald = [];
+    const db = makeGameDb({ spil: FORAAR });
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), async (...a) => { kald.push(a[2]); return { settled: 7 }; }));
+    expect(kald).toEqual(['pl2627-foraar']);
+    expect(res.pulje).toEqual({ afregnet: 7 });
+    expect(db._game.puljeAfregnetAt).toBe('@ts');
+    // Næste kørsel (uændret tabel): stemplet stopper en ny afregning.
+    const igen = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => { kald.push('igen'); return { settled: 0 }; }));
+    expect(kald).toEqual(['pl2627-foraar']);
+    expect(igen.pulje).toBeUndefined();
+  });
+
+  it('ufuldstændig tabel (37): ingen afregning, intet stempel', async () => {
+    const db = makeGameDb({ spil: FORAAR });
+    let kaldt = false;
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(37), async () => { kaldt = true; }));
+    expect(kaldt).toBe(false);
+    expect(res.pulje).toBeUndefined();
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('afregningen fejler: intet stempel, fejlen meldes — og næste kørsel prøver igen', async () => {
+    const db = makeGameDb({ spil: FORAAR });
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => { throw new Error('Firestore haltede'); }));
+    expect(res.pulje).toEqual({ fejl: 'Firestore haltede' });
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+    const igen = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => ({ settled: 3 })));
+    expect(igen.pulje).toEqual({ afregnet: 3 });
+  });
+
+  it('et holdnavn i kildens tabel, spillet ikke kender: ingen afregning, intet stempel', async () => {
+    let kaldt = false;
+    const rows = kilde(38).map((r) => (r.teamName === 'H7' ? { ...r, teamName: 'Spurs' } : r));
+    const db = makeGameDb({ spil: FORAAR });
+    const res = await syncStandingsCore(db, FieldValue, opts(rows, async () => { kaldt = true; }));
+    expect(kaldt).toBe(false);
+    expect(res.pulje).toBeUndefined();
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('standard-afregneren (uden opts.afregn) kalder serveren — og en fejl dér stempler intet', async () => {
+    // Faken har ingen puljeBets-subcollection: settlePuljeBets kaster dér.
+    const db = makeGameDb({ spil: FORAAR });
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38)));
+    expect(res.pulje.fejl).toMatch(/uventet subcollection puljeBets/);
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  // SERVERENS EGEN PLAN SIGER NEJ. settlePuljeBets læser spillet selv; ser
+  // den en ufuldstændig tabel (fx en forældet læsning), giver den {settled:0}
+  // — og uden plan-tjekket ville puljeAfregnetAt blive stemplet på en pulje,
+  // der aldrig blev afregnet. Så ville ingen senere synk prøve igen.
+  it('standard-afregneren: serverens plan siger nej → fejl med årsagen, INTET stempel', async () => {
+    const db = makeGameDb({ spil: FORAAR });
+    const ægte = db.collection;
+    let læsninger = 0;
+    db.collection = (navn) => {
+      const col = ægte(navn);
+      return {
+        doc: (id) => {
+          const d = col.doc(id);
+          // 1. læsning: synkens egen. Derefter: serverens — med 37 spillede.
+          return { ...d, get: async () => (++læsninger === 1 ? d.get() : { exists: true, data: () => ({ ...db._game, standings: kilde(37).map((r) => ({ ...r, played: 37 })) }) }) };
+        },
+      };
+    };
+    const res = await syncStandingsCore(db, FieldValue, opts(kilde(38)));
+    expect(res.pulje.fejl).toMatch(/^serveren vil ikke afregne: den officielle tabel er ikke komplet endnu/);
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+
+  it('Superligaen (officiel UDEN officielKampe) og Juletabellen: ingen trigger', async () => {
+    for (const pulje of [{ poolSize: 6 }, { poolSize: 4, nedSize: 3, facitKilde: 'egneKampe', tabelDeling: false }]) {
+      let kaldt = false;
+      const db = makeGameDb({ spil: { ...FORAAR, pulje } });
+      const res = await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => { kaldt = true; }));
+      expect(kaldt).toBe(false);
+      expect(res.pulje).toBeUndefined();
+    }
+  });
+
+  it('et afsluttet forår afregnes ALDRIG af synken (derfor: Afsluttet først efter afregning)', async () => {
+    let kaldt = false;
+    const db = makeGameDb({ spil: { ...FORAAR, status: 'finished' } });
+    await syncStandingsCore(db, FieldValue, opts(kilde(38), async () => { kaldt = true; }));
+    expect(kaldt).toBe(false);
   });
 });
 

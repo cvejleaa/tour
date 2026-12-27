@@ -50,9 +50,9 @@ const {
   forventerFacit, forventerFaseKampe, erKampspil, uenigTekst,
 } = require('./facit');
 const { faseVagtTilstand } = require('./faseKampe');
-const { rundePuljeTilstand, meldPuljeAlarm } = require('./gameScoring');
+const { puljeTilstand, meldPuljeAlarm } = require('./gameScoring');
 const { puljeKonfig } = require('./superligaScoring');
-const { stadigMed } = require('./puljeFacit');
+const { stadigMed, officielHalvsaeson } = require('./puljeFacit');
 
 /** «1 kamp» / «2 kampe» — Drift-kortenes tekster bøjes, så de ikke siger «1 kampe». */
 function kampOrd(n) {
@@ -90,10 +90,22 @@ function harRundePulje(game) {
 }
 
 /**
- * UDEBLIVELSES-VAGTEN for en runde-pulje: kan puljen ikke afgøres, og er det
- * en FEJL (fasen skulle være begyndt, en dublet, en konfigurationsfejl), så
- * meld `puljeFacit`; kan den afgøres, så luk den. «Ikke lagt ind endnu» før
- * fasens startdag gør intet. null for et spil uden runde-pulje.
+ * Har spillet en pulje, puljeVagt skal vogte? Runde-puljen OG halvsæson-
+ * spillet (officielKampe — PL-foråret): begge afgøres af noget, der ikke er
+ * et resultat i spillets egne kampe, så afregningen alene kan ikke se, at
+ * facit udebliver. (Superligaen: nej — som før.)
+ */
+function harPuljeVagt(game) {
+  return harRundePulje(game) || officielHalvsaeson(puljeKonfig(game));
+}
+
+/**
+ * UDEBLIVELSES-VAGTEN for en runde-pulje og et halvsæson-spil (puljeTilstand):
+ * kan puljen ikke afgøres, og er det en FEJL (fasen skulle være begyndt, en
+ * dublet, en konfigurationsfejl — eller alle kampe har facit, men den
+ * officielle tabel er ikke komplet efter fristen), så meld `puljeFacit`; kan
+ * den afgøres, så luk den. «Ikke lagt ind endnu» / «sæsonen er ikke slut» gør
+ * intet. null for et spil uden en af de to puljer.
  *
  * @param {{game:object, kampe:Array<{id:string,data:object}>, nowMs?:number,
  *          meld?:Function, loes?:Function}} args  game med id
@@ -103,7 +115,7 @@ async function puljeVagt(db, FieldValue, {
   game, kampe, nowMs = Date.now(), meld, loes,
 }) {
   const matches = (kampe || []).map((k) => ({ ...k.data, id: k.id }));
-  const tilstand = rundePuljeTilstand(game, matches, nowMs);
+  const tilstand = puljeTilstand(game, matches, nowMs);
   if (!tilstand) return null;
   if (tilstand.fejl.length) {
     console.error(`puljeVagt(${game.id}): puljen kan ikke afgøres — ${tilstand.fejl.join('; ')}`);
@@ -347,9 +359,9 @@ async function facitVagtUdenSynk(db, FieldValue, {
     }
   }
 
-  // De synkede spil med runde-pulje eller fasekalender (i dag dame-EM): samme
-  // vagter, ét opslag af kampene pr. spil.
-  for (const g of lukkes.filter((x) => synkede.has(x.id) && forventerFacit(x) && (harRundePulje(x) || forventerFaseKampe(x)))) {
+  // De synkede spil med runde-pulje, halvsæson-pulje (PL-foråret) eller
+  // fasekalender (dame-EM): samme vagter, ét opslag af kampene pr. spil.
+  for (const g of lukkes.filter((x) => synkede.has(x.id) && forventerFacit(x) && (harPuljeVagt(x) || forventerFaseKampe(x)))) {
     let kampe;
     try {
       kampe = await allMatches(db, { gameId: g.id });
@@ -357,7 +369,7 @@ async function facitVagtUdenSynk(db, FieldValue, {
       console.error(`facitVagt(${g.id}): kampene kunne ikke hentes til pulje-/fase-tjekket (ignoreret):`, err?.message || err);
       continue;
     }
-    if (harRundePulje(g)) {
+    if (harPuljeVagt(g)) {
       try {
         await puljeVagt(db, FieldValue, { game: g, kampe, nowMs, meld, loes });
       } catch (err) {
@@ -374,6 +386,6 @@ async function facitVagtUdenSynk(db, FieldValue, {
 }
 
 module.exports = {
-  kampOrd,
+  kampOrd, harPuljeVagt,
   meldStrandede, spilUdenSynk, facitVagtUdenSynk, meldManuelleUenige, puljeVagt, faseKampeVagt, meldPulsFejl,
 };

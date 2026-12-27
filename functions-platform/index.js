@@ -730,12 +730,24 @@ exports.syncSuperligaSweep = onSchedule(
         else st.fejl(`Resultat-synken fejlede: ${err?.message || err}`);
       }
       try {
-        const { rows, changed, understoettet } = await syncStandingsCore(db, FieldValue, opts);
+        const {
+          rows, changed, understoettet, udenSpil, frosset, pulje,
+        } = await syncStandingsCore(db, FieldValue, opts);
         // En kilde uden tabel (Highlightly) får ingen linje — ikke «0 hold».
-        if (understoettet !== false) {
+        if (udenSpil) {
+          // Spillet er deployet i synken, men ikke seedet endnu: intet skrevet.
+          st.ok('Tabellen: spillet er ikke oprettet endnu — intet skrevet.');
+        } else if (frosset) {
+          st.ok(`Tabellen: frosset (spillet er afsluttet) — kilden har ${rows} hold.`, { rows });
+        } else if (understoettet !== false) {
           console.log(`Stilling ${g.gameId} (sweep): ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`);
           st.ok(`Tabellen: ${rows} hold, ${changed ? 'opdateret' : 'uændret'}.`, { rows });
         }
+        // Halvsæson-puljen (PL-foråret) afregnes, når tabellen bliver komplet
+        // (superligaSync.afregnVedKomplet). En fejl gør kortet RØDT — og den
+        // prøves igen ved næste synk.
+        if (pulje?.fejl) st.fejl(`Puljen kunne ikke afregnes, da tabellen blev komplet: ${pulje.fejl} — prøves igen ved næste synk; ellers 🎖️ Afregn puljen under Spil-tidsplan.`);
+        else if (pulje) st.ok(`Tabellen er komplet — puljen er afregnet (${pulje.afregnet} tip).`);
       } catch (err) {
         console.error(`Stilling-synk ${g.gameId} fejlede (ignoreret):`, err?.message || err);
         st.fejl(`Tabel-synken fejlede: ${err?.message || err}`);
@@ -1006,7 +1018,11 @@ exports.syncGameKickoffsNow = onCall({ region: REGION, timeoutSeconds: 300, memo
   if (role !== 'owner' && role !== 'globalAdmin') {
     throw new HttpsError('permission-denied', 'Kun admin kan rette kamptider.');
   }
-  const gameId = request.data?.gameId || 'pl2627-efteraar';
+  // gameId er KRÆVET. Her stod et tilbagefald til 'pl2627-efteraar' — med to
+  // PL-spil ville et kald uden id tavst ramme det forkerte. Klienten sender
+  // altid id'et (adminActions.js).
+  const gameId = String(request.data?.gameId || '').trim();
+  if (!gameId) throw new HttpsError('invalid-argument', 'Mangler spil-id.');
   const g = SYNCED_GAMES.find((x) => x.gameId === gameId);
   if (!g || !Object.hasOwn(PROVIDERS, g.provider)) {
     throw new HttpsError('invalid-argument', `Ingen synk-provider for "${gameId}".`);
@@ -1699,8 +1715,16 @@ exports.sendBroadcastEmail = onCall(
         if (!snap.exists) throw new HttpsError('invalid-argument', 'Ukendt spil til invitationen.');
         game = snap.data();
       }
+      // FØRSTE KICKOFF til forårets invitation («første kamp nytårsdag kl.
+      // 21.00») — af kampene, aldrig hardkodet. Kun for et spil med
+      // saesonDel 'foraar'; ét opslag (orderBy kickoff, limit 1).
+      let foersteKickoffMs = null;
+      if (game?.saesonDel === 'foraar') {
+        const f = await db.collection('games').doc(gameId).collection('matches').orderBy('kickoff').limit(1).get();
+        foersteKickoffMs = f.empty ? null : (f.docs[0].data().kickoff?.toMillis?.() ?? null);
+      }
       html = invitationsHtml({
-        liga: ligaProfil(game),
+        liga: ligaProfil(game, Date.now(), { foersteKickoffMs }),
         intro: body, joinLink,
         leagueName: String(request.data?.leagueName || '').slice(0, 60),
         appUrl: APP_URL,
