@@ -90,6 +90,31 @@ describe('GamePage — kortet før fanerne', () => {
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
+  // LIGA-KOPIEN (PL-foråret): løftet står KUN med evnen (harLigaKopi —
+  // forgaenger), samme gate som serveren. Ordret, og ikke for den forladte
+  // (en tilbagevenden meldes bevidst IKKE ind — det står allerede i kortet).
+  it('PL-foråret: Deltag-kortet lover, at ligaerne følger med — ordret; uden forgænger: intet løfte', () => {
+    spil = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', type: 'football', status: 'open', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
+    const { unmount } = renderSide('/spil/pl2627-foraar');
+    expect(screen.getByTestId('liga-kopi-loefte').textContent).toBe(
+      'Dine ligaer fra efteråret følger med: stod du i en liga dér, kommer du med i den her, når du melder dig til — så snart ligaens ejer også er med. Samme navn og samme kode.',
+    );
+    unmount();
+    for (const s of [SL, { ...spil, forgaenger: undefined }]) {
+      spil = s;
+      const r = renderSide();
+      expect(screen.queryByTestId('liga-kopi-loefte'), JSON.stringify(s.forgaenger)).toBeNull();
+      expect(document.body.textContent).not.toMatch(/følger med/);
+      r.unmount();
+    }
+    // Forladt i foråret: «Vend tilbage»-kortet — uden løftet.
+    spil = { id: 'pl2627-foraar', name: 'PL forår', type: 'football', status: 'open', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
+    me = { uid: 'me', forladt: true };
+    renderSide('/spil/pl2627-foraar');
+    expect(screen.queryByTestId('liga-kopi-loefte')).toBeNull();
+    expect(screen.getByText(/dine ligaer skal du melde dig ind i igen/)).toBeInTheDocument();
+  });
+
   it('aktiv deltager: fanerne, intet kort', () => {
     me = { uid: 'me', totalPoints: 3 };
     renderSide();

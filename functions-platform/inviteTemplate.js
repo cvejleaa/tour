@@ -20,6 +20,7 @@
 const FONT = "Arial,Helvetica,'Segoe UI',sans-serif";
 
 const { sportOrd, harHjemmebane, oddsLoft } = require('./superligaScoring');
+const { harLigaKopi } = require('./ligaKopi');
 const { harFaseKalender, harKnockout, kbhDato, fmtFaseStart } = require('./faser');
 const { knockoutRegel } = require('./facit');
 
@@ -260,9 +261,13 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
     // afgjort til jul), ikke som et forbehold. Spilfører-råd på planen.
     const efteraar = game.saesonDel === 'efteraar';
     // FORÅRET er en FORTSÆTTELSE (Spilfører på planen, 27/12): ikke «blanke
-    // tavler» — anden halvleg, hvor alle starter på 0 igen. Lover IKKE, at
-    // ligaerne følger med (liga-kopien er ikke live), og nævner intet om
+    // tavler» — anden halvleg, hvor alle starter på 0 igen. Nævner intet om
     // efterårets point, Juletabellen eller «18 runder».
+    // LIGAERNE FØLGER MED — men KUN når spillet har evnen (harLigaKopi, den
+    // delte helper: forgaenger på spil-dokumentet), samme gate som serveren
+    // (gameLeagues.ligaKopiVedTilmeldingCore). Løftet er præcist det,
+    // maskineriet gør: kopien kommer, når ligaens ejer er med; medlemmet,
+    // når hun selv melder sig til. Samme navn og samme kode.
     if (game.saesonDel === 'foraar') {
       return {
         navn: 'Premier League',
@@ -278,6 +283,9 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
         // «nytårsdag kl. 21.00» — af FØRSTE KICKOFF (index.js henter den),
         // aldrig hardkodet. Uden kickoff (eller passeret) står linjen ikke.
         foersteKamp: foersteKampTekst(foersteKickoffMs, nowMs),
+        ligaTekst: harLigaKopi(game)
+          ? '<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>: stod du i en liga i efter&aring;ret, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. '
+          : null,
         rundeImg: 'salgstale/runde-pl-kampkort.png',
         puljeImg: null,
       };
@@ -413,9 +421,9 @@ function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://
     kicker: '&#128101; Og s&aring; er der de andre',
     title: 'Din liga, ranglisten og Runde-Botten',
     rows: [
-      featureRow({ n: 1, title: 'Jeres egen mini-liga', text: l.harPulje
+      featureRow({ n: 1, title: 'Jeres egen mini-liga', text: (l.ligaTekst || '') + (l.harPulje
         ? 'Intern stilling, en liga-v&aelig;g til drillerier &mdash; og liga-sp&oslash;rgsm&aring;l, som liga-admin selv finder p&aring; (&quot;hvem bliver topscorer?&quot;) og giver point for.'
-        : t.ligaIgennem }),
+        : t.ligaIgennem) }),
       featureRow({ n: 2, title: 'Runde-Botten &#129302;', text: t.botTekst }),
       featureRow({ n: 3, title: 'Facit, rangliste og statistik', text: t.facitTekst, last: true }),
     ].join(''),

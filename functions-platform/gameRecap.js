@@ -246,8 +246,11 @@ const PLACERING_FORKLARING = '- "placering" (kan mangle): kampen er en PLACERING
  * som "sæsonen er slut" efter den indledende runde (QC).
  */
 // EFTERFØLGEREN — hægtes på nextRound-linjen, KUN når et efterfølgende spil
-// findes (spillets sidste opslag). Lover ikke, at ligaerne følger med: den
-// kopi er ikke live (planens PR2).
+// findes (spillets sidste opslag). Lover ikke, at ligaerne følger med —
+// BEVIDST, også efter liga-kopien (gameLeagues.ligaKopiPlan): opslaget skrives
+// ved efterårets sidste runde, før kopien er kørt, og en kopi kommer kun, når
+// ligaens EJER er med i foråret. Et løfte på ligavæggen kan ikke holdes for
+// hver liga; Deltag-kortet, Ligaer-fanen og invitationen siger det præcist.
 const EFTERFOELGER_ANKER = '- "nextRound": næste rundes nummer (kan mangle, hvis sæsonen er slut).';
 const EFTERFOELGER_FORKLARING = '- "efterfoelger" (kan mangle): findes kun i denne dels SIDSTE opslag. Så er denne del af sæsonen slut: kår lederen i "standings" som vinder af den, og fortæl i ÉN sætning, at sæsonen fortsætter i "efterfoelger.navn", hvor alle starter på 0 igen. Lov ALDRIG, at ligaen eller pointene følger med.';
 

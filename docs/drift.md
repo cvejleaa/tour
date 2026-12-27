@@ -107,6 +107,11 @@ bindende:
      synken står programfilens standardtid i «Første kamp» (lørdag 2. januar
      kl. 16.00) i stedet for nytårsdag kl. 21.00 — og puljens deadline
      (`puljeLockAt`, udledt af synken) mangler i mailen.
+   - **Invitationen lover, at efterårets ligaer følger med** (den står, fordi
+     foråret har `forgaenger`). Send den derfor først, når liga-kopien er
+     udrullet (functions: `kopierLigaerFraForgaenger` og
+     `ligaKopiVedTilmelding`) og trin 7 er kørt én gang — ellers lover mailen
+     noget, der først sker ved næste klik.
 
 1. **Opret spillet** (Actions → `seedGames`). Tør-kørslen viser `opret
    pl2627-foraar` — og `opdater pl2627-efteraar`, fordi efteråret samtidig
@@ -137,13 +142,47 @@ bindende:
    over).
 6. **Sluttabellen afregnes af sig selv:** når standings-synken ser en komplet
    tabel (alle 20 hold har spillet 38 kampe, alle navne kendt), afregner den
-   puljen og stempler `puljeAfregnetAt`. Fejler det, står det rødt på
+   puljen. Fejler det, står det rødt på
    Drift-kortet for synk-sweepet og prøves igen ved næste kørsel. Har alle
    forårets kampe facit, men er tabellen ikke komplet 24 timer efter sidste
    kickoff (eller står et navn forkert), melder pulje-vagten `puljeFacit` på
    🩺 Driftstatus. 🎖️ Afregn puljen nu (Spil-tidsplan) er den manuelle vej.
+   Stemplet `puljeAfregnetAt` skrives ét sted — af selve afregningen — så
+   både den automatiske afregning og knappen stempler, og advarslen i
+   Spil-tidsplan forsvinder bagefter.
    **Sæt ALDRIG foråret til Afsluttet, før puljen er afregnet** — så fryses
-   tabellen, og afregningen kommer aldrig af sig selv.
+   tabellen, og afregningen kommer aldrig af sig selv. Er det sket, siger
+   Spil-tidsplan det under status-vælgeren: **sæt spillet tilbage til I
+   gang** (så opdateres tabellen igen), og sæt det først til Afsluttet, når
+   puljen er afregnet.
+7. **Ligaerne fra efteråret** (Admin → 🧑‍🤝‍🧑 Liga-medlemmer, foråret
+   valgt → **🔁 Kopiér ligaerne — vis hvad der sker**). Tryk **én gang lige
+   efter, at functions med liga-kopien er udrullet** — den bagfylder alle,
+   der meldte sig til foråret, før triggeren fandtes. Tør-kørslen er
+   standard og skriver intet; den viser pr. liga ejer, status og hvor mange
+   der meldes ind. Skriv-knappen («Opret N og meld M ind») findes først
+   efter en tør-kørsel med noget at gøre, og klikket er en
+   produktionsskrivning: **ejerens ja først**.
+   - Hvad den gør: hver efterårsliga, hvis **ejer er med i foråret**, får en
+     kopi i foråret med samme navn, ejer og invitationskode; medlemmerne er
+     dem fra efterårsligaen, der **selv** har meldt sig til foråret (forladte
+     og afviste kommer ikke med). Ingen meldes ind i spillet, ingen mails.
+   - Derefter sker det af sig selv: melder en spiller sig til foråret,
+     kommer hun med i kopierne af sine efterårsligaer, og er hun ejer af en
+     efterårsliga, oprettes kopien. En spiller, der vender tilbage efter at
+     have forladt foråret, meldes **ikke** ind igen (hun valgte at gå).
+   - **Fejler den automatiske indmelding**, står alarmen «En ny spiller kom
+     ikke med i sine ligaer» på 🩺 Driftstatus (og i alarm-mailen). Tryk så
+     knappen igen: tør-kørslen viser, hvem der mangler, og en våd kørsel uden
+     fejl lukker alarmen.
+   - Status i tabellen: **Oprettes**, **Nye medlemmer**, **Venter på
+     ejeren** (ejeren er ikke med endnu — kopien kommer, når han melder sig
+     til), **Slettet af ejeren — genskabes ikke** (markøren i
+     `games/pl2627-foraar/ligaKopier` husker, at den var kopieret), **Allerede
+     kopieret**, og **Spærret** (en anden liga har kopiens id — den røres
+     ikke; sig til udvikleren).
+   - Knappen kan trykkes igen når som helst; anden kørsel skriver intet, hvis
+     der intet mangler.
 
 ## Seed et nyt fodbold-spil
 

@@ -572,27 +572,43 @@ async function settlePuljeBets(db, FieldValue, gameId, matches, { dryRun = false
   }
   if (!plan.kan) return { settled: 0 };
   if (plan.ingenPulje) return { settled: 0, ingenPulje: true };
-  if (!plan.tip.length) return { settled: 0 };
 
-  const batch = db.batch();
-  for (const t of plan.tip) {
-    batch.update(t.ref, t.felter);
-    const playerRef = db.collection('games').doc(gameId).collection('players').doc(t.uid);
-    batch.set(playerRef, { bonusPoints: t.bonus }, { merge: true });
-  }
-  await batch.commit();
+  let settled = 0;
+  if (plan.tip.length) {
+    const batch = db.batch();
+    for (const t of plan.tip) {
+      batch.update(t.ref, t.felter);
+      const playerRef = db.collection('games').doc(gameId).collection('players').doc(t.uid);
+      batch.set(playerRef, { bonusPoints: t.bonus }, { merge: true });
+    }
+    await batch.commit();
 
-  // VIGTIGT: send runde-konteksten med. Uden den giver combiBonus 0, og
-  // spillerne ville miste hele deres opsparede combi-bonus i samme øjeblik
-  // puljen blev afregnet — altså præcis ved sæsonafslutningen.
-  const roundCtx = buildRoundContext(matches);
-  const uids = plan.tip.map((t) => t.uid);
-  const CHUNK = 10;
-  for (let i = 0; i < uids.length; i += CHUNK) {
-    await Promise.all(uids.slice(i, i + CHUNK)
-      .map((uid) => recalcPlayerTotal(db, FieldValue, gameId, uid, roundCtx, plan.gated)));
+    // VIGTIGT: send runde-konteksten med. Uden den giver combiBonus 0, og
+    // spillerne ville miste hele deres opsparede combi-bonus i samme øjeblik
+    // puljen blev afregnet — altså præcis ved sæsonafslutningen.
+    const roundCtx = buildRoundContext(matches);
+    const uids = plan.tip.map((t) => t.uid);
+    const CHUNK = 10;
+    for (let i = 0; i < uids.length; i += CHUNK) {
+      await Promise.all(uids.slice(i, i + CHUNK)
+        .map((uid) => recalcPlayerTotal(db, FieldValue, gameId, uid, roundCtx, plan.gated)));
+    }
+    settled = uids.length;
   }
-  return { settled: uids.length };
+
+  // STEMPLET `puljeAfregnetAt` (halvsæson-spillet — PL-foråret): skrives ÉT
+  // sted, her, efter en afregning, der ikke kastede, og KUN når planen kunne
+  // afgøre puljen (plan.kan ovenfor) — også uden tip, for så er der intet
+  // tilbage at afregne. Både udløseren (superligaSync.afregnVedKomplet), knappen
+  // 🎖️ Afregn puljen (afregnPuljeNu) og facit-triggeren går gennem denne
+  // funktion, så de stempler alle tre — før stemplede kun udløseren, og efter
+  // et knaptryk stod advarslen «Puljen er IKKE afregnet» i Spil-tidsplan og
+  // udløseren afregnede igen ved næste tabel-synk (QC-rest fra PR1). Stemplet
+  // er gaten for afregnVedKomplet og for advarslen ved Afsluttet.
+  if (officielHalvsaeson(konfig)) {
+    await gameRef.set({ puljeAfregnetAt: FieldValue.serverTimestamp() }, { merge: true });
+  }
+  return { settled };
 }
 
 /**

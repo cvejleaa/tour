@@ -88,6 +88,12 @@ const ALARM_TYPER = {
   // (Highlightly). «I dag»: facit kan sættes i hånden, og spærringen løfter
   // sig selv ved næste døgn — men kampaftenens facit kommer ikke af sig selv.
   kvote: { titel: 'Kildens dagskvote er brugt', hast: 'idag' },
+  // Liga-kopien (gameLeagues.ligaKopiVedTilmeldingCore): en ny spiller i et
+  // spil med forgænger kom ikke med i sine gamle ligaers kopier. «I dag»: ingen
+  // point går tabt (stillingen er uafhængig af, hvornår man blev medlem), men
+  // spilleren ser en tom Ligaer-fane og kan oprette dubletter. Én alarm pr.
+  // spiller (kampId = uid); lukkes af knappens våde kørsel uden fejl.
+  ligaKopi: { titel: 'En ny spiller kom ikke med i sine ligaer', hast: 'idag' },
   test: { titel: 'Test-alarm', hast: 'test' },
 };
 function alarmTitel(type) { return ALARM_TYPER[type]?.titel || String(type || 'Alarm'); }

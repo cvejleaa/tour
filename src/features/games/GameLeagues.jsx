@@ -21,6 +21,7 @@ import { formatPoints } from './GameLayout';
 import { useKlubFarver } from './football/useKlubFarver';
 import { relativeTime } from '../../lib/daDate';
 import { rundeOrd, rundeNavneord, puljeTippetFoer } from '../../lib/faser';
+import { ligaKopiTomTekst } from './ligaKopiTekst';
 import {
   createLeague, joinLeagueByCode, leaveLeague, renameLeague, deleteLeague,
   setLeagueStartRound,
@@ -364,6 +365,8 @@ export default function GameLeagues({ gameId, game = null }) {
         <div className="empty-state" style={{ paddingBottom: '0.5rem' }}>
           <div className="empty-state__icon">👥</div>
           <div className="empty-state__title">Du er ikke med i nogen ligaer endnu.</div>
+          {/* Løftet står KUN med evnen (harLigaKopi), samme gate som serveren. */}
+          {ligaKopiTomTekst(game) && <p data-testid="liga-kopi-loefte">{ligaKopiTomTekst(game)}</p>}
           <p style={{ color: 'var(--c-muted)' }}>Opret en liga og inviter dine venner, eller deltag med en kode.</p>
         </div>
       ) : (

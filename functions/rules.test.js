@@ -2770,6 +2770,31 @@ describe('games/{gameId}/players — navn og avatar pr. spil', () => {
       await assertFails(deleteDoc(doc(fs, 'games', 'sl', 'navne', 'tlpkongen')));
     }
   });
+
+  // LIGA-KOPIENS MARKØR (gameLeagues.kopierLigaerCore): games/{g}/ligaKopier
+  // er idempotens-nøglen — findes den, genskabes en kopi aldrig. Kunne en
+  // klient slette den, genopstod en kopi, ejeren har slettet; kunne en klient
+  // oprette den, kunne han spærre en liga fra at blive kopieret. Ingen regel
+  // matcher den, så kun serveren (Admin SDK) når den — bevist her.
+  it('liga-kopiens markør (games/{g}/ligaKopier/*) er lukket for spiller OG admin-klient', async () => {
+    await createUser('lk', 'player', 'approved');
+    await createUser('lkAdm', 'globalAdmin', 'approved');
+    await createGame('pl2627-foraar');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('pl2627-foraar').collection('players').doc('lk')
+        .set({ uid: 'lk', joinedAt: Timestamp.now() });
+      await ctx.firestore().collection('games').doc('pl2627-foraar').collection('ligaKopier').doc('L1')
+        .set({ kildeGameId: 'pl2627-efteraar', kildeLeagueId: 'L1', kopiId: 'kopi_L1' });
+    });
+    for (const uid of ['lk', 'lkAdm']) {
+      const fs = testEnv.authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopier', 'L1')));
+      await assertFails(getDocs(collection(fs, 'games', 'pl2627-foraar', 'ligaKopier')));
+      await assertFails(setDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopier', 'L2'), { kildeLeagueId: 'L2' }));
+      await assertFails(updateDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopier', 'L1'), { kopiId: 'x' }));
+      await assertFails(deleteDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopier', 'L1')));
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

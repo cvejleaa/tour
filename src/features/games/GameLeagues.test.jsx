@@ -233,3 +233,38 @@ describe('GameLeagues — navne pr. spil', () => {
     expect(within(li).queryByText(/^Mig/)).toBeNull();
   });
 });
+
+// LIGA-KOPIEN (PL-foråret): tom-tilstanden lover, at ligaerne følger med —
+// KUN med evnen (harLigaKopi — forgaenger), samme gate som serveren.
+describe('GameLeagues — tom-tilstand og liga-kopien', () => {
+  const vis = (game) => render(
+    <MemoryRouter initialEntries={['/spil/g?fane=ligaer']}>
+      <Routes><Route path="/spil/:gameId" element={<GameLeagues gameId="g" game={game} />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  it('med forgænger: løftet ordret under «ikke med i nogen ligaer»', () => {
+    mockLeagues.mockReturnValue({ leagues: [], loading: false, error: null });
+    vis({ id: 'pl2627-foraar', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' });
+    expect(screen.getByText('Du er ikke med i nogen ligaer endnu.')).toBeInTheDocument();
+    expect(screen.getByTestId('liga-kopi-loefte').textContent).toBe(
+      'Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Opret derfor ikke en ny liga med de samme venner; så får I to.',
+    );
+  });
+
+  it('uden forgænger (eller uden spil): intet løfte', () => {
+    mockLeagues.mockReturnValue({ leagues: [], loading: false, error: null });
+    for (const g of [{ id: 'pl2627-efteraar', saesonDel: 'efteraar' }, null]) {
+      const { unmount } = vis(g);
+      expect(screen.getByText('Du er ikke med i nogen ligaer endnu.')).toBeInTheDocument();
+      expect(screen.queryByTestId('liga-kopi-loefte')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('med ligaer vises løftet ikke (tom-tilstanden er væk)', () => {
+    vis({ id: 'pl2627-foraar', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' });
+    expect(screen.getByText('Kontoret')).toBeInTheDocument();
+    expect(screen.queryByTestId('liga-kopi-loefte')).toBeNull();
+  });
+});

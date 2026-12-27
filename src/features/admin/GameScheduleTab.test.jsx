@@ -155,6 +155,50 @@ describe('GameScheduleTab — status', () => {
     }
   });
 
+  // TO TILSTANDE, TO RÅD (QC-rest fra PR1). Står spillet ALLEREDE som
+  // Afsluttet uden afregning, er tabellen frosset nu — «vent» ville betyde, at
+  // intet nogensinde sker. Hver sætning bindes, og det, der IKKE må stå.
+  it('PL-foråret ALLEREDE Afsluttet uden afregning: «sæt spillet tilbage til I gang» — ikke «vent»', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const { AFSLUT_FOER_AFREGNING, AFSLUTTET_UDEN_AFREGNING } = await import('./GameScheduleTab');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+
+    // Sætningerne, ord for ord.
+    expect(AFSLUTTET_UDEN_AFREGNING).toBe(
+      '⚠️ Spillet står som Afsluttet, men puljen er IKKE afregnet. '
+      + 'Tabellen er frosset, så puljen bliver aldrig afregnet, som spillet står nu. '
+      + 'Sæt spillet tilbage til I gang: så opdateres tabellen igen, og puljen afregnes af sig selv, når alle hold har spillet sidste runde. '
+      + 'Sæt det først til Afsluttet, når puljen er afregnet.',
+    );
+    expect(AFSLUTTET_UDEN_AFREGNING).not.toMatch(/Vent|Afsluttes spillet nu/);
+    expect(AFSLUT_FOER_AFREGNING).toBe(
+      '⚠️ Puljen er IKKE afregnet endnu. Afsluttes spillet nu, fryses tabellen, og puljen bliver aldrig afregnet. '
+      + 'Vent, til puljen er afregnet (sker af sig selv, når alle hold har spillet sidste runde).',
+    );
+    expect(AFSLUT_FOER_AFREGNING).not.toMatch(/tilbage til I gang|står som Afsluttet/);
+
+    // Fladen: gemt status 'finished' → tilbage-rådet; gemt 'live' → vent-rådet.
+    for (const [status, vises, ikke] of [
+      ['finished', AFSLUTTET_UDEN_AFREGNING, AFSLUT_FOER_AFREGNING],
+      ['live', AFSLUT_FOER_AFREGNING, AFSLUTTET_UDEN_AFREGNING],
+    ]) {
+      const spil = { ...foraar, status };
+      mockGames.mockReturnValue({ games: [spil], loading: false });
+      const { unmount } = render(<GameScheduleTab />);
+      fireEvent.change(statusSelect(spil.name), { target: { value: 'finished' } });
+      const tekst = document.body.textContent;
+      expect(tekst, status).toContain(vises);
+      expect(tekst, status).not.toContain(ikke);
+      unmount();
+    }
+
+    // Afregnet + Afsluttet: ingen af advarslerne.
+    mockGames.mockReturnValue({ games: [{ ...foraar, status: 'finished', puljeAfregnetAt: { seconds: 1 } }], loading: false });
+    render(<GameScheduleTab />);
+    expect(document.body.textContent).not.toContain('Puljen er IKKE afregnet');
+    expect(document.body.textContent).not.toContain('puljen er IKKE afregnet');
+  });
+
   // "Åbent" alene sætter ikke spillet på oversigten — synligheden gør. Sagde
   // hjælpen bare "Vises under Åbne spil — deltag", ville admin tro, at et
   // åbent spil er afsløret, og springe knappen over.

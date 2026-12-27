@@ -247,9 +247,9 @@ describe('PuljeAfsloering — halvsæson: facit kendt, ikke afregnet', () => {
     const liste = await screen.findByTestId('pulje-rangliste');
     expect(liste.textContent).toMatch(/du — 5 af 5/);
     expect(screen.getByTestId('pulje-rangliste-fodnote').textContent)
-      .toBe('Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.');
+      .toBe('Den officielle tabel er komplet. Pointene skrives på stillingen, så snart puljen er afregnet.');
     const tekst = screen.getByTestId('pulje-afsloering').textContent;
-    expect(tekst).not.toMatch(/Lige nu|hvis tabellen sluttede i dag|Intet er afgjort|næste afgjorte kamp/);
+    expect(tekst).not.toMatch(/Lige nu|hvis tabellen sluttede i dag|Intet er afgjort|næste afgjorte kamp|næste time/);
     const tabel = screen.getByTestId('pulje-holdtabel');
     expect(tabel.querySelector('[title="Facit"]')).not.toBeNull();
     expect(tabel.querySelector('[title="Står der lige nu"]')).toBeNull();
