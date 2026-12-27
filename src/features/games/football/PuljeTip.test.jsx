@@ -764,6 +764,10 @@ describe('PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel
     // Overskrift og regel er Sluttabellens.
     expect(screen.getByText('🏁 Sluttabellen')).toBeInTheDocument();
     expect(document.body.textContent).toContain('Afgøres på den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med');
+    // Spørgsmålet er rent dansk — QC: den første etiket gav «du tror hænger i
+    // de 3, der rykker ned».
+    expect(document.body.textContent).toContain('du tror hænger i nedrykningszonen, når sæsonen slutter');
+    expect(document.body.textContent).not.toContain('hænger i de 3');
     // «Lige nu»: 2 af 4 i toppen (H1, H2); bunden H18-H20: 3 af 3.
     const linje = screen.getByTestId('pulje-ligenu').textContent;
     expect(linje).toContain('2 af 4');
@@ -781,8 +785,29 @@ describe('PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel
     unmount();
     render(<PuljeTip game={spil(tabel(38))} matches={EGNE} />);
     expect(screen.getByText('Facit: top 4, når sæsonen slutter')).toBeInTheDocument();
-    expect(screen.getByText('Facit: de 3, der rykker ned')).toBeInTheDocument();
+    expect(screen.getByText('Facit: nedrykningszonen, når sæsonen slutter')).toBeInTheDocument();
     for (const n of ['H1', 'H2', 'H3', 'H4']) expect(pokal(n)?.getAttribute('title'), n).toBe('Facit');
     expect(pokal('H20')).toBeNull();
+  });
+  // KOMPLET TABEL, IKKE AFREGNET ENDNU (tabel-synken afregner bagefter —
+  // sekunder normalt, timer hvis den fejler). Tallene er endelige og «på vej»
+  // — ikke «0/4 rigtige · +0» på et perfekt tip (QC).
+  it('komplet tabel, ikke afregnet: endelige tal «på vej» for top OG bund — aldrig «0/4 · +0»', () => {
+    mockBet.current = { championship: ['H1', 'H2', 'H3', 'H4'], relegation: ['H18', 'H19', 'H20'] };
+    render(<PuljeTip game={spil(tabel(38))} matches={EGNE} />);
+    expect(screen.getByTestId('pulje-afventer').textContent).toBe('4/4 rigtige · +26 på vej');
+    expect(screen.getByTestId('pulje-afventer-ned').textContent).toBe('3/3 rigtige · +22 på vej');
+    const t = document.body.textContent;
+    expect(t).toContain('Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.');
+    expect(t).not.toMatch(/0\/4 rigtige|0\/3 rigtige|næste afgjorte kamp|Intet er afgjort endnu/);
+  });
+
+  it('afregnet: de grønne server-tal — intet «på vej»', () => {
+    mockBet.current = { championship: ['H1', 'H2', 'H3', 'H4'], relegation: ['H18', 'H19', 'H20'], correct: 4, points: 26, nedCorrect: 3, nedPoints: 22 };
+    render(<PuljeTip game={spil(tabel(38))} matches={EGNE} />);
+    expect(screen.queryByTestId('pulje-afventer')).toBeNull();
+    expect(screen.queryByTestId('pulje-afventer-ned')).toBeNull();
+    expect(document.body.textContent).toContain('3/3 rigtige · +22');
+    expect(document.body.textContent).not.toContain('på vej');
   });
 });

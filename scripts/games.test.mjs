@@ -248,7 +248,7 @@ describe('pulje — sæson-spørgsmålene pr. spil (#8)', () => {
       labels: {
         overskrift: '🏁 Sluttabellen',
         top: 'top 4, når sæsonen slutter',
-        ned: 'de 3, der rykker ned',
+        ned: 'nedrykningszonen, når sæsonen slutter',
         facit: 'den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med',
       },
     });

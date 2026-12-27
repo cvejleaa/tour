@@ -229,6 +229,42 @@ describe('PuljeAfsloering — PL-formen: top OG bund tæller', () => {
   });
 });
 
+// HALVSÆSON-SPILLET (PL-foråret, officielKampe): facit er den komplette
+// officielle tabel; afregningen kommer bagefter af tabel-synken. Imellem er
+// tallene ENDELIGE — ikke «lige nu» (QC: gaten facitKilde === 'runde' glemte
+// foråret og skrev «Intet er afgjort endnu» under et kendt facit).
+describe('PuljeAfsloering — halvsæson: facit kendt, ikke afregnet', () => {
+  const KONFIG_HALV = { poolSize: 3, nedSize: 2, perTeam: 4, perfectBonus: 10, facitKilde: 'officiel', officielKampe: 38 };
+  const BETS_PL = [
+    { uid: 'me', championship: ['A', 'B', 'C'], relegation: ['E', 'F'] },
+    { uid: 'u2', championship: ['A', 'B', 'D'], relegation: ['E', 'D'] },
+  ];
+  const FACIT = { top: ['A', 'B', 'C'], bund: ['E', 'F'] };
+
+  it('fodnoten er afregnings-sætningen, pokalen er «Facit» — intet «lige nu»', async () => {
+    mockSvar.current = BETS_PL;
+    render(<PuljeAfsloering {...props({ konfig: KONFIG_HALV, ligeNu: null, facit: FACIT })} />);
+    const liste = await screen.findByTestId('pulje-rangliste');
+    expect(liste.textContent).toMatch(/du — 5 af 5/);
+    expect(screen.getByTestId('pulje-rangliste-fodnote').textContent)
+      .toBe('Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.');
+    const tekst = screen.getByTestId('pulje-afsloering').textContent;
+    expect(tekst).not.toMatch(/Lige nu|hvis tabellen sluttede i dag|Intet er afgjort|næste afgjorte kamp/);
+    const tabel = screen.getByTestId('pulje-holdtabel');
+    expect(tabel.querySelector('[title="Facit"]')).not.toBeNull();
+    expect(tabel.querySelector('[title="Står der lige nu"]')).toBeNull();
+  });
+
+  it('Superligaens liga-pulje (officiel UDEN officielKampe) er uændret: «Lige nu …»', async () => {
+    mockSvar.current = BETS_PL;
+    const { officielKampe, ...sl } = KONFIG_HALV; // eslint-disable-line no-unused-vars
+    render(<PuljeAfsloering {...props({ konfig: sl, ligeNu: null, facit: FACIT })} />);
+    await screen.findByTestId('pulje-rangliste');
+    expect(screen.getByTestId('pulje-rangliste-fodnote').textContent)
+      .toBe('Lige nu, hvis tabellen sluttede i dag. Intet er afgjort endnu.');
+  });
+});
+
 describe('PuljeAfsloering — sæsonslut, én kilde til tallet', () => {
   const AFGJORT = [
     { uid: 'me', championship: ['A', 'B', 'C'], correct: 3, points: 22 },

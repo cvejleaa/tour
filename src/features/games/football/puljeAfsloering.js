@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import { puljeScore } from '../../../lib/superligaScoring';
-import { antalOrd } from '../../../lib/puljeFacit';
+import { antalOrd, officielHalvsaeson } from '../../../lib/puljeFacit';
 
 /**
  * Er puljen AFGJORT, eller viser vi stadig "lige nu"?
@@ -168,6 +168,22 @@ export function puljeVindere(raekker) {
 export function rundeAfventerTekst(konfig) {
   const ord = konfig?.labels?.top || '';
   return `${ord.charAt(0).toUpperCase()}${ord.slice(1)} er lagt ind. Pointene skrives på stillingen senest ved næste afgjorte kamp.`;
+}
+
+/**
+ * Sætningen, når facit er KENDT, men serveren endnu ikke har afregnet — for
+ * ALLE puljer, der afgøres uden et resultat (puljeAfgoeresUdenResultat):
+ * runde-puljen (rundeAfventerTekst, uændret) og HALVSÆSON-spillet, hvis facit
+ * er den komplette officielle tabel. Dér afregner tabel-synken
+ * (superligaSync.afregnVedKomplet) — ikke «næste afgjorte kamp»: efter
+ * sæsonens sidste kamp kommer der ingen (QC).
+ * @param {object} konfig  puljeKonfig(game)
+ */
+export function afventerAfregningTekst(konfig) {
+  if (officielHalvsaeson(konfig)) {
+    return 'Den officielle tabel er komplet. Pointene skrives på stillingen inden for den næste time.';
+  }
+  return rundeAfventerTekst(konfig);
 }
 
 /**

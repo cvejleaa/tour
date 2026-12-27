@@ -935,7 +935,9 @@ describe('guiden for PL-foråret', () => {
     vis(foraar);
     const t = tekst();
     expect(t).toContain('forudsiger du de 4 hold, der står i top 4, når sæsonen slutter');
-    expect(t).toContain('og de 3, der hænger i de 3, der rykker ned');
+    expect(t).toContain('og de 3, der hænger i nedrykningszonen, når sæsonen slutter');
+    // QC: den første etiket gav «hænger i de 3, der rykker ned» — knækket dansk.
+    expect(t).not.toContain('hænger i de 3');
     expect(t).toContain('Afgøres på den officielle Premier League-tabel efter alle 38 runder — efterårets kampe tæller med');
     expect(t).not.toContain('Juletabellen');
   });

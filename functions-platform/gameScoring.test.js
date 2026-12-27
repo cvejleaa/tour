@@ -1906,6 +1906,50 @@ describe('settlePuljeBets — halvsæson (PL-foråret, pulje.officielKampe)', ()
   });
 });
 
+// UDLØSERENS STANDARD-VEJ — den, produktionen kører. superligaSync.test.js
+// injicerer opts.afregn i alle succes-tests; her kører syncStandingsCore uden,
+// mod den ÆGTE settlePuljeBets på denne fake (TM-fund, blokerende: med
+// `return plan;` i stedet for afregningen var begge suiter grønne, og i
+// produktion ville puljeAfregnetAt blive stemplet, uden at nogen fik point).
+describe('afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret)', () => {
+  const { syncStandingsCore } = require('./superligaSync');
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const KONFIG = { poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10, facitKilde: 'officiel', officielKampe: 38, tabelDeling: false };
+  // Kildens form (superliga-parseren er standard for syncStandingsCore).
+  const kilde = (played) => navne.map((teamName, i) => ({ rank: i + 1, teamName, points: 80 - i, matchesPlayed: played }));
+  const hent = (rows) => async () => ({ ok: true, status: 200, json: async () => rows });
+  const egne = [{ id: 'r38-1', round: 38, home: 'H3', away: 'H4', homeGoals: 1, awayGoals: 0 }];
+  const tip = {
+    P1: { championship: ['H1', 'H2', 'H3', 'H4'], relegation: ['H18', 'H19', 'H20'] },
+    P2: { championship: ['H20', 'H19', 'H1', 'H2'], relegation: ['H1', 'H2', 'H3'] },
+  };
+  const spil = () => ({
+    status: 'open', teams: navne.map((name) => ({ name })), pulje: KONFIG,
+    standings: kilde(37).map((r) => ({ rank: r.rank, teamName: r.teamName, played: 37 })),
+  });
+
+  it('komplet tabel: pulje-pointene skrives på tip og spiller — og stemplet sættes', async () => {
+    const db = makeDb([], egne, spil(), { P1: {}, P2: {} }, tip);
+    const res = await syncStandingsCore(db, FieldValue, { fetchFn: hent(kilde(38)), gameId: 'pl2627-foraar' });
+    expect(res.pulje).toEqual({ afregnet: 2 });
+    expect(db._pulje.P1).toMatchObject({ correct: 4, points: 26, nedCorrect: 3, nedPoints: 22 });
+    expect(db._pulje.P2).toMatchObject({ correct: 2, points: 8, nedCorrect: 0, nedPoints: 0 });
+    expect(db._players.P1.bonusPoints).toBe(48);
+    expect(db._players.P2.bonusPoints).toBe(8);
+    expect(db._game.puljeAfregnetAt).toBe('@ts');
+  });
+
+  it('ufuldstændig tabel (ét hold på 37): intet skrives på tippene, intet stempel', async () => {
+    const db = makeDb([], egne, spil(), { P1: {}, P2: {} }, tip);
+    const rows = kilde(38).map((r) => (r.teamName === 'H9' ? { ...r, matchesPlayed: 37 } : r));
+    const res = await syncStandingsCore(db, FieldValue, { fetchFn: hent(rows), gameId: 'pl2627-foraar' });
+    expect(res.pulje).toBeUndefined();
+    expect(db._pulje.P1.points).toBeUndefined();
+    expect(db._players.P1.bonusPoints).toBeUndefined();
+    expect(db._game.puljeAfregnetAt).toBeUndefined();
+  });
+});
+
 describe('settlePuljeBets — Superligaen er UÆNDRET', () => {
   // Superligaens tilbagefald består: en tabel, der ikke passer med kampene,
   // giver toppen af spillets egne kampe (som altid).

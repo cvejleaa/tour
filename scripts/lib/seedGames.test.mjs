@@ -6,6 +6,7 @@
 // (2) planen viser præcis det, skrivningen ville gøre, og (3) pulje-vagten
 // afviser hele kørslen, før noget læses eller skrives.
 import { describe, it, expect } from 'vitest';
+import { createRequire } from 'module';
 import { koerSeedGames, spilPlan, planLinjer, feltAendringer, staarTilbage, ens } from './seedGames.mjs';
 import { seedPayload } from '../seed-payload.mjs';
 import { GAMES } from '../games.mjs';
@@ -130,6 +131,26 @@ describe('koerSeedGames — pulje-vagten afviser hele kørslen', () => {
       expect(db.t.sat).toEqual([]);
     });
   }
+
+  // KØRSLEN, DER SKRIVER, SKAL GIVE INTERVALLET VIDERE. «puljeLockRound uden
+  // for spillets runder» er testet som funktion (puljeFacit), men uden denne
+  // test kunne `{ runder: seedFiler[g.id]?.runder }` fjernes fra
+  // koerSeedGames med grøn suite (TM-fund) — så ville en deadline-runde, spillet
+  // ikke har, blive skrevet, og fanen stå «Endnu ikke åbnet» for evigt.
+  // Den ÆGTE vagt (serverens spejl) og den ÆGTE seed-filer-tabel.
+  it('et spil med puljeLockRound uden for seed-filens runder afvises — og intet skrives', async () => {
+    const { puljeSeedFejl } = createRequire(import.meta.url)('../../functions-platform/puljeFacit.js');
+    const games = GAMES.map((g) => (g.id === 'pl2627-foraar' ? { ...g, puljeLockRound: 18 } : g));
+    for (const skriv of [false, true]) {
+      const db = fakeDb();
+      await expect(koer(db, { games, skriv, puljeSeedFejl }))
+        .rejects.toThrow('pl2627-foraar: puljeLockRound 18 ligger uden for spillets runder (19-38)');
+      expect(db.t.laest).toEqual([]);
+      expect(db.t.sat).toEqual([]);
+    }
+    // Kontrol: listen, som den står, består den ægte vagt.
+    await expect(koer(fakeDb(), { skriv: false, puljeSeedFejl })).resolves.toBeTruthy();
+  });
 
   it('vagten kaldes på HVER post — ikke kun den første', async () => {
     const set = [];

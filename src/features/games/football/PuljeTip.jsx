@@ -16,10 +16,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { puljenTaeller, puljeMaksStartRunde, PULJE_MAKS_STARTRUNDE } from '../../../lib/ligaPoint';
 import {
   puljeKanAfregnes, rundeFacit, rundePuljeTekster, stadigMed, pulsFor, officielFacit, puljeLigeNu,
+  puljeAfgoeresUdenResultat,
 } from '../../../lib/puljeFacit';
 import { useGameStandings } from '../useGameStandings';
 import PuljeAfsloering from './PuljeAfsloering';
-import { rundeAfventerTekst, stadigMedTekst } from './puljeAfsloering';
+import { afventerAfregningTekst, stadigMedTekst } from './puljeAfsloering';
 import { useAuth } from '../../../context/AuthContext';
 import { teamsOf } from './teamInfo';
 import { useEgetPuljeBet } from './useEgetPuljeBet';
@@ -221,9 +222,16 @@ export default function PuljeTip({ game, matches }) {
   // første semifinale. Uden denne gren stod der "0/4 rigtige · +0" i timevis
   // på et tip, der havde ramt alle fire. Liga-puljerne afgøres af den sidste
   // kamp og afregnes af samme kørsel, så de har ingen ventetid at vise.
-  const ventetPaaAfregning = Boolean(seasonDone && bet && konfig.facitKilde === 'runde'
+  //
+  // HALVSÆSON-SPILLET (PL-foråret) har samme ventetid: facit er den komplette
+  // officielle tabel, og tabel-synken afregner bagefter (sekunder normalt,
+  // timer hvis den fejler). Gaten er DEN DELTE helper — ikke facitKilde —
+  // ellers stod der «0/4 rigtige · +0» og «0/3 · +0» på et perfekt tip (QC).
+  const ventetPaaAfregning = Boolean(seasonDone && bet && puljeAfgoeresUdenResultat(konfig)
     && !Number.isFinite(Number(bet.points ?? NaN)));
   const foreloebig = ventetPaaAfregning ? puljeScore(bet.championship, facit.top, valg) : null;
+  const foreloebigNed = ventetPaaAfregning && konfig.nedSize > 0 && facit.bund
+    ? puljeScore(bet.relegation, facit.bund, { ...valg, antal: konfig.nedSize }) : null;
   const ligeNuTop = ligeNu && bet ? puljeScore(picks, ligeNu.top, valg) : null;
   const ligeNuBund = ligeNu?.bund && bet
     ? puljeScore(nedPicks, ligeNu.bund, { ...valg, antal: konfig.nedSize }) : null;
@@ -398,15 +406,21 @@ export default function PuljeTip({ game, matches }) {
           </div>
           {ventetPaaAfregning && (
             <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.35rem 0 0' }}>
-              {rundeAfventerTekst(konfig)}
+              {afventerAfregningTekst(konfig)}
             </p>
           )}
           {konfig.nedSize > 0 && (
             <div className="flex items-center justify-between" style={{ gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
               <strong>Facit: {konfig.labels.ned}</strong>
-              <span className="badge badge--green">
-                {bet.nedCorrect ?? 0}/{konfig.nedSize} rigtige · +{fmtPoints(bet.nedPoints ?? 0)}
-              </span>
+              {foreloebigNed ? (
+                <span className="badge badge--yellow" data-testid="pulje-afventer-ned">
+                  {foreloebigNed.correct}/{konfig.nedSize} rigtige · +{fmtPoints(foreloebigNed.points)} på vej
+                </span>
+              ) : (
+                <span className="badge badge--green">
+                  {bet.nedCorrect ?? 0}/{konfig.nedSize} rigtige · +{fmtPoints(bet.nedPoints ?? 0)}
+                </span>
+              )}
             </div>
           )}
         </div>

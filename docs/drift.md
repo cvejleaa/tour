@@ -97,6 +97,17 @@ Sluttabellen** — top 4 og de 3, der rykker ned, afgjort på den officielle
 tabel efter alle 38 runder (`pulje.officielKampe: 38`). Rækkefølgen er
 bindende:
 
+0. **Tidsfrister, der binder rækkefølgen:**
+   - **functions OG `seedGames` skal være ude, før efterårets sidste runde
+     18-kamp er afgjort (30/12 om aftenen).** Runde-Bottens sidste opslag
+     for efteråret peger kun videre til foråret, hvis begge dele er der:
+     koden (functions) og forårets `forgaenger: 'pl2627-efteraar'`
+     (`seedGames`). Kommer de senere, er opslaget skrevet uden henvisning.
+   - **Invitationen må først sendes EFTER kickoff-synken (trin 3).** Før
+     synken står programfilens standardtid i «Første kamp» (lørdag 2. januar
+     kl. 16.00) i stedet for nytårsdag kl. 21.00 — og puljens deadline
+     (`puljeLockAt`, udledt af synken) mangler i mailen.
+
 1. **Opret spillet** (Actions → `seedGames`). Tør-kørslen viser `opret
    pl2627-foraar` — og `opdater pl2627-efteraar`, fordi efteråret samtidig
    får `saesonDel: 'efteraar'` (invitationen og guiden læser feltet). Begge
@@ -962,7 +973,12 @@ odds, Elo-historik eller resultater — og den kræver ikke `--fixtures`.
 
 **Den afviser hårdt**, hvis holdlisten ville ændre `elo`, ændre `short`,
 antallet af hold, eller hvis et holdnavn står to gange i filen — og skriver
-ikke noget som helst.
+ikke noget som helst. **Én undtagelse:** `elo` må ændres, så længe ingen af
+spillets kampe er sparket i gang og ingen har facit (`eloKanAendres`,
+`src/lib/seedFootball.js`) — det er vejen til at give et nyt spil (PL-foråret)
+slut-Elo fra forgængeren efter seedet. Tryk **💰 Ompris** bagefter: de seedede
+kampe er priset af de gamle tal. Efter første kickoff afvises en elo-ændring
+som altid.
 Afvisningen sker også i en tør-kørsel: står den tilstand, er svaret at rette
 holdlisten, ikke at prøve igen med `--skriv`. Det er ikke pedanteri: `teams[].elo` er
 seed for `recomputeSeasonElo`, så et ændret tal ville få næste facit til at

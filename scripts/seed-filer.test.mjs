@@ -462,7 +462,12 @@ describe('deploy-platform.yml — seed-trinnene slår op, de vælger ikke selv',
     // Landekoder og landefarver (håndbold-VM'ets flag) skrives af samme trin —
     // labelen er det eneste, ejeren ser, når F3 startes, så den skal sige det.
     expect(teams).toMatch(/\(trøjefarver, landekoder og landefarver, stadion\)/);
-    expect(teams).toMatch(/afviser ændret elo, kortkode eller antal hold/);
+    expect(teams).toMatch(/afviser ændret kortkode eller antal hold/);
+    // ELO: afvist — UNDTAGEN før spillets første kickoff (eloKanAendres, til
+    // PL-forårets slut-Elo). Labelen skal sige begge dele og kræve Ompris;
+    // sagde den bare «afviser ændret elo», ville ejeren aldrig prøve den vej,
+    // runbooken (docs/drift.md, PL-foråret) beder om (QC).
+    expect(teams).toMatch(/Ændret elo afvises også — undtagen før spillets første kickoff \(tryk så 💰 Ompris bagefter\)/);
   });
 
   // Y19/Y21: labelen er det ENESTE, operatøren ser i klik-øjeblikket, og de to

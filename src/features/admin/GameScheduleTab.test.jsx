@@ -135,6 +135,26 @@ describe('GameScheduleTab — status', () => {
     expect(screen.getByText(/ikke flere påmindelser/i)).toBeInTheDocument();
   });
 
+  // HALVSÆSON-SPILLET: Afsluttet før afregningen fryser tabellen, og puljen
+  // afregnes aldrig (QC). Advarslen står KUN for det spil og KUN før stemplet.
+  it('PL-foråret: advarer ved Afsluttet, før puljen er afregnet — ikke bagefter, ikke for efteråret', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = { ...GAMES.find((g) => g.id === 'pl2627-foraar'), status: 'live' };
+    const efteraar = { ...GAMES.find((g) => g.id === 'pl2627-efteraar'), status: 'live' };
+    const advarsel = /Puljen er IKKE afregnet endnu\. Afsluttes spillet nu, fryses tabellen, og puljen bliver aldrig afregnet/;
+    for (const [spil, forventet] of [[foraar, true], [{ ...foraar, puljeAfregnetAt: { seconds: 1 } }, false], [efteraar, false]]) {
+      mockGames.mockReturnValue({ games: [spil], loading: false });
+      const { unmount } = render(<GameScheduleTab />);
+      fireEvent.change(statusSelect(spil.name), { target: { value: 'finished' } });
+      expect(screen.getByText(/ikke flere påmindelser/i)).toBeInTheDocument();
+      expect(!!screen.queryByText(advarsel), spil.id + (spil.puljeAfregnetAt ? ' (afregnet)' : '')).toBe(forventet);
+      // Kun ved Afsluttet — ikke ved I gang.
+      fireEvent.change(statusSelect(spil.name), { target: { value: 'live' } });
+      expect(screen.queryByText(advarsel)).toBeNull();
+      unmount();
+    }
+  });
+
   // "Åbent" alene sætter ikke spillet på oversigten — synligheden gør. Sagde
   // hjælpen bare "Vises under Åbne spil — deltag", ville admin tro, at et
   // åbent spil er afsløret, og springe knappen over.
