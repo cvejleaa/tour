@@ -1936,3 +1936,10 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   ikke-tom blev aldrig kørt gennem `kopierLigaerCore` eller fladen, så alarmen
   kunne lukkes trods fejl, og delvis fejl kunne vises grønt. Muter altid
   `if (!fejl.length)` og `fejl.length ? 'err' : 'ok'`.
+
+- **«Husker, hvem der er meldt ind» testet kun for den vej, maskineriet selv
+  skriver** (PL-forår PR2, a644f84, `ligaKopier.tilbudt`): alle 'har forladt'-
+  tests lod kopien melde hende ind først. Ind via LIGAKODEN (redeem) eller admins
+  «Meld ind» skriver ikke `tilbudt` -> forlader hun, melder knappen hende ind
+  igen (bevist med probe). Næste gang: ved en «aldrig igen»-hukommelse, prøv
+  HVER indgangsvej til samme tilstand, ikke kun den, der skriver hukommelsen.

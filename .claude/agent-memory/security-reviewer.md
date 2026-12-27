@@ -390,25 +390,12 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
-- **Forhåndsplantning under et FORUDSIGELIGT liga-id (liga-kopien, PR2 15fc82b, 2026-12-27 —
-  BEKRÆFTET i emulator, BLOKERENDE).** Kopien oprettes som `games/{forår}/leagues/kopi_{kildeLigaId}`.
-  Create-reglen (firestore.rules ~1208) tillader et vilkårligt doc-id, og subcollections OVERLEVER
-  slet af forælderen. Kæde: medlem A af kildeliga L (kender L fra sit eget `leagueIds`) er aktiv
-  i foråret → opretter `kopi_L` som ejer → opretter N spørgsmål à 100 p (`facit: null` ved create,
-  ellers fejler svar-reglen på `.facit`), svarer, sætter facit → sletter `kopi_L`. Knappen/triggeren
-  ser kun forælder-dokumentet (findes ikke → «opret») og opretter kopien OVEN PÅ de forældreløse
-  `questions`/`questionAnswers`/`messages`. Målt: B læser 3 afgjorte spørgsmål + A's svar;
-  `leagueQuestionPointsByUid` → A +300 (ingen createdBy-filter); kan hverken besvares eller slettes
-  (afgjort). Ubegrænset (intet loft på antal spørgsmål). Rettelse: tilfældigt kopi-id
-  (`leagues.doc()`) gemt i markøren — markøren er nøglen alligevel; fjerner også «optaget»-sporet.
-  GENERELT: ethvert server-skabt dokument med et id, en klient kan forudsige OG selv må oprette,
-  arver hvad klienten plantede i subcollections. Script: scratchpad sec-kopi/poc.cjs.
-- **Liga-kopiens knap melder den ind IGEN, der har forladt kopien (PR2 15fc82b, BEKRÆFTET).**
-  `ligaKopiPlan` «tilfoej» = kilde ∩ aktive ∖ afviste ∖ kopiens nuværende medlemmer — intet
-  husker, hvem der allerede er tilbudt. B forlader `kopi_L` (regel: fjern mig) → næste våde
-  knaptryk (runbook/alarm siger «tryk») melder B ind igen. Samme for admin-fjernelse via
-  `saetLigaMedlem` og for tilbagevenden fra forladt. Rettelse: `tilbudt`-liste i markøren
-  (arrayUnion i samme skrivning), trækkes fra i planen.
+- **Liga-kode-kollision (formodet, LAV; ikke rettet i PL-forår PR2 a644f84).** Liga-create
+  (firestore.rules ~1208) kræver kun `code is string`; `redeemLeagueCodeCore` tager
+  `where(code==).limit(1)`. Et medlem, der kender kildeligaens kode, kan oprette en forårsliga
+  med SAMME kode, så folk, der indløser den gamle kode, kan havne hos ham. Liga-kopien genbruger
+  kildens kode og invitationen siger «samme kode» — det gør hullet mere attraktivt. Rettelse:
+  afvis indløsning ved >1 match, eller kræv entydig kode server-side. Ikke kørt i emulator.
 
 - **Fælles navn (users.displayName) er fri klient-skrivning → navne-omvending og
   homoglyf-forfalskning (ÅBENT pr. 7da8bfd / #264; plan-gennemgang 2026-12-26).**
@@ -1065,6 +1052,20 @@
   scan-navne.mjs:15) er forkert. Afvist-status ved fulde navne er det nye.
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
+
+- **Liga-kopien efter a644f84 (2026-12-27, LUKKET, emulator + ægte kerner, 34/34 grøn; SAMME
+  script mod 15fc82b giver 9 røde = kontrollen virker).** (1) Forhåndsplantning: kopien får nu
+  `leagues.doc()` (20 tegn) gemt i markøren `ligaKopier/{kildeLigaId}.kopiId`; plantet
+  questions/answers under `kopi_L1` arves ikke, kopien har tomme subcollections. Id'et kan ikke
+  læres før oprettelse (markør lukket for klient og admin-klient; liga-read kræver medlemskab).
+  GENERELT stadig gyldigt: ethvert server-skabt dokument med et id, en klient kan forudsige OG
+  selv må oprette, arver klientens subcollections — kræv tilfældigt id eller server-only sti.
+  (2) Genindmelding: markøren har `tilbudt[]` (arrayUnion i samme batch som memberUids, knap og
+  trigger); B, der forlader kopien, kommer ikke ind igen via knap, via forladt→tilbage-trigger,
+  eller via slet+genopret af eget players-dokument. Kontrol: en ny D (aldrig tilbudt) meldes
+  stadig ind. Kapløb knap+knap+trigger samtidig → præcis én kopi, markøren peger på den.
+  Script: scratchpad sec-kopi/poc2.cjs (gammel kode via `git worktree add` + symlinket
+  node_modules). Fælde: liga-spørgsmålets label kræver ≥3 tegn — «Q1» giver en falsk-lukket PoC.
 
 - **Liga-kopien (PR2 15fc82b, 2026-12-27, emulator + ægte kerner):** `ligaKopier/*` lukket for
   spiller OG admin-klient (læs+skriv); medlem kan ikke skrive fremmede ind i kopien; kan ikke

@@ -446,12 +446,22 @@ async function saetLigaMedlemCore(db, FieldValue, { uid, gameId, leagueId, maalU
 // kopien blev så oprettet oven på dem: liga-point uden loft. Et id, ingen
 // kender, før kopien findes, kan ingen plante under.
 //
-// MARKØREN HUSKER, HVEM KOPIEN HAR MELDT IND (tilbudt), og planen trækker dem
-// fra. Den, der har forladt kopien («Forlad liga»), er fjernet af admin, eller
-// har forladt spillet og er kommet tilbage, meldes ALDRIG ind igen af knappen
-// eller triggeren — det ville være indmelding mod hendes vilje, og knappen er
-// alarmens anviste remedie (QC + Security). Vejen tilbage er ligakoden eller
-// admins «Meld ind». tilbudt skrives i SAMME batch som memberUids.
+// MARKØREN HUSKER, HVEM DER HAR FORLADT KOPIEN (udmeldte), og planen trækker
+// dem fra. Den, der har forladt kopien («Forlad liga»), er fjernet (admins
+// «Fjern»/ejeren), eller har forladt spillet (forladSpil rydder hendes
+// ligaer), meldes ALDRIG ind igen af knappen eller triggeren — det ville være
+// indmelding mod hendes vilje, og knappen er alarmens anviste remedie (QC +
+// Security). Vejen tilbage er ligakoden eller admins «Meld ind».
+//
+// HUSKET VED AFGANG, ÉT STED: huskKopiAfgangCore, kaldt af syncPlayerLeagues
+// (index.js) for hver ændring af en ligas memberUids. Første udgave huskede i
+// stedet, hvem KOPIEN havde meldt ind — og så kunne den, der var kommet ind
+// med ligakoden eller «Meld ind», forlade kopien og blive meldt ind igen af
+// næste tryk (QC + TM, reproduceret). Kun afgangen ser ALLE veje ud af en liga
+// (klientens arrayRemove, Fjern, forladSpil, kontosletning, ejerens sletning)
+// — og en afgang er præcis det, reglen handler om. Knap og trigger skriver
+// derfor INTET i udmeldte: et andet skrivepunkt om samme regel ville være en
+// vagt, der kan fjernes med suiten grøn.
 // ---------------------------------------------------------------------------
 
 /** Statusser i planen — samme ord som fladen viser (GameLeagueMembersTab). */
@@ -463,8 +473,8 @@ const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', '
  *
  * For hver kildeliga:
  *   medlemmer = kildens memberUids ∩ aktive spillere i spillet ∖ afviste
- *   - markør + kopi  → «tilfoej» (de manglende, som kopien ALDRIG har meldt
- *                      ind — markørens tilbudt) / «uaendret»
+ *   - markør + kopi  → «tilfoej» (de manglende, som ALDRIG har forladt kopien
+ *                      — markørens udmeldte) / «uaendret»
  *   - markør, ingen kopi → «slettet-af-ejer» (genskabes ALDRIG)
  *   - ingen markør:
  *       ejeren aktiv (og ikke afvist) → «opret» med ejeren først
@@ -479,7 +489,7 @@ const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', '
  * stedet, hvor resten ses.
  *
  * @param {{kildeLigaer:Array<{id:string,data:object}>,
- *   markoerer:Map<string,{kopiId:string|null, tilbudt:Set<string>}>,
+ *   markoerer:Map<string,{kopiId:string|null, udmeldte:Set<string>}>,
  *   kopier:Map<string,object>, aktive:Set<string>, afviste:Set<string>, kunUid?:string|null}} g
  * @returns {Array<{kildeId:string, kopiId:string|null, navn:string, ejerUid:string|null,
  *   status:string, medlemmer:string[], tilfoej:string[]}>}
@@ -502,7 +512,7 @@ function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid 
       if (!kopi) post.status = 'slettet-af-ejer';
       else {
         const har = new Set(memberUidsOf(kopi));
-        post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.tilbudt.has(u));
+        post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.udmeldte.has(u));
         post.status = post.tilfoej.length ? 'tilfoej' : 'uaendret';
       }
     } else if (ejerUid && med(ejerUid)) {
@@ -529,7 +539,7 @@ function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid 
 function markoerFra(d) {
   return {
     kopiId: typeof d?.kopiId === 'string' && d.kopiId ? d.kopiId : null,
-    tilbudt: new Set(Array.isArray(d?.tilbudt) ? d.tilbudt.filter((u) => typeof u === 'string') : []),
+    udmeldte: new Set(Array.isArray(d?.udmeldte) ? d.udmeldte.filter((u) => typeof u === 'string') : []),
   };
 }
 
@@ -590,17 +600,18 @@ function erAlleredeFindes(err) {
  * triggeren. Skriver ALDRIG leagueIds — det gør syncPlayerLeagues, når
  * memberUids ændres (to skrivepunkter om samme sandhed: den sidste vinder).
  *
- * «opret»: ÉN batch med create(markør {kopiId, tilbudt}) + create(kopi) under
+ * «opret»: ÉN batch med create(markør {kopiId}) + create(kopi) under
  * et TILFÆLDIGT id. Kopien får KUN de hvidlistede felter {name, ownerUid,
  * memberUids, code, createdAt} — aldrig id, startRound (null = hele spillet:
  * subsetRanking, og puljen tæller), spørgsmål eller væg. Koden er kildens:
  * kopiens medlemmer er en delmængde af kildens, og en gammel kode i en
  * gruppechat virker så også her.
  * Fejler batchen med ALREADY_EXISTS, er det markøren — låsen: knap og trigger
- * kørte samtidig, og den anden nåede først. Så meldes de manglende (som
- * kopien aldrig har meldt ind) ind i DENS kopi, men KUN hvis den findes og har
- * kildens ejer.
- * «tilfoej»: ÉN batch med arrayUnion på kopiens memberUids og markørens tilbudt.
+ * kørte samtidig, og den anden nåede først. Så meldes de manglende (som ikke
+ * har forladt den) ind i DENS kopi, men KUN hvis den findes og har kildens
+ * ejer.
+ * «tilfoej»: arrayUnion på kopiens memberUids. Markørens udmeldte skrives
+ * ALDRIG her — kun ved afgang (huskKopiAfgangCore).
  *
  * Én ligas fejl stopper ikke de andre; fejlene samles og returneres.
  * @returns {Promise<{oprettet:number, meldtInd:number, fejl:Array<{kildeId:string, navn:string, besked:string}>}>}
@@ -614,24 +625,17 @@ async function udfoerLigaKopiPlan(db, FieldValue, { gameId, kildeId, plan, kilde
       console.log(`Liga-kopi: medlem TILFOEJET spil=${gameId} liga=${kopiIdTekst} kilde=${kildeId}/${p.kildeId} maal=${u} af=${af}`);
     }
   };
-  // Medlemskab og «tilbudt» i SAMME batch: en tilføjelse, markøren ikke
-  // husker, ville kunne gentages, efter hun har forladt kopien.
-  const meldInd = async (kopiRef, markoerRef, uids) => {
-    const b = db.batch();
-    b.update(kopiRef, { memberUids: FieldValue.arrayUnion(...uids) });
-    b.update(markoerRef, { tilbudt: FieldValue.arrayUnion(...uids) });
-    await b.commit();
-  };
+  const meldInd = (kopiRef, uids) => kopiRef.update({ memberUids: FieldValue.arrayUnion(...uids) });
   for (const p of plan) {
     try {
-      const markoerRef = spil.collection('ligaKopier').doc(p.kildeId);
       if (p.status === 'opret') {
+        const markoerRef = spil.collection('ligaKopier').doc(p.kildeId);
         const kopiRef = spil.collection('leagues').doc(); // TILFÆLDIGT id — se afsnittets hoved
         const kode = kodeFor.get(p.kildeId);
         const batch = db.batch();
         batch.create(markoerRef, {
           kildeGameId: kildeId, kildeLeagueId: p.kildeId, kopiId: kopiRef.id,
-          tilbudt: p.medlemmer, af, oprettetAt: FieldValue.serverTimestamp(),
+          af, oprettetAt: FieldValue.serverTimestamp(),
         });
         batch.create(kopiRef, {
           name: p.navn,
@@ -657,15 +661,15 @@ async function udfoerLigaKopiPlan(db, FieldValue, { gameId, kildeId, plan, kilde
             throw new Error(besked);
           }
           const har = new Set(memberUidsOf(k.data()));
-          const mangler = p.medlemmer.filter((u) => !har.has(u) && !mk.tilbudt.has(u));
+          const mangler = p.medlemmer.filter((u) => !har.has(u) && !mk.udmeldte.has(u));
           if (mangler.length) {
-            await meldInd(andenRef, markoerRef, mangler);
+            await meldInd(andenRef, mangler);
             ud.meldtInd += mangler.length;
             log(mk.kopiId, p, mangler);
           }
         }
       } else if (p.status === 'tilfoej') {
-        await meldInd(spil.collection('leagues').doc(p.kopiId), markoerRef, p.tilfoej);
+        await meldInd(spil.collection('leagues').doc(p.kopiId), p.tilfoej);
         ud.meldtInd += p.tilfoej.length;
         log(p.kopiId, p, p.tilfoej);
       }
@@ -787,7 +791,7 @@ async function kopierLigaerCore(db, FieldValue, {
  * hun har aktivt forladt spillet, og knappen eller ligakoden er vejen tilbage.
  *
  * Gaten er harLigaKopi (spil-dokumentet). En afvist bruger kommer aldrig med —
- * det afgør planen (afviste), ÉT sted. Det samme gør «tilbudt»: sletter en
+ * det afgør planen (afviste), ÉT sted. Det samme gør «udmeldte»: sletter en
  * spiller sit players-dokument og opretter det igen, meldes hun ikke ind i en
  * kopi, hun har forladt.
  *
@@ -840,10 +844,52 @@ async function ligaKopiVedTilmeldingCore(db, FieldValue, {
   }
 }
 
+/**
+ * AFGANGEN HUSKES (syncPlayerLeagues, index.js — onDocumentWritten på
+ * games/{gameId}/leagues/{leagueId}): forsvinder nogen fra en KOPIS memberUids,
+ * lægges de i markørens udmeldte, og hverken knappen eller triggeren melder
+ * dem ind igen (ligaKopiPlan). Det gælder UANSET hvordan de kom ind — kopien
+ * selv, ligakoden eller admins «Meld ind» — og hvordan de gik: «Forlad liga»
+ * (klientens arrayRemove), admins «Fjern», forladSpil og kontosletning
+ * (rydOpEfterSpiller), eller at ejeren sletter kopien. Se afsnittets hoved.
+ *
+ * Kun AFGANGEN huskes — ikke tilgangen. Reglen handler om den, der er gået;
+ * en tilgang er allerede dækket af, at planen aldrig melder et medlem ind, og
+ * at huske den også ville give reglen to vagter (CLAUDE.md).
+ *
+ * En liga, der ikke er en kopi, har ingen markør — så skrives intet. Opslaget
+ * er én enkeltfelt-lighed (kopiId ==), som Firestore indekserer automatisk.
+ * Uden afgang læses intet: triggeren kører ved HVER liga-skrivning.
+ *
+ * KAN IKKE FEJLE TAVST: en fejl logges med spillet, ligaen og hvem der IKKE
+ * blev husket (de kan meldes ind igen af næste tryk — tør-kørslen viser dem
+ * ved navn), og kastes videre, så funktionskaldet står som fejlet i loggen.
+ * @returns {Promise<{husket:number, kildeId?:string}>}
+ */
+async function huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed }) {
+  const uids = (Array.isArray(removed) ? removed : []).filter((u) => typeof u === 'string' && u);
+  if (!gameId || !leagueId || !uids.length) return { husket: 0 };
+  try {
+    const snap = await db.collection('games').doc(gameId).collection('ligaKopier')
+      .where('kopiId', '==', leagueId).limit(1).get();
+    if (snap.empty) return { husket: 0 };
+    const markoer = snap.docs[0];
+    await markoer.ref.update({ udmeldte: FieldValue.arrayUnion(...uids) });
+    for (const u of uids) {
+      console.log(`Liga-kopi: afgang HUSKET spil=${gameId} liga=${leagueId} markoer=${markoer.id} uid=${u}`);
+    }
+    return { husket: uids.length, kildeId: markoer.id };
+  } catch (err) {
+    console.error(`Liga-kopi: afgang IKKE husket spil=${gameId} liga=${leagueId} uids=${uids.join(',')} — `
+      + '«🔁 Kopiér ligaerne» kan melde dem ind igen (tør-kørslen viser dem ved navn):', err?.message || err);
+    throw err;
+  }
+}
+
 module.exports = {
   normalizeCode, redeemLeagueCodeCore, LEAGUE_ERR,
   byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang,
   tjekMedlemsstyringAdgang, hentLigaMedlemmer, saetLigaMedlemCore,
   KOPI_STATUS, ligaKopiPlan, hentLigaKopiGrundlag, udfoerLigaKopiPlan,
-  kopierLigaerCore, ligaKopiVedTilmeldingCore, taelLigaKopiAlarmer,
+  kopierLigaerCore, ligaKopiVedTilmeldingCore, taelLigaKopiAlarmer, huskKopiAfgangCore,
 };

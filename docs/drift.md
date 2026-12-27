@@ -182,9 +182,11 @@ bindende:
      `games/pl2627-foraar/ligaKopier` husker, at den var kopieret), og
      **Allerede kopieret**.
    - Knappen kan trykkes igen når som helst; anden kørsel skriver intet, hvis
-     der intet mangler. Den melder **aldrig** en ind igen, som en kopi
-     allerede har haft med (markøren husker det i `tilbudt`): den, der har
-     forladt en kopi eller er fjernet, kommer kun tilbage med ligakoden eller
+     der intet mangler. Den melder **aldrig** en ind igen, som har forladt
+     en kopi eller er fjernet fra den — uanset om hun kom ind med kopien,
+     ligakoden eller «Meld ind», og også når hun har forladt hele foråret
+     (markøren husker afgangen i `udmeldte`; den skrives af
+     `syncPlayerLeagues`). Hun kommer kun tilbage med ligakoden eller
      «Meld ind».
    - **Tryk igen efter de første dages tilmeldinger** (tør først). Melder et
      medlem sig til i præcis det øjeblik, ejerens egen tilmelding er ved at

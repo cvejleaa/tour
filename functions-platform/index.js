@@ -73,7 +73,7 @@ async function skrivDriftStatus(st, db, opts) {
 }
 const {
   redeemLeagueCodeCore, LEAGUE_ERR, hentLigaMedlemmer, saetLigaMedlemCore,
-  kopierLigaerCore, ligaKopiVedTilmeldingCore,
+  kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,
 } = require('./gameLeagues');
 const { setChanceCore, chanceFejl } = require('./chanceVagt');
 const { buildTransport, sendEmail, escapeHtml, broadcastHtml, APP_URL } = require('./mailer');
@@ -293,6 +293,12 @@ exports.leagueQuestionRecapNow = onCall(
 // ligaernes memberUids. Feltet er dét, security rules bruger til at afgøre,
 // hvem der må se hvis point: kun spillere der deler mindst én liga. Klienten
 // må ikke skrive feltet, så serveren gør det her ved enhver liga-ændring.
+//
+// Samme trigger HUSKER AFGANGEN fra en liga-kopi (huskKopiAfgangCore,
+// gameLeagues.js): den eneste hændelse, der ser alle veje ud af en liga — så
+// «🔁 Kopiér ligaerne» aldrig melder den ind igen, der er gået. De to
+// skrivninger er uafhængige (allSettled): en fejl i den ene må ikke koste den
+// anden, og begge fejl kastes videre, så kaldet står som fejlet.
 exports.syncPlayerLeagues = onDocumentWritten(
   { document: 'games/{gameId}/leagues/{leagueId}', region: REGION },
   async (event) => {
@@ -300,8 +306,12 @@ exports.syncPlayerLeagues = onDocumentWritten(
     const delta = membershipDelta(event.data?.before?.data() || null, event.data?.after?.data() || null);
     if (delta.added.length === 0 && delta.removed.length === 0) return;
     const db = getFirestore();
-    const out = await applyMembershipDelta(db, FieldValue, gameId, leagueId, delta);
-    console.log(`syncPlayerLeagues(${gameId}/${leagueId}):`, JSON.stringify(out));
+    const [sync, afgang] = await Promise.allSettled([
+      applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),
+      huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),
+    ]);
+    if (sync.status === 'fulfilled') console.log(`syncPlayerLeagues(${gameId}/${leagueId}):`, JSON.stringify(sync.value));
+    for (const r of [sync, afgang]) if (r.status === 'rejected') throw r.reason;
   },
 );
 

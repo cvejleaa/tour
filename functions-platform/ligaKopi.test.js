@@ -7,8 +7,10 @@
 //   - ejeren skal være aktiv, ellers «venter-paa-ejer»
 //   - markøren er nøglen: en kopi, ejeren har slettet, genopstår ALDRIG
 //   - kopiens id er TILFÆLDIGT og står i markøren — ingen kan plante under det
-//   - markøren husker, hvem kopien har meldt ind (tilbudt): den, der har
-//     forladt kopien eller er fjernet, meldes ALDRIG ind igen
+//   - markøren husker AFGANGEN (udmeldte, skrevet af syncPlayerLeagues via
+//     huskKopiAfgangCore): den, der har forladt kopien, er fjernet eller har
+//     forladt spillet, meldes ALDRIG ind igen — uanset hvordan hun kom ind
+//     (kopien, ligakoden, «Meld ind»)
 //   - ÉN dryRun-vagt; anden kørsel = 0 skrivninger; svaret bærer ALDRIG code
 //   - triggeren: gate på harLigaKopi, kun create, kun den nye spiller
 //
@@ -22,7 +24,10 @@ const require = createRequire(import.meta.url);
 const server = require('./ligaKopi');
 const {
   ligaKopiPlan, kopierLigaerCore, ligaKopiVedTilmeldingCore, udfoerLigaKopiPlan, KOPI_STATUS, LEAGUE_ERR, taelLigaKopiAlarmer,
+  huskKopiAfgangCore, redeemLeagueCodeCore, saetLigaMedlemCore,
 } = require('./gameLeagues');
+const { forladSpilCore } = require('./forladSpil');
+const { membershipDelta } = require('./playerLeagues');
 
 // ---------------------------------------------------------------------------
 // Spejlingen
@@ -59,8 +64,8 @@ describe('harLigaKopi — spejling mod src/lib', () => {
 // Den rene plan
 // ---------------------------------------------------------------------------
 const liga = (id, ownerUid, memberUids, extra = {}) => ({ id, data: { name: `Liga ${id}`, ownerUid, memberUids, code: `KODE${id}`, ...extra } });
-/** En markør i planens form: kopiens (tilfældige) id og hvem kopien har meldt ind. */
-const mk = (kopiId, tilbudt = []) => ({ kopiId, tilbudt: new Set(tilbudt) });
+/** En markør i planens form: kopiens (tilfældige) id og hvem der har forladt kopien. */
+const mk = (kopiId, udmeldte = []) => ({ kopiId, udmeldte: new Set(udmeldte) });
 const grundlag = (o = {}) => ({
   kildeLigaer: [], markoerer: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set(), ...o,
 });
@@ -90,7 +95,7 @@ describe('ligaKopiPlan — medlemmerne', () => {
   });
 
   it('markør, ingen kopi: «slettet-af-ejer» — ALDRIG «opret» igen (også en markør uden kopiId)', () => {
-    for (const m of [mk('X', ['e']), mk(null)]) {
+    for (const m of [mk('X'), mk('X', ['m1']), mk(null)]) {
       const p = ligaKopiPlan(grundlag({
         kildeLigaer: [liga('A', 'e', ['e', 'm1'])], aktive: new Set(['e', 'm1']), markoerer: new Map([['A', m]]),
       }))[0];
@@ -104,7 +109,7 @@ describe('ligaKopiPlan — medlemmerne', () => {
     const g = grundlag({
       kildeLigaer: [liga('A', 'e', ['e', 'm1', 'm2', 'm3'])],
       aktive: new Set(['e', 'm1', 'm2']),
-      markoerer: new Map([['A', mk('X', ['e', 'm1'])]]),
+      markoerer: new Map([['A', mk('X')]]),
       kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e', 'm1'] }]]),
     });
     expect(ligaKopiPlan(g)[0]).toMatchObject({ status: 'tilfoej', tilfoej: ['m2'], kopiId: 'X' });
@@ -118,18 +123,18 @@ describe('ligaKopiPlan — medlemmerne', () => {
       kildeLigaer: [liga('A', 'e', ['e', 'forladt', 'afvist', 'ny'])],
       aktive: new Set(['e', 'afvist', 'ny']),
       afviste: new Set(['afvist']),
-      markoerer: new Map([['A', mk('X', ['e'])]]),
+      markoerer: new Map([['A', mk('X')]]),
       kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e'] }]]),
     }))[0];
     expect(p.tilfoej).toEqual(['ny']);
   });
 
-  it('TILBUDT: den, kopien allerede har meldt ind, og som siden har forladt den, meldes IKKE ind igen', () => {
-    // b stod i kilden, blev meldt ind (tilbudt), forlod så kopien — aktiv i spillet.
+  it('UDMELDTE: den, der har forladt kopien, meldes IKKE ind igen — de andre manglende gør', () => {
+    // b stod i kilden, var i kopien og forlod den (udmeldte) — aktiv i spillet.
     const p = ligaKopiPlan(grundlag({
       kildeLigaer: [liga('A', 'e', ['e', 'b', 'c'])],
       aktive: new Set(['e', 'b', 'c']),
-      markoerer: new Map([['A', mk('X', ['e', 'b'])]]),
+      markoerer: new Map([['A', mk('X', ['b'])]]),
       kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e'] }]]),
     }))[0];
     expect(p.tilfoej).toEqual(['c']);
@@ -154,7 +159,7 @@ describe('ligaKopiPlan — kunUid (triggeren)', () => {
   const kilde = [liga('A', 'e', ['e', 'm1', 'm2']), liga('B', 'm1', ['m1', 'e']), liga('C', 'x', ['x'])];
   it('tilføj: kun den nye spiller selv — aldrig de andre manglende', () => {
     const p = ligaKopiPlan(grundlag({
-      kildeLigaer: kilde, aktive: new Set(['e', 'm1', 'm2']), markoerer: new Map([['A', mk('X', ['e'])]]),
+      kildeLigaer: kilde, aktive: new Set(['e', 'm1', 'm2']), markoerer: new Map([['A', mk('X')]]),
       kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e'] }]]), kunUid: 'm1',
     }));
     // A: tilføj kun m1 (m2 mangler også, men det er knappens). B: m1 er ejer
@@ -170,15 +175,15 @@ describe('ligaKopiPlan — kunUid (triggeren)', () => {
     expect(p).toEqual([]);
   });
 
-  it('slettet / venter / uændret / allerede tilbudt: intet for triggeren', () => {
+  it('slettet / venter / uændret / allerede udmeldt: intet for triggeren', () => {
     const g = grundlag({
-      kildeLigaer: [liga('A', 'e', ['e', 'm1'])], aktive: new Set(['e', 'm1']), markoerer: new Map([['A', mk('X', ['e'])]]), kunUid: 'm1',
+      kildeLigaer: [liga('A', 'e', ['e', 'm1'])], aktive: new Set(['e', 'm1']), markoerer: new Map([['A', mk('X')]]), kunUid: 'm1',
     });
     expect(ligaKopiPlan(g)).toEqual([]); // slettet
     g.kopier.set('X', { ownerUid: 'e', memberUids: ['e', 'm1'] });
     expect(ligaKopiPlan(g)).toEqual([]); // uændret
     g.kopier.set('X', { ownerUid: 'e', memberUids: ['e'] });
-    g.markoerer.set('A', mk('X', ['e', 'm1']));
+    g.markoerer.set('A', mk('X', ['m1']));
     expect(ligaKopiPlan(g)).toEqual([]); // har forladt kopien
     expect(ligaKopiPlan({ ...g, markoerer: new Map(), kopier: new Map(), aktive: new Set(['m1']) })).toEqual([]); // venter
   });
@@ -188,15 +193,22 @@ describe('ligaKopiPlan — kunUid (triggeren)', () => {
 // Firestore-attrap: stier → data. Tæller hver skrivning og læsning. create()
 // i en batch fejler med ALREADY_EXISTS (kode 6), update() på et dokument, der
 // ikke findes, med NOT_FOUND (kode 5) — atomisk, som Firestore. doc() uden id
-// giver et auto-id (som Firestore: ingen kender det på forhånd).
+// giver et auto-id (som Firestore: ingen kender det på forhånd). lyt() får
+// hver skrivning med før/efter — så syncPlayerLeagues kan køres som i
+// produktionen (medSync nedenfor).
 // ---------------------------------------------------------------------------
 const FieldValue = {
   arrayUnion: (...v) => ({ __union: v }),
+  arrayRemove: (...v) => ({ __remove: v }),
+  delete: () => ({ __delete: true }),
   serverTimestamp: () => '@ts',
 };
 function fakeDb(seed = {}) {
   const data = new Map(Object.entries(seed).map(([k, v]) => [k, structuredClone(v)]));
   const log = { skriv: [], laes: 0 };
+  const lyttere = [];
+  const foer = (path) => (data.has(path) ? structuredClone(data.get(path)) : null);
+  const meld = async (path, f0) => { for (const fn of lyttere) await fn(path, f0, foer(path)); };
   let auto = 0;
   // Øjebliksbillede, som Firestore: data() ser dokumentet, som det var ved læsningen.
   const snap = (path) => {
@@ -207,6 +219,8 @@ function fakeDb(seed = {}) {
     const cur = data.get(path) || {};
     for (const [k, v] of Object.entries(f)) {
       if (v && v.__union) cur[k] = [...new Set([...(Array.isArray(cur[k]) ? cur[k] : []), ...v.__union])];
+      else if (v && v.__remove) cur[k] = (Array.isArray(cur[k]) ? cur[k] : []).filter((x) => !v.__remove.includes(x));
+      else if (v && v.__delete) delete cur[k];
       else cur[k] = v;
     }
     data.set(path, cur);
@@ -218,17 +232,20 @@ function fakeDb(seed = {}) {
       get: async () => { log.laes += 1; return snap(path); },
       update: async (f) => {
         if (!data.has(path)) throw Object.assign(new Error('NOT_FOUND'), { code: 5 });
+        const f0 = foer(path);
         log.skriv.push({ op: 'update', path, f }); anvend(path, f);
+        await meld(path, f0);
       },
-      set: async (f) => { log.skriv.push({ op: 'set', path, f }); anvend(path, f); },
-      delete: async () => { data.delete(path); },
+      set: async (f) => { const f0 = foer(path); log.skriv.push({ op: 'set', path, f }); anvend(path, f); await meld(path, f0); },
+      delete: async () => { const f0 = foer(path); data.delete(path); await meld(path, f0); },
       collection: (sub) => coll(`${path}/${sub}`),
     };
   }
   function coll(path) {
     const boern = () => [...data.keys()].filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/')).sort();
-    const forespoergsel = (filtre) => ({
-      where: (felt, op, v) => forespoergsel([...filtre, [felt, op, v]]),
+    const forespoergsel = (filtre, loft = Infinity) => ({
+      where: (felt, op, v) => forespoergsel([...filtre, [felt, op, v]], loft),
+      limit: (n) => forespoergsel(filtre, n),
       get: async () => {
         log.laes += 1;
         const docs = boern().filter((k) => filtre.every(([felt, op, v]) => {
@@ -236,8 +253,8 @@ function fakeDb(seed = {}) {
           if (op === 'array-contains') return (d[felt] || []).includes(v);
           if (op === '==') return v === null ? d[felt] == null : d[felt] === v;
           throw new Error(`faken kender ikke ${op}`);
-        })).map(snap);
-        return { docs, empty: docs.length === 0 };
+        })).slice(0, loft).map(snap);
+        return { docs, empty: docs.length === 0, size: docs.length };
       },
     });
     return {
@@ -249,6 +266,7 @@ function fakeDb(seed = {}) {
   return {
     log,
     _data: data,
+    lyt: (fn) => lyttere.push(fn),
     collection: (navn) => coll(navn),
     getAll: async (...refs) => { log.laes += refs.length; return refs.map((r) => snap(r.path)); },
     batch: () => {
@@ -259,10 +277,12 @@ function fakeDb(seed = {}) {
         commit: async () => {
           if (ops.some((o) => o.op === 'create' && data.has(o.path))) throw Object.assign(new Error('6 ALREADY_EXISTS: Document already exists'), { code: 6 });
           if (ops.some((o) => o.op === 'update' && !data.has(o.path))) throw Object.assign(new Error('5 NOT_FOUND: No document to update'), { code: 5 });
+          const foerAlle = ops.map((o) => foer(o.path));
           for (const o of ops) {
             log.skriv.push({ op: o.op, path: o.path, f: o.f });
             if (o.op === 'create') data.set(o.path, structuredClone(o.f)); else anvend(o.path, o.f);
           }
+          for (let i = 0; i < ops.length; i += 1) await meld(ops[i].path, foerAlle[i]);
         },
       };
     },
@@ -299,6 +319,24 @@ const kald = (db, o = {}) => kopierLigaerCore(db, FieldValue, {
 });
 /** Kopiens (tilfældige) id — læst af markøren, det eneste sted, den står. */
 const kopiAf = (db, kildeLigaId) => db._data.get(`games/foraar/ligaKopier/${kildeLigaId}`)?.kopiId;
+
+/**
+ * syncPlayerLeagues, som index.js kører den: hver skrivning på en liga giver
+ * sin delta til afgangs-kernen. (leagueIds-delen er playerLeagues.test.js'.)
+ * Uden denne ser testene aldrig afgangen — og «husk ved afgang» kan ikke
+ * bevises ved at lade som om, en spiller er gået.
+ */
+function medSync(db) {
+  db.lyt(async (path, f0, f1) => {
+    const m = path.match(/^games\/([^/]+)\/leagues\/([^/]+)$/);
+    if (!m) return;
+    const delta = membershipDelta(f0, f1);
+    if (!delta.added.length && !delta.removed.length) return;
+    await huskKopiAfgangCore(db, FieldValue, { gameId: m[1], leagueId: m[2], removed: delta.removed });
+  });
+  return db;
+}
+const kopiRef = (db, id) => db.collection('games').doc('foraar').collection('leagues').doc(id);
 
 describe('kopierLigaerCore — knappen', () => {
   it('tør-kørsel (dryRun:true): 0 skrivninger, statusserne pr. liga, NAVNENE på dem, der meldes ind — og ALDRIG koden', async () => {
@@ -337,10 +375,11 @@ describe('kopierLigaerCore — knappen', () => {
     const kopi = db._data.get(`games/foraar/leagues/${id}`);
     expect(Object.keys(kopi).sort()).toEqual(['code', 'createdAt', 'memberUids', 'name', 'ownerUid']);
     expect(kopi).toEqual({ name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1', 'm1'], code: 'HEMMELIGA', createdAt: '@ts' });
-    // Markøren husker, hvem kopien har meldt ind — ejeren med.
-    expect(db._data.get('games/foraar/ligaKopier/A')).toMatchObject({
-      kildeGameId: 'efteraar', kildeLeagueId: 'A', kopiId: id, tilbudt: ['e1', 'm1'], af: 'adm',
+    expect(db._data.get('games/foraar/ligaKopier/A')).toEqual({
+      kildeGameId: 'efteraar', kildeLeagueId: 'A', kopiId: id, af: 'adm', oprettetAt: '@ts',
     });
+    // Knappen skriver ALDRIG udmeldte — kun afgangen gør (én vagt pr. regel).
+    expect(db.log.skriv.some((w) => 'udmeldte' in (w.f || {}))).toBe(false);
     // leagueIds skrives ALDRIG her (syncPlayerLeagues' job).
     expect(db.log.skriv.some((w) => w.path.includes('/players/') || 'leagueIds' in (w.f || {}))).toBe(false);
     // Svaret — også det våde — bærer aldrig koden.
@@ -367,7 +406,7 @@ describe('kopierLigaerCore — knappen', () => {
     expect([...db._data.keys()].filter((k) => k.startsWith(`games/foraar/leagues/${id}/`))).toEqual([]);
   });
 
-  it('anden kørsel = 0 skrivninger; en senere tilmelding giver ÉN batch: arrayUnion på kopien OG markørens tilbudt', async () => {
+  it('anden kørsel = 0 skrivninger; en senere tilmelding giver ÉN skrivning: arrayUnion på kopien — markøren røres ikke', async () => {
     const db = fakeDb(verden());
     await kald(db, { dryRun: false });
     const id = kopiAf(db, 'A');
@@ -384,26 +423,81 @@ describe('kopierLigaerCore — knappen', () => {
     expect(tredje.skrevet.meldtInd).toBe(1);
     expect(db.log.skriv.slice(efterFoerste)).toEqual([
       { op: 'update', path: `games/foraar/leagues/${id}`, f: { memberUids: { __union: ['m2'] } } },
-      { op: 'update', path: 'games/foraar/ligaKopier/A', f: { tilbudt: { __union: ['m2'] } } },
     ]);
   });
 
   // QC + SECURITY: knappen er alarmens anviste remedie og «kan trykkes igen
   // når som helst» — den må ikke melde den ind igen, der selv er gået, er
   // fjernet af admin, eller har forladt spillet og er kommet tilbage.
-  it('den, der har FORLADT kopien (eller er fjernet), meldes IKKE ind igen ved et nyt tryk', async () => {
-    const db = fakeDb(verden());
+  it('den, KOPIEN meldte ind, og som forlader den («Forlad liga»), meldes IKKE ind igen ved et nyt tryk', async () => {
+    const db = medSync(fakeDb(verden()));
     await kald(db, { dryRun: false });
     const id = kopiAf(db, 'A');
-    // m1 forlader kopien («Forlad liga» / admins «Fjern» — samme effekt).
-    db._data.get(`games/foraar/leagues/${id}`).memberUids = ['e1'];
-    // … forlader spillet og kommer tilbage (aktiv igen).
-    db._data.set('games/foraar/players/m1', { uid: 'm1', forladt: true });
-    db._data.set('games/foraar/players/m1', { uid: 'm1' });
+    // m1 forlader kopien — klientens arrayRemove (reglerne tillader «fjern præcis mig selv»).
+    await kopiRef(db, id).update({ memberUids: FieldValue.arrayRemove('m1') });
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toEqual(['m1']);
     const n = db.log.skriv.length;
     const svar = await kald(db, { dryRun: false });
     expect(svar.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'uaendret', meldesInd: 0, nye: [] });
     expect(db.log.skriv.length).toBe(n);
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1']);
+  });
+
+  // QC + TM (blokerende, reproduceret): første udgave huskede kun dem, KOPIEN
+  // havde meldt ind. Kom hun ind med ligakoden eller «Meld ind», blev hun
+  // meldt ind igen af næste tryk, efter at hun var gået.
+  it('ind via LIGAKODEN, forlad, tryk knappen: meldes IKKE ind igen', async () => {
+    const db = medSync(fakeDb(verden()));
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    // m2 (stod i efterårsligaen, ikke med i foråret) bruger kopiens kode —
+    // kildens kode — og bliver spiller og medlem. Triggeren har intet at gøre.
+    const r = await redeemLeagueCodeCore(db, FieldValue, { uid: 'm2', gameId: 'foraar', code: 'HEMMELIGA' });
+    expect(r).toMatchObject({ leagueId: id, already: false });
+    await ligaKopiVedTilmeldingCore(db, FieldValue, { gameId: 'foraar', uid: 'm2', meld: vi.fn() });
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1', 'm2']);
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toBeUndefined(); // en tilgang er ingen afgang
+    await kopiRef(db, id).update({ memberUids: FieldValue.arrayRemove('m2') });
+    const toer = await kald(db, { dryRun: true });
+    expect(toer.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'uaendret', meldesInd: 0, nye: [] });
+    await kald(db, { dryRun: false });
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1']);
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toEqual(['m2']);
+  });
+
+  it('ind via admins «Meld ind», «Fjern», tryk knappen: meldes IKKE ind igen', async () => {
+    const db = medSync(fakeDb(verden()));
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    const saet = (medlem) => saetLigaMedlemCore(db, FieldValue, { uid: 'adm', gameId: 'foraar', leagueId: id, maalUid: 'm2', medlem });
+    expect(await saet(true)).toEqual({ aendret: true, medlem: true });
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toContain('m2');
+    expect(await saet(false)).toEqual({ aendret: true, medlem: false });
+    const toer = await kald(db, { dryRun: true });
+    expect(toer.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'uaendret', meldesInd: 0, nye: [] });
+    await kald(db, { dryRun: false });
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1']);
+    // «Meld ind» er stadig vejen tilbage — afgangen spærrer kun maskineriet.
+    await saet(true);
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1', 'm2']);
+  });
+
+  it('forlad SPILLET (forladSpil) og kom tilbage: hverken knappen eller triggeren melder hende ind igen', async () => {
+    const db = medSync(fakeDb(verden({ 'games/foraar': { name: 'PL forår', forgaenger: 'efteraar', status: 'open' } })));
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    const ud = await forladSpilCore(db, FieldValue, { uid: 'm1', gameId: 'foraar' });
+    expect(ud.ligaer).toBe(1);
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1']);
+    expect(db._data.get('games/foraar/players/m1').forladt).toBe(true);
+    // Hun kommer tilbage med «Deltag» (forladt fjernes — en update).
+    await db.collection('games').doc('foraar').collection('players').doc('m1')
+      .update({ forladt: FieldValue.delete(), forladtAt: FieldValue.delete() });
+    const toer = await kald(db, { dryRun: true });
+    expect(toer.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'uaendret', meldesInd: 0, nye: [] });
+    await kald(db, { dryRun: false });
+    // … og triggeren, hvis players-dokumentet var blevet slettet og oprettet igen.
+    await ligaKopiVedTilmeldingCore(db, FieldValue, { gameId: 'foraar', uid: 'm1', meld: vi.fn() });
     expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1']);
   });
 
@@ -440,8 +534,8 @@ describe('kopierLigaerCore — knappen', () => {
     expect(svar.skrevet.meldtInd).toBe(0);
     expect(loes).not.toHaveBeenCalled();
     expect(svar.lukkedeAlarmer).toBe(0);
-    // Markøren husker heller ikke m2 — hun kan meldes ind ved næste tryk.
-    expect(db._data.get('games/foraar/ligaKopier/A').tilbudt).toEqual(['e1', 'm1']);
+    // En fejlet tilføjelse er ingen afgang: m2 kan meldes ind ved næste tryk.
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toBeUndefined();
   });
 
   it('intet at gøre, men åbne alarmer: den våde kørsel skriver intet og LUKKER dem (ellers står de for evigt)', async () => {
@@ -504,17 +598,16 @@ describe('udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS)',
   const kilde = [{ id: 'A', data: { code: 'K' } }];
   const koer = (db) => udfoerLigaKopiPlan(db, FieldValue, { gameId: 'foraar', kildeId: 'efteraar', plan, kildeLigaer: kilde, af: 'adm' });
 
-  it('den anden kørsel nåede først: de manglende — som DENS kopi aldrig har meldt ind — meldes ind i den', async () => {
+  it('den anden kørsel nåede først: de manglende — som ikke har forladt DENS kopi — meldes ind i den', async () => {
     const db = fakeDb({
       // b blev meldt ind af den anden kørsel og har allerede forladt kopien.
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1', 'm1', 'b'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X', udmeldte: ['b'] },
       'games/foraar/leagues/X': { ownerUid: 'e1', memberUids: ['e1', 'm1'] },
     });
     const r = await koer(db);
     expect(r).toEqual({ oprettet: 0, meldtInd: 1, fejl: [] });
     expect(db.log.skriv).toEqual([
       { op: 'update', path: 'games/foraar/leagues/X', f: { memberUids: { __union: ['m2'] } } },
-      { op: 'update', path: 'games/foraar/ligaKopier/A', f: { tilbudt: { __union: ['m2'] } } },
     ]);
     // Ingen anden kopi blev oprettet ved siden af.
     expect([...db._data.keys()].filter((k) => k.startsWith('games/foraar/leagues/'))).toEqual(['games/foraar/leagues/X']);
@@ -522,7 +615,7 @@ describe('udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS)',
 
   it('markøren findes, men kopien har en ANDEN ejer end kildens: 0 skrivninger og en fejl', async () => {
     const db = fakeDb({
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['m9'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
       'games/foraar/leagues/X': { ownerUid: 'm9', memberUids: ['m9'] },
     });
     const r = await koer(db);
@@ -534,7 +627,7 @@ describe('udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS)',
   });
 
   it('markøren findes, men kopien er væk: 0 skrivninger og en fejl', async () => {
-    const db = fakeDb({ 'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1'] } });
+    const db = fakeDb({ 'games/foraar/ligaKopier/A': { kopiId: 'X' } });
     const r = await koer(db);
     expect(r.fejl).toHaveLength(1);
     expect(db.log.skriv).toEqual([]);
@@ -554,9 +647,9 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
     expect(db.log.skriv).toEqual([]);
   });
 
-  it('nyt medlem, kopien findes: KUN hun meldes ind — og markøren husker hende', async () => {
+  it('nyt medlem, kopien findes: KUN hun meldes ind — markøren røres ikke', async () => {
     const db = fakeDb(verden({
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
       'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'], code: 'HEMMELIGA' },
       'games/foraar/players/m2': { uid: 'm2' },
     }));
@@ -565,13 +658,12 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
     // m1 er også aktiv og mangler — men det er knappens, ikke triggerens.
     expect(db.log.skriv).toEqual([
       { op: 'update', path: 'games/foraar/leagues/X', f: { memberUids: { __union: ['m2'] } } },
-      { op: 'update', path: 'games/foraar/ligaKopier/A', f: { tilbudt: { __union: ['m2'] } } },
     ]);
   });
 
   it('har hun forladt kopien før (sletter og genopretter sit players-dokument): meldes IKKE ind igen', async () => {
     const db = fakeDb(verden({
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1', 'm2'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X', udmeldte: ['m2'] },
       'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
       'games/foraar/players/m2': { uid: 'm2' },
     }));
@@ -581,7 +673,7 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
 
   it('en AFVIST bruger kommer ikke med — heller ikke som ejer', async () => {
     const db = fakeDb(verden({
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
       'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
       'games/efteraar/leagues/C': { name: 'Afvistes', ownerUid: 'afv', memberUids: ['afv', 'm1'], code: 'C' },
     }));
@@ -605,20 +697,21 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
     expect(db._data.get(`games/foraar/leagues/${id}`)).toEqual({
       name: 'Kollegerne', ownerUid: 'e2', memberUids: ['e2', 'm1'], code: 'HEMMELIGB', createdAt: '@ts',
     });
-    expect(db._data.get('games/foraar/ligaKopier/B')).toMatchObject({ af: 'tilmelding:e2', tilbudt: ['e2', 'm1'] });
+    expect(db._data.get('games/foraar/ligaKopier/B')).toMatchObject({ af: 'tilmelding:e2', kopiId: id });
+    expect(db._data.get('games/foraar/ligaKopier/B')).not.toHaveProperty('udmeldte');
     // A (ejer e1) røres ikke af e2's tilmelding, selv om den mangler.
     expect(db._data.has('games/foraar/ligaKopier/A')).toBe(false);
   });
 
   it('ejeren har slettet kopien: hans egen tilmelding genskaber den ikke', async () => {
-    const db = fakeDb(verden({ 'games/foraar/players/e2': { uid: 'e2' }, 'games/foraar/ligaKopier/B': { kopiId: 'Y', tilbudt: ['e2'] } }));
+    const db = fakeDb(verden({ 'games/foraar/players/e2': { uid: 'e2' }, 'games/foraar/ligaKopier/B': { kopiId: 'Y' } }));
     await trig(db, 'e2');
     expect(db.log.skriv).toEqual([]);
   });
 
   it('en fejl er IKKE tavs: alarmen ligaKopi meldes med spillerens navn og næste skridt — og triggeren kaster ikke', async () => {
     const db = fakeDb(verden({
-      'games/foraar/ligaKopier/A': { kopiId: 'X', tilbudt: ['e1'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
       'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
       'games/foraar/players/m2': { uid: 'm2' },
     }));
@@ -657,6 +750,76 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Afgangen (syncPlayerLeagues → huskKopiAfgangCore)
+// ---------------------------------------------------------------------------
+describe('huskKopiAfgangCore — afgangen huskes', () => {
+  const husk = (db, leagueId, removed) => huskKopiAfgangCore(db, FieldValue, { gameId: 'foraar', leagueId, removed });
+
+  it('en kopi: de udmeldte lægges i SIN markør (arrayUnion) — én skrivning, intet andet', async () => {
+    const db = fakeDb({
+      'games/foraar/ligaKopier/A': { kopiId: 'X', udmeldte: ['b'] },
+      'games/foraar/ligaKopier/B': { kopiId: 'Y' },
+    });
+    expect(await husk(db, 'Y', ['m1', 'm2'])).toEqual({ husket: 2, kildeId: 'B' });
+    expect(db.log.skriv).toEqual([
+      { op: 'update', path: 'games/foraar/ligaKopier/B', f: { udmeldte: { __union: ['m1', 'm2'] } } },
+    ]);
+    expect(await husk(db, 'X', ['m1'])).toEqual({ husket: 1, kildeId: 'A' });
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toEqual(['b', 'm1']);
+  });
+
+  it('en liga, der IKKE er en kopi, rører ingen markør — heller ikke gennem syncPlayerLeagues', async () => {
+    const db = medSync(fakeDb({
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
+      'games/foraar/leagues/X': { ownerUid: 'e1', memberUids: ['e1', 'm1'] },
+      'games/foraar/leagues/L': { ownerUid: 'e1', memberUids: ['e1', 'm1'] },
+    }));
+    expect(await husk(db, 'L', ['m1'])).toEqual({ husket: 0 });
+    await kopiRef(db, 'L').update({ memberUids: FieldValue.arrayRemove('m1') });
+    await kopiRef(db, 'L').delete();
+    expect(db.log.skriv.filter((w) => w.path.includes('/ligaKopier/'))).toEqual([]);
+    expect(db._data.get('games/foraar/ligaKopier/A')).toEqual({ kopiId: 'X' });
+  });
+
+  it('uden afgang læses intet (triggeren kører ved hver liga-skrivning) — ugyldige uids tæller ikke', async () => {
+    const db = fakeDb({ 'games/foraar/ligaKopier/A': { kopiId: 'X' } });
+    for (const removed of [[], undefined, [null, '', 7]]) {
+      expect(await husk(db, 'X', removed)).toEqual({ husket: 0 });
+    }
+    expect(await huskKopiAfgangCore(db, FieldValue, { gameId: '', leagueId: 'X', removed: ['m1'] })).toEqual({ husket: 0 });
+    expect(await huskKopiAfgangCore(db, FieldValue, { gameId: 'foraar', leagueId: '', removed: ['m1'] })).toEqual({ husket: 0 });
+    expect(db.log.laes).toBe(0);
+    expect(db.log.skriv).toEqual([]);
+  });
+
+  it('ejeren sletter kopien: alle huskes — og kopien genopstår ikke ved næste tryk', async () => {
+    const db = medSync(fakeDb(verden()));
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    await kopiRef(db, id).delete();
+    expect(db._data.get('games/foraar/ligaKopier/A').udmeldte).toEqual(['e1', 'm1']);
+    const svar = await kald(db, { dryRun: false });
+    expect(svar.ligaer.find((l) => l.kildeId === 'A').status).toBe('slettet-af-ejer');
+  });
+
+  it('en fejl er IKKE tavs: logges med spil, liga og hvem — og kastes videre', async () => {
+    // Markøren findes, men skrivningen i den fejler (fx slettet imellem).
+    const db = fakeDb({ 'games/foraar/ligaKopier/A': { kopiId: 'X' } });
+    const ref = db.collection('games').doc('foraar').collection('ligaKopier').doc('A');
+    const doed = { ...ref, update: async () => { throw new Error('nede'); } };
+    db.collection = () => ({ doc: () => ({ collection: () => ({
+      where: () => ({ limit: () => ({ get: async () => ({ empty: false, docs: [{ id: 'A', ref: doed }] }) }) }),
+    }) }) });
+    const fejl = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(husk(db, 'X', ['m1', 'm2'])).rejects.toThrow('nede');
+    expect(fejl).toHaveBeenCalledTimes(1);
+    expect(fejl.mock.calls[0][0]).toContain('afgang IKKE husket spil=foraar liga=X uids=m1,m2');
+    expect(fejl.mock.calls[0][0]).toContain('«🔁 Kopiér ligaerne» kan melde dem ind igen');
+    fejl.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Rørføringen i index.js (kan ikke importeres uden firebase-functions).
 // ---------------------------------------------------------------------------
 describe('index.js — rørføringen', () => {
@@ -671,6 +834,22 @@ describe('index.js — rørføringen', () => {
     expect(udsnit).toContain('ligaKopiVedTilmeldingCore(getFirestore(), FieldValue, { gameId, uid })');
     expect(udsnit.match(/\buid\s*=/g)).toBeNull();
     expect(udsnit.match(/\bgameId\s*=/g)).toBeNull();
+  });
+
+  it('syncPlayerLeagues (onDocumentWritten på leagues — også sletninger) husker afgangen ved siden af leagueIds, uafhængigt', () => {
+    expect(kilde).toMatch(/kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,\n\} = require\('\.\/gameLeagues'\);/);
+    expect(kilde).toMatch(/exports\.syncPlayerLeagues = onDocumentWritten\(\s*\{ document: 'games\/\{gameId\}\/leagues\/\{leagueId\}'/);
+    const udsnit = kilde.split('exports.syncPlayerLeagues')[1].split('exports.')[0];
+    expect(udsnit).toContain('const { gameId, leagueId } = event.params;');
+    expect(udsnit).toContain('const delta = membershipDelta(event.data?.before?.data() || null, event.data?.after?.data() || null);');
+    expect(udsnit).toContain('await Promise.allSettled([');
+    expect(udsnit).toContain('applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),');
+    expect(udsnit).toContain('huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),');
+    // Begge fejl kastes videre — ellers står en tabt afgang som et grønt kald.
+    expect(udsnit).toContain("for (const r of [sync, afgang]) if (r.status === 'rejected') throw r.reason;");
+    expect(udsnit.match(/\bgameId\s*=/g)).toBeNull();
+    expect(udsnit.match(/\bleagueId\s*=/g)).toBeNull();
+    expect(udsnit.match(/\bdelta\s*=/g)).toHaveLength(1);
   });
 
   it('callablen tørkører som standard og sender dryRun videre til kernen', () => {

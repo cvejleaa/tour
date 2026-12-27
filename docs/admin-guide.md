@@ -331,13 +331,14 @@ Vælger du **PL-foråret**, står kortet **🔁 Ligaerne fra Premier League
   En våd kørsel uden fejl lukker alarmen. Mangler der intet længere (fx
   fordi du har brugt «Meld ind»), viser tør-kørslen knappen **Luk N
   alarmer — intet mangler** i stedet.
-- **Ingen meldes ind to gange.** Kopien husker, hvem den har meldt ind. Den,
-  der har forladt en kopieret liga, er fjernet fra den, eller har forladt
-  foråret og er vendt tilbage, meldes ikke ind igen — hverken af sig selv
-  eller af knappen. Brug «Meld ind» ovenfor, hvis hun beder om det.
-- Melder du med «Meld ind» en spiller ind i en forårsliga, som ikke var med i
-  foråret, bliver hun samtidig spiller i foråret — og kommer så også med i
-  kopierne af sine efterårsligaer.
+- **Den, der er gået, meldes ikke ind igen.** Kopien husker, hvem der har
+  forladt den eller er fjernet fra den — uanset om hun kom ind med kopien,
+  ligakoden eller «Meld ind», og også når hun har forladt hele foråret (så
+  forlader hun dets ligaer med). Hun meldes ikke ind igen — hverken af sig
+  selv eller af knappen. Brug «Meld ind» ovenfor, hvis hun beder om det.
+- Melder du med «Meld ind» en spiller ind i en forårsliga, som aldrig har
+  været med i foråret, bliver hun samtidig spiller i foråret — og kommer så
+  også med i kopierne af sine efterårsligaer.
 
 Runbook (hvornår knappen trykkes): docs/drift.md, *PL-foråret*, trin 7.
 
