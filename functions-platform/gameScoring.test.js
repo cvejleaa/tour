@@ -1948,6 +1948,26 @@ describe('afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret
     expect(db._players.P1.bonusPoints).toBeUndefined();
     expect(db._game.puljeAfregnetAt).toBeUndefined();
   });
+
+  // Afregningen bygger runde-konteksten af de kampe, udløseren læser. Kunne
+  // `matches` erstattes med [], ville hver pulje-tipper miste sin combi i
+  // totalen ved afregningen — med grøn suite (Test Managers fund på 0f1d29a).
+  // Med kampene: combi 2·√(2,0·2,0) = 4. Med en tom liste: 0.
+  it('combi består ved standard-afregningen (kampene føres med ind)', async () => {
+    const O = { 1: 2, X: 3, 2: 4 };
+    const kampe = [
+      { id: 'a', round: 38, home: 'H3', away: 'H4', homeGoals: 1, awayGoals: 0, result: '1', odds: O, kickoff: 1 },
+      { id: 'b', round: 38, home: 'H5', away: 'H6', homeGoals: 1, awayGoals: 0, result: '1', odds: O, kickoff: 1 },
+    ];
+    const bets = [
+      { uid: 'P1', matchId: 'a', pick: '1', odds: O, points: 2 },
+      { uid: 'P1', matchId: 'b', pick: '1', odds: O, points: 2 },
+    ];
+    const db = makeDb(bets, kampe, spil(), { P1: {} }, { P1: tip.P1 });
+    const res = await syncStandingsCore(db, FieldValue, { fetchFn: hent(kilde(38)), gameId: 'pl2627-foraar' });
+    expect(res.pulje).toEqual({ afregnet: 1 });
+    expect(db._players.P1.opdeling.combi).toBe(4);
+  });
 });
 
 describe('settlePuljeBets — Superligaen er UÆNDRET', () => {
