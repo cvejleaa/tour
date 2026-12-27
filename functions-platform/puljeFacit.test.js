@@ -29,7 +29,7 @@ function krop(fil) {
   const slut = linjer.findIndex((l) => l.startsWith('module.exports'));
   return linjer.slice(start, slut === -1 ? undefined : slut)
     .filter((l) => !/^import |^const \{ .* \} = require\(/.test(l))
-    .map((l) => l.replace(/^export function/, 'function'))
+    .map((l) => l.replace(/^export (function|const) /, '$1 '))
     .join('\n').trimEnd();
 }
 
@@ -159,5 +159,55 @@ describe('puljeFacit: server-spejlet er src', () => {
     expect(server.puljeSeedFejl({ ...HVM, pulje: { ...RUNDE_PULJE, maksStartRunde: 1.5 } })).toHaveLength(1);
     expect(server.puljeSeedFejl({ ...HVM, pulje: { ...RUNDE_PULJE, maksStartRunde: 0 } })).toHaveLength(1);
     expect(server.puljeSeedFejl({ pulje: { poolSize: 6 } })).toEqual([]);
+  });
+});
+
+// HALVSÆSON-FACIT (PL-foråret): de nye funktioner er enige i BEGGE ender —
+// over en matrix, der rammer både facit, intet facit og en fejl.
+describe('puljeFacit: halvsæson-facit er det samme i begge ender', async () => {
+  const src = await import('../src/lib/puljeFacit.js');
+  const srcKonfig = (await import('../src/lib/superligaScoring.js')).puljeKonfig;
+  const { GAMES } = await import('../scripts/games.mjs');
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const tabel = (ns, played) => ns.map((teamName, i) => ({ rank: i + 1, teamName, played }));
+  const base = GAMES.find((g) => g.id === 'pl2627-foraar');
+  const sl = GAMES.find((g) => g.id === 'superliga2627');
+  const jul = GAMES.find((g) => g.id === 'pl2627-efteraar');
+  const teams = navne.map((name) => ({ name }));
+  const SPIL = [
+    ['forår komplet', { ...base, teams, standings: tabel(navne, 38) }],
+    ['forår 37', { ...base, teams, standings: tabel(navne, 37) }],
+    ['forår fremmed navn', { ...base, teams, standings: tabel([...navne.slice(0, 19), 'X'], 38) }],
+    ['forår dublet', { ...base, teams, standings: tabel([...navne.slice(0, 19), 'H1'], 38) }],
+    ['forår uden tabel', { ...base, teams }],
+    ['SL', { ...sl, teams: teams.slice(0, 12), standings: tabel(navne.slice(0, 12), 1) }],
+    ['Juletabellen', { ...jul, teams, standings: tabel(navne, 18) }],
+  ];
+  const K = [{ id: 'a', home: 'H1', away: 'H2', homeGoals: 1, awayGoals: 0, kickoff: Date.UTC(2027, 4, 23) }];
+  const UR = [Date.UTC(2027, 4, 23, 12), Date.UTC(2027, 4, 26)];
+  for (const [navn, spil] of SPIL) {
+    it(navn, () => {
+      const ks = puljeKonfig(spil);
+      const kc = srcKonfig(spil);
+      expect(ks).toEqual(kc);
+      expect(server.officielHalvsaeson(ks)).toBe(src.officielHalvsaeson(kc));
+      expect(server.puljeAfgoeresUdenResultat(ks)).toBe(src.puljeAfgoeresUdenResultat(kc));
+      for (const liste of [[], K, Array(6).fill(K[0])]) {
+        expect(server.officielFacit(ks, spil, liste)).toEqual(src.officielFacit(kc, spil, liste));
+        expect(server.puljeLigeNu(ks, spil, liste)).toEqual(src.puljeLigeNu(kc, spil, liste));
+        expect(server.puljeKanAfregnes(ks, spil, liste)).toBe(src.puljeKanAfregnes(kc, spil, liste));
+        for (const t of UR) expect(server.officielTabelFejl(ks, spil, liste, t)).toBe(src.officielTabelFejl(kc, spil, liste, t));
+      }
+      for (const runder of [undefined, '19-38', '1-18']) {
+        expect(server.puljeSeedFejl(spil, { runder })).toEqual(src.puljeSeedFejl(spil, { runder }));
+      }
+    });
+  }
+  it('matrixen rammer facit, intet facit og en fejl', () => {
+    expect(server.officielFacit(puljeKonfig(SPIL[0][1]), SPIL[0][1], K)).not.toBeNull();
+    expect(server.officielFacit(puljeKonfig(SPIL[1][1]), SPIL[1][1], K)).toBeNull();
+    expect(server.officielTabelFejl(puljeKonfig(SPIL[1][1]), SPIL[1][1], K, UR[1])).toMatch(/ikke komplet/);
+    expect(server.officielTabelFejl(puljeKonfig(SPIL[2][1]), SPIL[2][1], K, UR[0])).toMatch(/X står ikke/);
+    expect(server.OFFICIEL_TABEL_FRIST_MS).toBe(src.OFFICIEL_TABEL_FRIST_MS);
   });
 });

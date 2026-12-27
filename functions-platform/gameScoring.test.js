@@ -15,7 +15,7 @@ import { goldenKampe, GOLDEN_NU_MS, makeEloDb as makeGoldenDb } from '../scripts
 const require = createRequire(import.meta.url);
 const {
   recomputeGameMatchCore, recomputeSeasonElo, levendeElo,
-  computeRanks, snapshotRoundRanks, settlePuljeBets, officielTop, puljeTipKomplet,
+  computeRanks, snapshotRoundRanks, settlePuljeBets, puljeTipKomplet, puljeTilstand,
   gatedIds, recomputeAllPlayerTotals, rescoreAllBets, dryRunFraKald, ukendtSportFejl,
   tilHttpsFejl, omprisFraKnap, spillereTriggerenGenberegner, kampeTriggerenLaeser, IN_MAKS,
   recalcPlayerTotal,
@@ -1855,18 +1855,72 @@ describe('puljeTipKomplet', () => {
   });
 });
 
-describe('officielTop', () => {
-  const std = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
-    .map((name, i) => ({ rank: i + 1, teamName: name, played: 22 }));
-  it('tager rank 1–6 fra den officielle stilling', () => {
-    expect(officielTop(std, 22, 6, 12)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+// officielTop er AFLØST af officielFacit (src/lib/puljeFacit.js ⇄
+// functions-platform/puljeFacit.js) — ÉN funktion for serveren og fladen.
+// Selve facit-reglerne er testet dér; her: at afregningen bruger dem.
+describe('settlePuljeBets — halvsæson (PL-foråret, pulje.officielKampe)', () => {
+  // 20 hold. Officiel tabel: H1 … H20. Forårets EGNE kampe siger det
+  // modsatte (H20 og H19 vinder) — et tilbagefald ville give dem toppen.
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const tabel = (played) => navne.map((teamName, i) => ({ rank: i + 1, teamName, played }));
+  const KONFIG = { poolSize: 4, nedSize: 3, perTeam: 4, perfectBonus: 10, facitKilde: 'officiel', officielKampe: 38, tabelDeling: false };
+  const spil = (standings) => ({ teams: navne.map((name) => ({ name })), pulje: KONFIG, standings });
+  const egne = [
+    { id: 'r19-1', round: 19, home: 'H20', away: 'H1', homeGoals: 5, awayGoals: 0 },
+    { id: 'r19-2', round: 19, home: 'H19', away: 'H2', homeGoals: 5, awayGoals: 0 },
+    { id: 'r38-1', round: 38, home: 'H3', away: 'H4' }, // ikke spillet hos os — tabellen afgør
+  ];
+  const tip = {
+    P1: { championship: ['H1', 'H2', 'H3', 'H4'], relegation: ['H18', 'H19', 'H20'] }, // perfekt begge
+    P2: { championship: ['H20', 'H19', 'H1', 'H2'], relegation: ['H1', 'H2', 'H3'] },   // egne-kampe-tip
+  };
+
+  it('komplet tabel: top 4 OG bund 3 af den officielle tabel', async () => {
+    const db = makeDb([], egne, spil(tabel(38)), { P1: {}, P2: {} }, tip);
+    const res = await settlePuljeBets(db, FieldValue, 'g1', egne);
+    expect(res.settled).toBe(2);
+    expect(db._pulje.P1).toMatchObject({ correct: 4, points: 26, nedCorrect: 3, nedPoints: 22 });
+    expect(db._pulje.P2).toMatchObject({ correct: 2, points: 8, nedCorrect: 0, nedPoints: 0 });
   });
-  it('returnerer null hvis stillingen ikke er helt spillet igennem', () => {
-    expect(officielTop(std, 30, 6, 12)).toBeNull(); // forventer 30 spillede, har 22
+
+  it('INGEN tilbagefald: ét hold på 37 → intet afregnes (og grunden siges)', async () => {
+    const st = tabel(38);
+    st[10] = { ...st[10], played: 37 };
+    const db = makeDb([], egne, spil(st), { P1: {}, P2: {} }, tip);
+    const res = await settlePuljeBets(db, FieldValue, 'g1', egne);
+    expect(res.settled).toBe(0);
+    expect(db._pulje.P1.points).toBeUndefined();
+    expect(db._pulje.P2.points).toBeUndefined();
+    const plan = await settlePuljeBets(db, FieldValue, 'g1', egne, { dryRun: true });
+    expect(plan.aarsag).toBe('den officielle tabel er ikke komplet endnu (alle hold skal have spillet 38 kampe)');
   });
-  it('returnerer null uden en fuld 12-holds stilling', () => {
-    expect(officielTop(null, 22, 6, 12)).toBeNull();
-    expect(officielTop(std.slice(0, 5), 22, 6, 12)).toBeNull();
+
+  it('puljeTilstand: halvsæson-grenen spørger officielFacit/-TabelFejl', () => {
+    const SIDSTE = Date.UTC(2027, 4, 23, 15);
+    const kampe = [{ id: 'a', home: 'H1', away: 'H2', homeGoals: 1, awayGoals: 0, kickoff: SIDSTE }];
+    expect(puljeTilstand(spil(tabel(38)), kampe, SIDSTE)).toEqual({ kan: true, fejl: [] });
+    expect(puljeTilstand(spil(tabel(37)), kampe, SIDSTE)).toEqual({ kan: false, fejl: [] });
+    const t = puljeTilstand(spil(tabel(37)), kampe, SIDSTE + 25 * 3600 * 1000);
+    expect(t.kan).toBe(false);
+    expect(t.fejl).toEqual(['alle 1 kampe har facit, men den officielle tabel er ikke komplet (20 af 20 hold har ikke spillet 38 kampe)']);
+  });
+});
+
+describe('settlePuljeBets — Superligaen er UÆNDRET', () => {
+  // Superligaens tilbagefald består: en tabel, der ikke passer med kampene,
+  // giver toppen af spillets egne kampe (som altid).
+  const H = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+  const kampe = [{ id: 'm1', home: 'Y', away: 'Z', homeGoals: 1, awayGoals: 0 }];
+  it('ufuldstændig officiel tabel → toppen af egne kampe (tilbagefaldet)', async () => {
+    const standings = H.map((teamName, i) => ({ rank: i + 1, teamName, played: 2 })); // forventet 1? 1 kamp/6 går ikke op → ingen kontrol
+    const ufuld = standings.slice(0, 11);
+    const db = makeDb([], kampe, { pulje: { poolSize: 2 }, standings: ufuld }, { P1: {} }, { P1: { championship: ['Y', 'Z'] } });
+    await settlePuljeBets(db, FieldValue, 'g1', kampe);
+    expect(db._pulje.P1).toMatchObject({ correct: 2 });
+    // …og med en fuld tabel: tabellen.
+    const db2 = makeDb([], kampe, { pulje: { poolSize: 2 }, standings }, { P1: {} }, { P1: { championship: ['A', 'B'] } });
+    await settlePuljeBets(db2, FieldValue, 'g1', kampe);
+    expect(db2._pulje.P1).toMatchObject({ correct: 2 });
   });
 });
 

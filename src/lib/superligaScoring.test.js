@@ -442,6 +442,19 @@ describe('puljeKonfig', () => {
     });
   });
 
+  // PL-foråret: officielKampe går igennem normaliseringen (det er DEN, der
+  // slår halvsæson-reglen til) — og findes ikke på de andre puljer.
+  it('PL-forårets post (games.mjs) får officielKampe 38 med — de andre puljer ikke', async () => {
+    const { puljeKonfig } = await import('./superligaScoring');
+    const { GAMES } = await import('../../scripts/games.mjs');
+    const k = puljeKonfig(GAMES.find((g) => g.id === 'pl2627-foraar'));
+    expect(k).toMatchObject({ poolSize: 4, nedSize: 3, facitKilde: 'officiel', officielKampe: 38, tabelDeling: false });
+    expect(k.labels.overskrift).toBe('🏁 Sluttabellen');
+    for (const id of ['superliga2627', 'pl2627-efteraar']) {
+      expect(Object.hasOwn(puljeKonfig(GAMES.find((g) => g.id === id)), 'officielKampe'), id).toBe(false);
+    }
+  });
+
   it('en liga-pulje ignorerer facitFase — kun en runde-pulje har en', async () => {
     const { puljeKonfig } = await import('./superligaScoring');
     expect(puljeKonfig({ pulje: { poolSize: 6, facitFase: 'Semifinaler' } }).facitFase).toBeNull();

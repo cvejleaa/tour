@@ -25,6 +25,7 @@ import {
 } from '../../../lib/superligaScoring';
 import {
   harFaseKalender, harKnockout, rundeKort, rundeOrd, rundeOrdene, sidsteKalenderRunde, kortDato, fmtFaseStart,
+  puljeTippetFoer,
 } from '../../../lib/faser';
 import { knockoutRegel, stillingTekst, AFGJORT_KORT, AFGJORT_NAVN } from '../../../lib/facit';
 import { LOEB_MIN } from './footballRounds';
@@ -168,6 +169,8 @@ export default function FootballHelp({ game }) {
   //   live    kilden leverer en levende stilling (DIREKTE).
   //   ko      kalenderen har knockout-faser.
   const kal = harFaseKalender(game);
+  // PL-FORÅRET (saesonDel 'foraar'): Elo fortsætter fra efterårets slutrating.
+  const foraar = game?.saesonDel === 'foraar';
   const tipdage = tipdageOverFlereDatoer(game);
   const o = rundeOrdene(game);
   const hjemme = harHjemmebane(game);
@@ -550,7 +553,7 @@ export default function FootballHelp({ game }) {
         {' '}{o.runder} fra den og frem i ligaens stilling — hele {o.runder}, aldrig halve, så en udsat kamp
         følger sin {o.runde}. Ligaens ejer sætter den under <Tab fane="ligaer">👥 Ligaer</Tab>, og den
         står på liga-kortet.{game?.pulje && <>{' '}Starter ligaen efter {rundeOrd(game, puljeMaksStartRunde(game))}, tæller
-        puljebonussen ikke med — den blev tippet før {o.saesonen}, så nye medlemmer kunne ikke være med.</>}
+        puljebonussen ikke med — den blev tippet før {puljeTippetFoer(game)}, så nye medlemmer kunne ikke være med.</>}
         {' '}Din <strong>saldo</strong> øverst er altid spillets samlede — det er den, Chancen må satse af.
         <ul style={{ margin: '0.5rem 0', paddingLeft: '1.2rem' }}>
           <li style={{ marginBottom: '0.4rem' }}>
@@ -774,6 +777,13 @@ export default function FootballHelp({ game }) {
             får en fast start-rating under {START}, for nye hold klarer sig typisk dårligere end nulpunktet.
             Og spiller en <strong>værtsnation</strong> hjemme, kan der være lagt en værtsfordel ind i
             dens start-rating.</span></li>
+          ) : foraar ? (
+          // FORÅRET FORTSÆTTER fra efterårets slutrating (ejerens beslutning
+          // 27/12) — samme ord som Elo-fanen og hjælpesiden.
+          <li data-testid="hjaelp-foraar-elo"><strong>Holdene starter ikke alle på {START}.</strong> {START} er blot
+            det neutrale nulpunkt. Foråret er sæsonens anden halvdel, så hvert hold starter på sin
+            {' '}<strong>slutrating fra efteråret</strong> — regnet af efterårets kampe på præcis samme måde
+            som nedenfor. Holdenes point i tabellen fortsætter også; <em>dine</em> point starter på 0.</li>
           ) : (
           <li><strong>Holdene starter ikke alle på {START}.</strong> {START} er blot det neutrale
             nulpunkt. Hvert hold får en <strong>start-rating</strong>, vi har beregnet ud fra de
@@ -849,7 +859,9 @@ export default function FootballHelp({ game }) {
             bookmakerodds.</li>
         </ul>
         <p style={{ margin: '0.5rem 0 0', color: 'var(--c-muted)' }}>
-          Tallene gælder <strong>dette spil</strong>{kal ? '.' : <> — ikke hele sæsonen. Er spillet kun et
+          {/* Spejlet for foråret (gate: saesonDel, data — ikke navnet). */}
+          Tallene gælder <strong>dette spil</strong>{kal ? '.' : foraar ? <> — ikke hele sæsonen. Efterårets
+          kampe tæller ikke i forårets point, men Elo starter fra efterårets slutrating.</> : <> — ikke hele sæsonen. Er spillet kun et
           efterår, tæller forårets kampe ikke med.</>} Og tidligt i et spil er tallene tynde: derfor
           står der altid, hvor mange kampe de bygger på, og nogle af kortene dukker først op,
           når der er nok at regne på.

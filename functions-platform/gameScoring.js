@@ -19,6 +19,7 @@ const { gatedeKampe, startRundeFor, foerStart } = require('./startGate');
 const { aktiveSpillere } = require('./forladSpil');
 const {
   puljeKanAfregnes, rundeFacit, puljeKonfigFejl, puljeFaseFejl,
+  officielHalvsaeson, officielFacit, officielTabelFejl,
 } = require('./puljeFacit');
 const { meldAlarm, loesDriftAlarmer } = require('./driftlog');
 // kickoffMs, matchOutcome og buildRoundContext bor i pointOpdeling, fordi
@@ -491,20 +492,6 @@ function puljeTipKomplet(bet, konfig) {
 }
 
 /**
- * Toppen fra den OFFICIELLE stilling — kun hvis stillingen er synket helt
- * igennem sæsonen (hvert hold har spillet `expectedPlayed`). Returnerer null
- * hvis stillingen mangler/ikke er komplet (så kalderen kan bruge en beregnet
- * fallback). Generaliseret fra det hårdkodede top-6/12-hold (opgave #8).
- * @returns {string[]|null}
- */
-function officielTop(standings, expectedPlayed, poolSize, antalHold) {
-  if (!Array.isArray(standings) || standings.length < antalHold) return null;
-  if (expectedPlayed && !standings.every((r) => Number(r.played) === expectedPlayed)) return null;
-  return standings.filter((r) => Number(r.rank) >= 1 && Number(r.rank) <= poolSize && r.teamName)
-    .map((r) => r.teamName);
-}
-
-/**
  * Afregn pulje-tip NÅR puljen er afgjort. For en liga-pulje er det, når hele
  * grundspillet er spillet (top-6 fra slutstillingen); for en runde-pulje, når
  * facit-fasen er HELT lagt ind (holdene i semifinalerne). Scorer hvert
@@ -547,7 +534,9 @@ async function settlePuljeBets(db, FieldValue, gameId, matches, { dryRun = false
   const gameSnap = await gameRef.get();
   const spil = gameSnap.exists ? gameSnap.data() : null;
   const konfig = puljeKonfig(spil);
-  const rundePulje = konfig?.facitKilde === 'runde';
+  // Puljer MED en alarm: runde-puljen og halvsæson-spillet (puljeTilstand).
+  // Liga-puljerne uden officielKampe (Superligaen) har ingen — uændret.
+  const harAlarm = konfig?.facitKilde === 'runde' || officielHalvsaeson(konfig);
   const plan = await planPuljeAfregning(gameRef, gameId, spil, konfig, matches, nowMs);
   if (plan.fejl.length) {
     console.error(`settlePuljeBets(${gameId}): puljen kan ikke afgøres — ${plan.fejl.join('; ')}`);
@@ -574,7 +563,7 @@ async function settlePuljeBets(db, FieldValue, gameId, matches, { dryRun = false
   // skal pulje-tippene stadig afregnes — alarmen er et signal om puljen, ikke
   // en forudsætning for den. Konsollen er bagstopperen, og den næste kørsel
   // (triggeren eller times-sweep'ets facitVagt) melder alarmen igen.
-  if (rundePulje) {
+  if (harAlarm) {
     try {
       await meldPuljeAlarm(db, FieldValue, { gameId, spil, tilstand: { kan: plan.kan, fejl: plan.fejl }, nowMs });
     } catch (err) {
@@ -628,6 +617,29 @@ function rundePuljeTilstand(spil, matches, nowMs) {
 }
 
 /**
+ * PULJENS TILSTAND for alle puljer, der har en alarm — runde-puljen
+ * (rundePuljeTilstand, uændret) og HALVSÆSON-spillet (officielKampe): kan
+ * den afgøres, og hvis ikke, er det en FEJL (officielTabelFejl: navnevagten
+ * slog til, eller alle kampe har facit, men tabellen er stadig ikke komplet
+ * efter fristen)? null for alle andre puljer (Superligaen: ingen alarm, som
+ * før) og et spil uden pulje.
+ *
+ * Én funktion for begge udløsere af alarmen: afregningen (settlePuljeBets)
+ * og times-sweep'et (facitVagt.puljeVagt). Sweep'et er det, der fanger en
+ * tabel, der ALDRIG bliver komplet — så kommer der intet nyt facit, og
+ * afregningen ville aldrig se det.
+ * @returns {{kan:boolean, fejl:string[]}|null}
+ */
+function puljeTilstand(spil, matches, nowMs) {
+  const runde = rundePuljeTilstand(spil, matches, nowMs);
+  if (runde) return runde;
+  const konfig = puljeKonfig(spil);
+  if (!officielHalvsaeson(konfig)) return null;
+  const kan = puljeKanAfregnes(konfig, spil, matches);
+  return { kan, fejl: kan ? [] : [officielTabelFejl(konfig, spil, matches, nowMs)].filter(Boolean) };
+}
+
+/**
  * Meld eller luk alarmen `puljeFacit` ud fra tilstanden — og kun sådan:
  *   fejl          → meld (Drift-fanen + alarm-mailen)
  *   kan afgøres   → luk, uanset om nogen har tippet
@@ -642,10 +654,16 @@ async function meldPuljeAlarm(db, FieldValue, {
 }) {
   if (!tilstand) return null;
   if (tilstand.fejl.length) {
+    // Remediet afhænger af, HVAD der afgør puljen — en alarm uden næste
+    // skridt er en blindgyde.
+    const remedie = officielHalvsaeson(puljeKonfig(spil))
+      ? 'Den officielle tabel hentes af minut-synken og Times-sweep\'et (se spillets sweep-kort i 🩺 Drift). '
+        + 'Står et holdnavn forkert, så ret holdlisten (seedTeams) eller kilden; er tabellen bare forsinket, så vent på den. '
+        + 'Tryk så 🎖️ Afregn puljen under Admin → 🗓️ Spil-tidsplan.'
+      : 'Mangler fasens kampe, så læg dem ind med 📥 Læg næste fases kampe ind; er de lagt forkert ind (eller er pulje/faser i scripts/games.mjs forkerte), så ret dem. Tryk så 🎖️ Afregn puljen — begge under Admin → 🗓️ Spil-tidsplan.';
     await meld(db, FieldValue, {
       type: 'puljeFacit', gameId, nowMs,
-      besked: `Pulje-tippene i «${spil?.name || gameId}» kan ikke afregnes: ${tilstand.fejl.join('; ')}. `
-        + 'Mangler fasens kampe, så læg dem ind med 📥 Læg næste fases kampe ind; er de lagt forkert ind (eller er pulje/faser i scripts/games.mjs forkerte), så ret dem. Tryk så 🎖️ Afregn puljen — begge under Admin → 🗓️ Spil-tidsplan.',
+      besked: `Pulje-tippene i «${spil?.name || gameId}» kan ikke afregnes: ${tilstand.fejl.join('; ')}. ${remedie}`,
     });
     return 'meldt';
   }
@@ -667,15 +685,16 @@ async function meldPuljeAlarm(db, FieldValue, {
 async function planPuljeAfregning(gameRef, gameId, spil, konfig, matches, nowMs) {
   // Kun en runde-pulje kan være "lagt forkert ind"; en liga-pulje venter
   // bare på sin sidste kamp. Samme tilstand som alarmen (rundePuljeTilstand).
-  const runde = rundePuljeTilstand(spil, matches, nowMs);
+  const tilstand = puljeTilstand(spil, matches, nowMs);
   const ud = {
-    kan: runde ? runde.kan : puljeKanAfregnes(konfig, spil, matches), fejl: runde ? runde.fejl : [], aarsag: null,
+    kan: tilstand ? tilstand.kan : puljeKanAfregnes(konfig, spil, matches), fejl: tilstand ? tilstand.fejl : [], aarsag: null,
     ingenPulje: false, antalTip: 0, top: null, gated: null, tip: [],
   };
   if (!ud.kan) {
-    ud.aarsag = ud.fejl.length ? ud.fejl.join('; ')
-      : konfig?.facitKilde === 'runde' ? `${konfig.labels.top} er ikke lagt ind endnu`
-        : 'ikke alle kampe har et resultat endnu';
+    let aarsag = 'ikke alle kampe har et resultat endnu';
+    if (konfig?.facitKilde === 'runde') aarsag = `${konfig.labels.top} er ikke lagt ind endnu`;
+    else if (officielHalvsaeson(konfig)) aarsag = `den officielle tabel er ikke komplet endnu (alle hold skal have spillet ${konfig.officielKampe} kampe)`;
+    ud.aarsag = ud.fejl.length ? ud.fejl.join('; ') : aarsag;
     return ud;
   }
 
@@ -697,14 +716,9 @@ async function planPuljeAfregning(gameRef, gameId, spil, konfig, matches, nowMs)
     return ud;
   }
   ud.gated = gatedIds(matches, spil);
-  // Kampe pr. runde = antal hold / 2. Formlen var før hårdkodet til 6 (12
-  // hold): for PL's 20 hold gav den 30 forventede kampe pr. hold i stedet for
-  // 18, så den officielle stilling ALDRIG blev godkendt, og fallbacken bar
-  // afregningen ved et held (QC-fund). Udledes nu af spillets egen holdliste.
-  const antalHold = Array.isArray(spil.teams) && spil.teams.length >= 2
-    ? spil.teams.length : 12;
-  const kampePrRunde = antalHold / 2;
-  const expectedPlayed = matches.length % kampePrRunde === 0 ? matches.length / kampePrRunde : null;
+  // HVORNÅR DEN OFFICIELLE TABEL GODTAGES (kampe pr. runde = antal hold / 2
+  // af spillets EGEN holdliste — formlen var før hårdkodet til 6, QC-fund)
+  // bor i officielFacit (puljeFacit.js), som fladen også kalder.
 
   // Facit-kilden er et EKSPLICIT valg (QC-fund — heldet ovenfor må ikke være
   // valget): 'officiel' (SL) bruger standings med beregnet fallback;
@@ -713,15 +727,27 @@ async function planPuljeAfregning(gameRef, gameId, spil, konfig, matches, nowMs)
   // forårets officielle tabel og tavst overskrive december-resultatet.
   // 'runde' (semifinalisterne): holdene i facit-fasens kampe — samme
   // funktion, som prædikatet ovenfor har godkendt, og som fladen viser.
+  //
+  // 'officiel' MED officielKampe (PL-foråret): top OG bund fra den officielle
+  // tabel via officielFacit — den samme funktion, prædikatet ovenfor har
+  // godkendt, og som fladen viser. INGEN fallback: egne kampe er kun 20 af
+  // sæsonens 38 runder.
   let topListe;
+  let bundListe = konfig.nedSize > 0 ? bundTeams(matches, konfig.nedSize) : null;
   if (konfig.facitKilde === 'runde') topListe = rundeFacit(konfig, spil, matches);
   else if (konfig.facitKilde === 'egneKampe') topListe = championshipTeams(matches, konfig.poolSize);
-  else {
-    topListe = officielTop(spil.standings, expectedPlayed, konfig.poolSize, antalHold)
+  else if (officielHalvsaeson(konfig)) {
+    const off = officielFacit(konfig, spil, matches);
+    topListe = off.top;
+    bundListe = off.bund;
+  } else {
+    // Superligaen: den officielle tabel, når den er komplet — ellers en tabel
+    // af egne kampe (fallbacken, uændret).
+    topListe = officielFacit(konfig, spil, matches)?.top
       || championshipTeams(matches, konfig.poolSize);
   }
   ud.top = new Set(topListe);
-  const bund = konfig.nedSize > 0 ? new Set(bundTeams(matches, konfig.nedSize)) : null;
+  const bund = bundListe ? new Set(bundListe) : null;
 
   const valg = { antal: konfig.poolSize, perTeam: konfig.perTeam, perfectBonus: konfig.perfectBonus };
   for (const d of puljeSnap.docs) {
@@ -1046,6 +1072,6 @@ module.exports = {
   recalcPlayerTotal, recomputeGameMatchCore, recomputeSeasonElo, rescoreAllBets,
   dryRunFraKald, ukendtSportFejl, tilHttpsFejl, omprisFraKnap,
   computeRanks, snapshotRoundRanks,
-  settlePuljeBets, rundePuljeTilstand, meldPuljeAlarm, officielTop, puljeTipKomplet, gatedIds, recomputeAllPlayerTotals,
+  settlePuljeBets, rundePuljeTilstand, puljeTilstand, meldPuljeAlarm, puljeTipKomplet, gatedIds, recomputeAllPlayerTotals,
   spillereTriggerenGenberegner, kampeTriggerenLaeser, betsPaaKampe, IN_MAKS,
 };

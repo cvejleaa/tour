@@ -15,7 +15,7 @@ import {
   faseKalenderFejl, harFaseKalender, faseKalenderAdvarsel, sidsteKalenderRunde, faseFor, erKnockout,
   rundeNavneord, rundeFlertal, rundeKort, rundeOrd, kortDato, kbhDato, fmtFaseStart, rundeEtiket,
   dagTaeller, naesteKalenderRunde, ventendeRunde, ventetekst, naesteFase,
-  rundeKolonne, rundeOrdene, harKnockout, rundeDatoer, rundeForDato,
+  rundeKolonne, rundeOrdene, harKnockout, rundeDatoer, rundeForDato, puljeTippetFoer,
 } from './faser';
 import {
   TEST_FASER, TEST_FASER_EN_KVARTRUNDE, HAANDBOLD_SPIL as HB, kl18,
@@ -435,5 +435,22 @@ describe('sidsteDato: én runde over flere datoer', () => {
     expect(ventetekst(EN, 13, kl18('2027-01-25'))).toBe('Kvartfinalerne lægges ind, så snart holdene kendes. Første kamp tirsdag 26. januar.');
     expect(naesteKalenderRunde(EN, 14)).toBe(15);
     expect(ventendeRunde(EN, 14)).toMatchObject({ runde: 15, foersteDag: true });
+  });
+});
+
+// «TIPPET FØR …» — af spillets deadline-runde (puljeLockRound > 1), ellers
+// «sæsonen»/«turneringen». PL-foråret lukker ved runde 20.
+describe('puljeTippetFoer', () => {
+  it('med en deadline-runde efter den første: «runde N» / «dag N»', () => {
+    expect(puljeTippetFoer({ puljeLockRound: 20 })).toBe('runde 20');
+    expect(puljeTippetFoer(PL)).toBe('runde 3');
+    expect(puljeTippetFoer({ ...HB, puljeLockRound: 4 })).toBe('dag 4');
+  });
+  it('uden (eller runde 1, eller ugyldig): hele forløbet som før', () => {
+    for (const r of [undefined, 1, 0, -2, 2.5, '20', null]) {
+      expect(puljeTippetFoer({ ...SL, puljeLockRound: r }), String(r)).toBe('sæsonen');
+    }
+    expect(puljeTippetFoer({ ...HB, puljeLockRound: 1 })).toBe('turneringen');
+    expect(puljeTippetFoer(null)).toBe('sæsonen');
   });
 });

@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 
 import { seedPayload, ADMIN_OWNED } from '../seed-payload.mjs';
+import { SEED_FILER } from '../seed-filer.mjs';
 
 // Tidsstemplerne skrives altid og er ikke en ændring, nogen skal læse.
 const TIDSFELTER = ['updatedAt', 'createdAt'];
@@ -198,16 +199,22 @@ export function planLinjer(p) {
  * @param {{collection:Function, batch:Function}} o.db
  * @param {boolean} o.skriv                   --skriv. Uden: tør-kørsel.
  * @param {*} o.now                           FieldValue.serverTimestamp()
- * @param {(game:object)=>string[]} o.puljeSeedFejl  vagten (serverens spejl)
+ * @param {(game:object, o:{runder?:string})=>string[]} o.puljeSeedFejl  vagten (serverens spejl)
+ * @param {Record<string,{runder?:string}>} [o.seedFiler]  spillenes intervaller (scripts/seed-filer.mjs)
  * @param {(s:string)=>void} [o.log]
  * @returns {Promise<{skrevet:boolean, planer:Array}>}
  * @throws hvis én post har en pulje-fejl — FØR der læses eller skrives noget
  */
-export async function koerSeedGames({ games, db, skriv, now, puljeSeedFejl, log = () => {} }) {
+export async function koerSeedGames({
+  games, db, skriv, now, puljeSeedFejl, log = () => {}, seedFiler = SEED_FILER,
+}) {
   // AFVIS HELE KØRSLEN før den første skrivning: et halvt seedet katalog er
   // værre end intet. Også i tør-kørslen — dens plan ville vise en pulje, der
   // aldrig kan afgøres, som om den var i orden.
-  const puljeFejl = games.flatMap((g) => puljeSeedFejl(g).map((f) => `${g.id}: ${f}`));
+  // `runder` fra scripts/seed-filer.mjs: deadline-runden skal være en af
+  // spillets egne runder (puljeSeedFejl). Spil uden interval tjekkes ikke dér.
+  const puljeFejl = games.flatMap((g) => puljeSeedFejl(g, { runder: seedFiler[g.id]?.runder })
+    .map((f) => `${g.id}: ${f}`));
   if (puljeFejl.length) {
     throw new Error(`Puljen kan ikke seedes — intet er skrevet:\n  ${puljeFejl.join('\n  ')}`);
   }

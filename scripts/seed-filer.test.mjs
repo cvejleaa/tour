@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 import { pathToFileURL } from 'url';
-import { SEED_FILER, udfyldFraOpslag, opslagSlaaetFra } from './seed-filer.mjs';
+import { SEED_FILER, udfyldFraOpslag, opslagSlaaetFra, seedIntervalFejl } from './seed-filer.mjs';
 import { OVERSKRIV_VEJ } from '../src/lib/seedFootball.js';
 import { parseRunder, iInterval, ukendteHold, tjekDubletter } from '../src/lib/seedFootball.js';
 import { GAMES } from './games.mjs';
@@ -49,6 +49,67 @@ describe('SEED_FILER — opslaget', () => {
       // ville et fuldt seed lægge alle 38 runder ind i det.
       runder: '1-18',
     });
+  });
+
+  // PL-FORÅRET: samme kampprogram, runde 19-38, forårets holdliste.
+  it('PL-foråret: forårets holdliste, samme program, runde 19-38 — 200 kampe', () => {
+    expect(SEED_FILER['pl2627-foraar']).toEqual({
+      teams: 'src/data/premierLeagueTeams2027Foraar.js',
+      fixtures: 'scripts/premier-league-fixtures-2627.json',
+      runder: '19-38',
+    });
+    const alle = kampprogram(SEED_FILER['pl2627-foraar'].fixtures);
+    expect(iInterval(alle, parseRunder(SEED_FILER['pl2627-foraar'].runder))).toHaveLength(200);
+    expect(iInterval(alle, parseRunder(SEED_FILER['pl2627-efteraar'].runder))).toHaveLength(180);
+  });
+
+  // DOBBELT-AFREGNINGS-VAGTEN (kortlægningens H1), del 1: to spil på SAMME
+  // kampprogram må ikke dele en runde — og tilsammen skal de dække hele
+  // programmet, så ingen kamp falder mellem to stole.
+  it('spil på samme kampprogram har DISJUNKTE intervaller, der tilsammen dækker hele programmet', () => {
+    const prFil = new Map();
+    for (const [id, post] of Object.entries(SEED_FILER)) {
+      if (!prFil.has(post.fixtures)) prFil.set(post.fixtures, []);
+      prFil.get(post.fixtures).push([id, post]);
+    }
+    const delte = [...prFil.entries()].filter(([, poster]) => poster.length > 1);
+    // Ikke tom: ellers beviste testen ingenting (PL-programmet ER delt).
+    expect(delte.map(([fil]) => fil)).toEqual(['scripts/premier-league-fixtures-2627.json']);
+    for (const [fil, poster] of delte) {
+      const runder = [...new Set(kampprogram(fil).map((f) => f.round))].sort((a, b) => a - b);
+      const ejer = new Map();
+      for (const [id, post] of poster) {
+        const iv = parseRunder(post.runder);
+        expect(iv, `${id}: et delt program kræver et interval`).not.toBeNull();
+        for (const r of runder.filter((x) => x >= iv.fra && x <= iv.til)) {
+          expect(ejer.get(r), `runde ${r} står i både ${ejer.get(r)} og ${id}`).toBeUndefined();
+          ejer.set(r, id);
+        }
+      }
+      expect([...ejer.keys()].sort((a, b) => a - b), `${fil}: hver runde har præcis ét spil`).toEqual(runder);
+      expect(runder[0]).toBe(1);
+      expect(runder[runder.length - 1]).toBe(38);
+    }
+  });
+
+  // H2: seed-football.mjs' loadTeams tager den FØRSTE eksporterede liste.
+  // Forårsfilen må derfor eksportere PRÆCIS én — en gen-eksport af
+  // efterårets liste kunne seede augusts Elo i foråret.
+  it('forårets holdliste: præcis én eksport, efterårets hold og farver, Elo fra foraar-elo.mjs', async () => {
+    const mod = await import(pathToFileURL(fuld(SEED_FILER['pl2627-foraar'].teams)).href);
+    expect(Object.keys(mod)).toEqual(['PREMIER_LEAGUE_TEAMS_2027_FORAAR']);
+    const efteraar = await holdliste(SEED_FILER['pl2627-efteraar'].teams);
+    const foraar = mod.PREMIER_LEAGUE_TEAMS_2027_FORAAR;
+    expect(foraar.map((t) => t.name)).toEqual(efteraar.map((t) => t.name));
+    // Alt andet end elo er efterårets, felt for felt.
+    const udenElo = (t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== 'elo'));
+    expect(foraar.map(udenElo)).toEqual(efteraar.map(udenElo));
+    // Elo er IKKE augusts (det ville være H2's tavse fejl) …
+    expect(foraar.filter((t, i) => t.elo !== efteraar[i].elo).length).toBeGreaterThan(10);
+    // … og filen siger selv, hvordan tallene blev regnet: kommando, dato og runde.
+    const kilde = readFileSync(fuld(SEED_FILER['pl2627-foraar'].teams), 'utf8');
+    expect(kilde).toMatch(/\/\/ GENERERET af: node scripts\/foraar-elo\.mjs --til-runde (1[0-8]|[1-9]) --skriv/);
+    expect(kilde).toMatch(/\/\/ Kørt 20\d\d-\d\d-\d\d \d\d:\d\d UTC: Elo efter runde (1[0-8]|[1-9]) \(\d+ kampe\)/);
   });
 
   // Håndbold-VM seedes KUN med den indledende runde herfra: intervallet er
@@ -121,6 +182,49 @@ describe('SEED_FILER — opslaget', () => {
   });
 });
 
+// DOBBELT-AFREGNINGS-VAGTEN, del 2: kampe uden for spillets interval afvises
+// — også når --teams/--fixtures/--runder slog opslaget fra.
+describe('seedIntervalFejl', () => {
+  const kampe = (...runder) => runder.map((round) => ({ id: `r${round}-x`, round }));
+  it('kampe inden for intervallet: null', () => {
+    expect(seedIntervalFejl('pl2627-foraar', kampe(19, 20, 38))).toBeNull();
+    expect(seedIntervalFejl('pl2627-efteraar', kampe(1, 18))).toBeNull();
+  });
+  it('én kamp uden for: en sætning med antal, interval og runderne — begge grænser', () => {
+    expect(seedIntervalFejl('pl2627-foraar', kampe(18, 19, 18, 39))).toBe(
+      '3 kampe ligger uden for pl2627-foraars runder 19-38 (runde 18, 39). '
+      + 'De ville også stå i nabospillet og blive afregnet to gange. Giv --runder inden for intervallet '
+      + '(eller udelad --teams/--fixtures/--runder, så opslaget bruges).',
+    );
+    expect(seedIntervalFejl('pl2627-efteraar', kampe(19))).toMatch(/^1 kampe ligger uden for pl2627-efteraars runder 1-18 \(runde 19\)/);
+  });
+  it('spil uden interval (Superligaen) eller uden post: ingen vagt', () => {
+    expect(seedIntervalFejl('superliga2627', kampe(1, 33))).toBeNull();
+    expect(seedIntervalFejl('em2028', kampe(1))).toBeNull();
+    expect(seedIntervalFejl('toString', kampe(1))).toBeNull();
+  });
+  it('en kamp uden runde er uden for', () => {
+    expect(seedIntervalFejl('pl2627-foraar', [{ id: 'x' }])).toMatch(/^1 kampe ligger uden for/);
+  });
+  it('et ulæseligt interval i opslaget siges højt', () => {
+    expect(seedIntervalFejl('g', kampe(1), { g: { runder: 'forår' } })).toBe('scripts/seed-filer.mjs: g har et ulæseligt interval "forår"');
+  });
+  it('seed-football.mjs spørger vagten og AFVISER ved --skriv (ét sted, ikke i to grene)', () => {
+    const kilde = readFileSync(fuld('scripts/seed-football.mjs'), 'utf8')
+      .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    expect(kilde.match(/seedIntervalFejl\(GAME_ID, fixtures\)/g)).toHaveLength(1);
+    expect(kilde).toContain('if (SKRIV) throw new Error(`${intervalFejl} Der er IKKE skrevet noget.`);');
+    // Vagten står EFTER iInterval (den ser de kampe, der faktisk seedes) og
+    // FØR kickoffs-only-grenen, så begge forløb er dækket.
+    const iv = kilde.indexOf('fixtures = iInterval(fixtures, interval);');
+    const vagt = kilde.indexOf('seedIntervalFejl(GAME_ID, fixtures)');
+    expect(iv).toBeGreaterThan(-1);
+    expect(vagt).toBeGreaterThan(iv);
+    const kickoffs = kilde.indexOf('if (KICKOFFS_ONLY) return kickoffsOnly(');
+    expect(kickoffs).toBeGreaterThan(vagt);
+  });
+});
+
 describe('udfyldFraOpslag', () => {
   it('kun --game → filerne slås op', () => {
     expect(udfyldFraOpslag({ game: 'pl2627-efteraar', flags: new Set() })).toMatchObject({
@@ -146,7 +250,7 @@ describe('udfyldFraOpslag', () => {
 
   it('et spil uden post afvises med listen over kendte — intet tavst valg af et andet spils filer', () => {
     expect(() => udfyldFraOpslag({ game: 'em2028' }))
-      .toThrow(/"em2028" har ingen post i scripts\/seed-filer\.mjs\. Kendte: superliga2627, pl2627-efteraar, hvm2027, hem2026-damer\./);
+      .toThrow(/"em2028" har ingen post i scripts\/seed-filer\.mjs\. Kendte: superliga2627, pl2627-efteraar, pl2627-foraar, hvm2027, hem2026-damer\./);
     // Navne, der findes på ethvert objekt, er ikke spil.
     for (const game of ['__proto__', 'toString', 'constructor', 'hasOwnProperty']) {
       expect(() => udfyldFraOpslag({ game }), game).toThrow(/har ingen post/);

@@ -132,7 +132,7 @@ Liga-admin følger med at have oprettet ligaen.
   |---|---|
   | **Åben** | Kan tilmeldes. Spillerne kan også forlade spillet igen, også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres (`forladt: true` på deltagelsen) — kommer de tilbage i sæsonen (eller turneringen), får de stillingen igen. Ejer spilleren en liga i spillet, skal ligaen slettes først. |
   | **I gang** | Forlad-knappen er væk. Påmindelser sendes — medmindre de er sat på pause under 🔔 Påmindelser. |
-  | **Afsluttet** | Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. |
+  | **Afsluttet** | Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. Den officielle tabel FRYSES (standings-synken springer spillet over) — sæt derfor **aldrig PL-foråret til Afsluttet, før 🏁 Sluttabellen er afregnet** (docs/drift.md, *PL-foråret*). |
 
   Et **eksternt** spil (fx Touren, der kører i sin egen app) bliver stående på
   oversigten som link-ud, også når det er afsluttet — bare med grå etiket.
@@ -144,8 +144,8 @@ Liga-admin følger med at have oprettet ligaen.
   er altid ude af oversigten, uanset hvad feltet står til.
 
   **Skjul et nyt spil, før det seedes.** Det gøres i `scripts/games.mjs` med
-  `joinable: false` på spillets række — Premier League-spillet er oprettet
-  sådan. Feltet er admin-ejet, så listen bestemmer **kun** ved oprettelsen: har
+  `joinable: false` på spillets række — begge Premier League-spil (efterår og
+  forår) er oprettet sådan. Feltet er admin-ejet, så listen bestemmer **kun** ved oprettelsen: har
   du først afsløret spillet, skjuler en senere seed-kørsel det ikke igen. Der
   er ingen automatik, der gør det for dig; opretter du et nyt spil uden
   `joinable: false`, ligger det på forsiden i samme sekund, det seedes.

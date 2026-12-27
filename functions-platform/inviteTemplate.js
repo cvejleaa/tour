@@ -203,6 +203,35 @@ function puljeLukker(game, nowMs) {
 }
 
 /**
+ * Sluttabellens pulje-sætning (PL-foråret): «tip top 4 og de 3, der rykker
+ * ned» — antal og point af konfigurationen, ikke skrevet ind. Uden et
+ * bundspørgsmål kun toppen.
+ */
+function sluttabelTekst(pulje) {
+  const ned = pulje.nedSize > 0 ? ` og de <b>${pulje.nedSize}</b>, der rykker ned` : '';
+  const runder = pulje.officielKampe ? ` efter alle ${pulje.officielKampe} runder` : '';
+  return `Tip <b>top ${pulje.poolSize}</b>${ned}, n&aring;r s&aelig;sonen slutter &mdash; afgjort p&aring; den officielle tabel${runder}. `
+    + `<b>+${pulje.perTeam} point</b> pr. hold, der st&aring;r rigtigt`
+    + `${pulje.perfectBonus > 0 ? `, og <b>+${pulje.perfectBonus} bonus</b> for en perfekt r&aelig;kke` : ''}.`;
+}
+
+/**
+ * «nytårsdag kl. 21.00» / «lørdag 2. januar kl. 13.30» — første kamp i dansk
+ * tid, af kickoffet. null uden kickoff eller når den er passeret: en mail må
+ * ikke love en første kamp, der er spillet.
+ */
+function foersteKampTekst(ms, nowMs) {
+  if (!Number.isFinite(ms) || !(ms > nowMs)) return null;
+  const [t, m] = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Copenhagen', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(ms)).split(':');
+  const dato = kbhDato(ms);
+  // Rå tekst — invitationsHtml escaper ved indsættelsen (som puljeLukker).
+  const dag = dato.slice(5) === '01-01' ? 'nytårsdag' : fmtFaseStart(dato);
+  return `${dag} kl. ${t}.${m}`;
+}
+
+/**
  * Afled invitations-profilen af et SPIL-dokument. null/udeladt → Superligaens
  * profil (bagudkompatibelt: gamle klienter sender intet gameId).
  *
@@ -211,7 +240,7 @@ function puljeLukker(game, nowMs) {
  * ligaer med committede skærmbilleder i public/salgstale/ — en død <img> i en
  * mail er værre end et kort uden billede.
  */
-function ligaProfil(game, nowMs = Date.now()) {
+function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) {
   // Hele den normaliserede konfiguration med — kortteksten skal kunne sige
   // top/bund/point rigtigt for BÅDE SL (6, mesterskabsspillet) og PL (4+3,
   // Juletabellen). Uden spil-dokument (bagudkompatibel superliga-gren)
@@ -224,13 +253,37 @@ function ligaProfil(game, nowMs = Date.now()) {
   // ville få String() til at kaste (Security-PoC). Loftet spejler leagueName.
   const spilNavn = typeof game?.name === 'string' ? game.name.slice(0, 60) : '';
   if (game?.sync?.provider === 'pulselive') {
+    // HVILKEN HALVDEL AF SÆSONEN — fra spil-dokumentets `saesonDel` (data),
+    // aldrig fra navnet: her stod en regex på «efterår», og en proxy-gate på
+    // et navn kan ikke findes med grep, den dag navnet ændres (CLAUDE.md).
     // Efterårs-spillet er 18 runder — sig det som en FORDEL (lavt commitment,
     // afgjort til jul), ikke som et forbehold. Spilfører-råd på planen.
-    const efteraar = /efter[åa]r/i.test(spilNavn);
+    const efteraar = game.saesonDel === 'efteraar';
+    // FORÅRET er en FORTSÆTTELSE (Spilfører på planen, 27/12): ikke «blanke
+    // tavler» — anden halvleg, hvor alle starter på 0 igen. Lover IKKE, at
+    // ligaerne følger med (liga-kopien er ikke live), og nævner intet om
+    // efterårets point, Juletabellen eller «18 runder».
+    if (game.saesonDel === 'foraar') {
+      return {
+        navn: 'Premier League',
+        overskrift: 'Anden halvleg &mdash; alle starter p&aring; 0',
+        periode: 'hele for&aring;ret',
+        chip3: '&#128197; 20 runder &mdash; afgjort sidste spilledag',
+        harPulje,
+        poolSize,
+        pulje,
+        // Puljens sætning for Sluttabellen — tallene af konfigurationen.
+        puljeTekst: harPulje ? sluttabelTekst(pulje) : null,
+        puljeLukker: harPulje ? puljeLukker(game, nowMs) : null,
+        // «nytårsdag kl. 21.00» — af FØRSTE KICKOFF (index.js henter den),
+        // aldrig hardkodet. Uden kickoff (eller passeret) står linjen ikke.
+        foersteKamp: foersteKampTekst(foersteKickoffMs, nowMs),
+        rundeImg: 'salgstale/runde-pl-kampkort.png',
+        puljeImg: null,
+      };
+    }
     return {
       navn: 'Premier League',
-      // OBS (QC): når forårsspillet oprettes, er 'blanke tavler' forkert for
-      // en fortsættelse — giv foråret sin egen overskrift dér, ikke her.
       overskrift: 'Ny liga, blanke tavler',
       periode: efteraar ? 'hele efter&aring;ret' : 'hele s&aelig;sonen',
       chip3: efteraar ? '&#128197; 18 runder &mdash; afgjort til jul' : '&#127942; Kun &aelig;re p&aring; spil',
@@ -319,7 +372,8 @@ function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://
   <tr><td bgcolor="#0b6e4f" style="background:#0b6e4f;padding:34px 30px 30px 30px;">
     <div style="font-family:${FONT};font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#f7d417;">${t.emoji} ${esc(l.navn)} skal tippes &middot; ${l.periode}</div>
     <div style="font-family:${FONT};font-size:30px;line-height:34px;font-weight:bold;color:#ffffff;padding:10px 0 8px 0;">${l.overskrift}</div>
-    <div style="font-family:${FONT};font-size:16px;line-height:23px;color:#eaf5ef;">${t.hero}</div>
+    <div style="font-family:${FONT};font-size:16px;line-height:23px;color:#eaf5ef;">${t.hero}</div>${l.foersteKamp ? `
+    <div style="font-family:${FONT};font-size:15px;line-height:22px;font-weight:bold;color:#f7d417;padding:8px 0 0 0;">F&oslash;rste kamp: ${esc(l.foersteKamp)}</div>` : ''}
     <div style="font-family:${FONT};font-size:13px;font-weight:bold;color:#0b3f2c;padding:10px 0 0 0;">
       <span style="display:inline-block;white-space:nowrap;background:#ffffff;padding:6px 12px;border-radius:20px;margin:6px 6px 0 0;">${t.chip1}</span>
       <span style="display:inline-block;white-space:nowrap;background:#ffffff;padding:6px 12px;border-radius:20px;margin:6px 6px 0 0;">&#129504; Ren mavefornemmelse</span>
@@ -344,7 +398,9 @@ function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://
     rows: [
       featureRow({ n: 1, title: `${t.bonus} &#127920;`, text: 'Oddsene p&aring; de kampe, du rammer, ganges sammen, og du f&aring;r 2 &times; kvadratroden af produktet i bonus &mdash; h&oslash;jst 25 point. Det t&aelig;ller fra to rigtige og opefter, og en glemt kamp koster dig ikke bonussen.' }),
       featureRow({ n: 2, title: 'Chancen &#9889;', text: t.chanceTekst }),
-      l.harPulje
+      l.harPulje && l.puljeTekst
+        ? featureRow({ n: 3, title: esc(l.pulje.labels.overskrift), text: `${l.puljeTekst}${l.puljeLukker ? ` <b>Puljen lukker ${esc(l.puljeLukker)}.</b>` : ''}`, last: true })
+        : l.harPulje
         ? featureRow({ n: 3, title: 'Pulje-tippet &#127942;', text: `${t.puljeStart}: udpeg de <b>${l.pulje.poolSize} hold</b>, du tror ${runde ? 'n&aring;r' : 'st&aring;r i'} ${esc(l.pulje.labels.top)}${l.pulje.nedSize > 0 ? ` &mdash; og de <b>${l.pulje.nedSize}</b>, du tror h&aelig;nger i ${esc(l.pulje.labels.ned)}` : ''}. <b>+${l.pulje.perTeam} point</b> pr. hold, ${runde ? 'du rammer' : 'der st&aring;r rigtigt'}${l.pulje.perfectBonus > 0 ? `, og <b>+${l.pulje.perfectBonus} bonus</b> for en perfekt r&aelig;kke` : ''} &mdash; ${runde ? `afgjort, s&aring; snart ${esc(l.pulje.labels.top)} er lagt ind${l.puljeDato ? ` (de spilles ${esc(l.puljeDato)})` : ''}${l.puljeFoerSlut ? `, ${l.puljeFoerSlut} &mdash; s&aring; den kan stadig vende stillingen` : ' &mdash; s&aring; den kan vende stillingen'}` : 'afgjort til allersidst, s&aring; det kan vende hele stillingen'}.${l.puljeLukker ? ` <b>Puljen lukker ${esc(l.puljeLukker)}.</b>` : ''}`, last: true })
         : featureRow({ n: 3, title: 'Liga-sp&oslash;rgsm&aring;l &#127942;', text: 'Ligaens egen joker: liga-admin stiller sp&oslash;rgsm&aring;l (&quot;hvem bliver topscorer?&quot;), I svarer f&oslash;r deadline &mdash; og pointene falder, n&aring;r facit kendes, s&aring; de kan vende stillingen sent.', last: true }),
     ].join(''),

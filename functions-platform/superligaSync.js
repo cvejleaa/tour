@@ -26,6 +26,8 @@ const { puljeLockFraRunde } = require('./pointOpdeling');
 const { harFaseKalender, rundeForDato, kbhDato, rundeEtiket } = require('./faser');
 // Facit-kontrakten: HVAD et facit-dokument er, ét sted for synk og hånd-vej.
 const { facitFelter, erManuelFacit } = require('./facit');
+const { puljeKonfig } = require('./superligaScoring');
+const { officielHalvsaeson, officielFacit } = require('./puljeFacit');
 
 const GAME_ID = 'superliga2627';
 
@@ -565,15 +567,75 @@ async function syncStandingsCore(db, FieldValue, opts = {}) {
   // skrev vi ved hver kørsel, også midt om eftermiddagen uden en kamp i gang.
   const gameRef = db.collection('games').doc(gameId);
   const cur = await gameRef.get();
-  if (JSON.stringify(cur.data()?.standings || null) === JSON.stringify(rows)) {
-    return { rows: rows.length, changed: false };
+  // OPRET ALDRIG SPIL-DOKUMENTET. Synken løber over SYNCED_GAMES, som deployes
+  // med functions — ofte FØR seedGames har oprettet et nyt spil. En
+  // merge-skrivning her ville skabe dokumentet med kun `standings`, og så
+  // ville seedGames tro, spillet fandtes, og droppe status og joinable
+  // (seed-payload.mjs: ADMIN_OWNED) — spillet stod uden status og synligt
+  // forkert. Uden dokument: intet skrevet (og intet at fejle).
+  if (!cur.exists) return { rows: rows.length, changed: false, udenSpil: true };
+  const spil = cur.data() || {};
+  // FROSSET, NÅR SPILLET ER AFSLUTTET. Status 'finished' er selve evnen «spillet
+  // er slut» (ikke en proxy): efterårets tabel må ikke flytte sig med forårets
+  // kampe, når efteråret er lukket. Derfor: sæt ALDRIG et spil med officiel
+  // facit til Afsluttet, før puljen er afregnet (docs/drift.md).
+  if (spil.status === 'finished') return { rows: rows.length, changed: false, frosset: true };
+  const changed = JSON.stringify(spil.standings || null) !== JSON.stringify(rows);
+  if (changed) {
+    await gameRef.set({
+      standings: rows,
+      standingsSyncedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
   }
+  const pulje = await afregnVedKomplet(db, FieldValue, gameId, spil, rows, opts);
+  return { rows: rows.length, changed, ...(pulje ? { pulje } : {}) };
+}
 
-  await gameRef.set({
-    standings: rows,
-    standingsSyncedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
-  return { rows: rows.length, changed: true };
+/**
+ * UDLØSEREN for et halvsæson-spils pulje (officielKampe — PL-foråret): når
+ * den officielle tabel er KOMPLET (puljeFacit.officielFacit), og puljen ikke
+ * er afregnet endnu (`puljeAfregnetAt` mangler), afregnes den her. Ellers
+ * ville intet starte afregningen: spillets sidste facit kan lande, FØR
+ * tabellen er opdateret, og så ser triggeren en ufærdig tabel — og bagefter
+ * kommer der intet nyt facit (CLAUDE.md: kun startet af en tilfældig hændelse).
+ *
+ * KØRER VED HVER TABEL-SYNK, ikke kun ved en ændring: fejler afregningen, prøves
+ * den igen ved næste synk (minut-jobbet eller Times-sweep'et), og fejlen
+ * rapporteres op (`pulje.fejl`), så sweep-kortet bliver rødt — ikke tavst.
+ * `puljeAfregnetAt` skrives først EFTER en afregning, der ikke kastede.
+ * Knappen 🎖️ Afregn puljen er den manuelle vej (samme kerne).
+ *
+ * null for alle andre spil (Superligaen: uændret — dens pulje afregnes af
+ * triggeren som før).
+ * @returns {Promise<{afregnet:number}|{fejl:string}|null>}
+ */
+async function afregnVedKomplet(db, FieldValue, gameId, spil, rows, opts = {}) {
+  const konfig = puljeKonfig(spil);
+  if (!officielHalvsaeson(konfig) || spil.puljeAfregnetAt != null) return null;
+  // matches bruges ikke af halvsæson-reglen (kun tabellen og holdlisten).
+  if (!officielFacit(konfig, { ...spil, standings: rows }, [])) return null;
+  try {
+    // Sen require: gameScoring kræver selv moduler, der kræver dette — en
+    // top-niveau-require ville være en cirkel. opts.afregn er til tests.
+    const afregn = opts.afregn || (async (d, fv, id) => {
+      const snap = await d.collection('games').doc(id).collection('matches').get();
+      const matches = snap.docs.map((x) => ({ ...x.data(), id: x.id }));
+      const { settlePuljeBets } = require('./gameScoring');
+      // Serverens egen plan FØRST: siger den nej (den læser spillet selv), er
+      // det en fejl — så stemples puljeAfregnetAt IKKE, og næste synk prøver
+      // igen. settlePuljeBets' {settled:0} kan ikke skelne «intet at afregne»
+      // fra «må ikke afregnes».
+      const plan = await settlePuljeBets(d, fv, id, matches, { dryRun: true });
+      if (!plan.kanAfregnes) throw new Error(`serveren vil ikke afregne: ${plan.aarsag}`);
+      return settlePuljeBets(d, fv, id, matches);
+    });
+    const res = await afregn(db, FieldValue, gameId);
+    await db.collection('games').doc(gameId).set({ puljeAfregnetAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { afregnet: Number(res?.settled) || 0 };
+  } catch (err) {
+    console.error(`afregnVedKomplet(${gameId}): puljen kunne ikke afregnes (prøves igen ved næste tabel-synk):`, err?.message || err);
+    return { fejl: err?.message || String(err) };
+  }
 }
 
 /**
@@ -1293,7 +1355,7 @@ module.exports = {
   outcomeFromScore, matchDocId, resultsUrl, syncResultsCore, pendingMatches, WINDOW_MS,
   skalMeldeLiveTavs, kampeMedLevendeStilling, erIGang, liveTavsBesked, tjekLivePuls, LIVE_STALE_MS,
   liveUrl, liveStatus, syncLiveCore, sammeMaal,
-  standingsUrl, syncStandingsCore, runScheduledSync, runScheduledSyncAll,
+  standingsUrl, syncStandingsCore, afregnVedKomplet, runScheduledSync, runScheduledSyncAll,
   syncKickoffsCore, kickoffSynkDrift, FORTID_MARGIN_MS, IKKE_TJEKKET_VINDUE_MS, strandedMatches, allMatches,
   syncXgCore, XG_LOFT, XG_BUDGET_MS,
 };

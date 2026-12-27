@@ -1519,6 +1519,19 @@ describe('pulje i en turnering', () => {
     expect(afregnKnap()).toBeInTheDocument();
   });
 
+  // UDVIDET BEVIDST (PL-foråret): 🏁 Sluttabellen afgøres af den OFFICIELLE
+  // tabel, ikke af et resultat i spillets egne kampe — så knappen skal findes
+  // (gate: den delte puljeAfgoeresUdenResultat, ikke facitKilde). Superligaen
+  // (officiel UDEN officielKampe) og Juletabellen har den stadig ikke (testen
+  // ovenfor).
+  it('knappen findes for PL-foråret (spillets egen post i games.mjs)', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    mockGames.mockReturnValue({ games: [foraar], loading: false });
+    render(<GameScheduleTab />);
+    expect(afregnKnap()).toBeInTheDocument();
+  });
+
   it('tør → skriv: tør-kørslen viser facit, tip og point; først DEREFTER kan der afregnes', async () => {
     mockGames.mockReturnValue({ games: [HVM], loading: false });
     mockAfregn.mockResolvedValueOnce({

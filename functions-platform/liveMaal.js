@@ -121,8 +121,14 @@ function sammeListe(a, b) {
 /** Et kald mod livescore kan højst tage så længe (hentOpt i kampDetaljer.js). */
 const { KALD_TIMEOUT_MS } = require('./kampDetaljer');
 
-/** Jobbets timeout (index.js: syncLiveMaal). */
-const LIVE_TIMEOUT_S = 60;
+/**
+ * Jobbets timeout (index.js: syncLiveMaal). 75 s, ikke 60, fra PL-foråret
+ * (tre spil med livescore): med 60 gav formlen nedenfor budgettet 10.000 ms
+ * (gulvet) og et loft på 3 × (10.000 + 10.000) = 60.000 ms > 55.000 ms — over
+ * timeouten. Med 75: budget 13.333 ms, loft 3 × 23.333 = 69.999 ≤ 70.000 ms.
+ * liveMaal.test.js binder begge tal.
+ */
+const LIVE_TIMEOUT_S = 75;
 
 /**
  * Wall-clock-budget for ÉN kørsel for ÉT spil — med OVERLØBET indregnet.

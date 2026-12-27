@@ -22,7 +22,7 @@ import { formatKickoff, formatDateRange } from '../../lib/daDate';
 import {
   rundeEtiket, rundeFlertal, rundeOrd, rundeOrdene, harFaseKalender, faseKalenderAdvarsel, placeringsKampeFejl,
 } from '../../lib/faser';
-import { puljeKonfigFejl } from '../../lib/puljeFacit';
+import { puljeKonfigFejl, puljeAfgoeresUdenResultat } from '../../lib/puljeFacit';
 import { grupperAdvarsel, harGrupper } from '../../lib/grupper';
 import { fmtDec, fmtPoints } from '../../lib/daNum';
 import { puljeKonfig } from '../../lib/superligaScoring';
@@ -259,12 +259,14 @@ function GameRow({ game }) {
   // serveren kampen om 5. pladsen, og vagten mod en umærket er slukket. Det
   // må ikke være tavst (QC bør 3): fejlen står her, ved spillet.
   const placeringFejl = placeringsKampeFejl(game);
-  // AFREGN PULJEN MED VILJE — kun for en RUNDE-pulje. Liga-puljen afgøres af
-  // sæsonens sidste kamp, og den kamps facit starter selv afregningen. En
-  // runde-pulje afgøres af, at en fase LÆGGES IND; rettes en fejl i fasen
-  // efter finalen, ville intet resultat starte den igen (modstander-fund R4a).
-  // Gaten er facit-kilden, ikke sporten.
-  const rundePulje = puljeKonfig(game)?.facitKilde === 'runde';
+  // AFREGN PULJEN MED VILJE — for en pulje, der afgøres af noget ANDET end et
+  // resultat i spillets egne kampe (puljeFacit.puljeAfgoeresUdenResultat):
+  // en RUNDE-pulje afgøres af, at en fase LÆGGES IND, og et HALVSÆSON-spil
+  // (PL-foråret, officielKampe) af, at den officielle tabel bliver komplet —
+  // ingen af delene giver et resultat, der starter afregningen. Liga-puljen
+  // (Superligaen) afgøres af sæsonens sidste kamp, og den kamps facit starter
+  // selv afregningen. Gaten er den DELTE helper, ikke facitKilde eller sporten.
+  const afregnKnap = puljeAfgoeresUdenResultat(puljeKonfig(game));
   const statusChanged = gameStatus && gameStatus !== game.status;
   // Synlighed læses direkte af spillet — ikke af en lokal kopi. Knappen
   // skriver med det samme, og etiketten vender, når snapshottet kommer
@@ -871,10 +873,10 @@ function GameRow({ game }) {
         </div>
       )}
 
-      {/* PULJEN AFREGNES MED VILJE — kun en runde-pulje ("hvem når
-          semifinalerne?"). Ved siden af Genberegn, fordi det er samme slags
+      {/* PULJEN AFREGNES MED VILJE — en runde-pulje ("hvem når
+          semifinalerne?") og et halvsæson-spil (officiel sluttabel). Ved siden af Genberegn, fordi det er samme slags
           handling: få stillingen i takt, uden at vente på et resultat. */}
-      {rundePulje && (
+      {afregnKnap && (
         <div className="flex items-center" style={{ gap: '0.6rem', marginTop: '0.6rem', flexWrap: 'wrap' }}>
           <button className="btn btn--ghost btn--sm" onClick={afregnToer} disabled={afregnBusy}>
             {afregnBusy ? 'Regner…' : '🎖️ Afregn puljen — vis hvad der sker'}

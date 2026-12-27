@@ -219,6 +219,7 @@ function logSpilDok({ dok, game, teams, log }) {
       if (dok.grund !== 'overskriv') {
         log('  Farver og stadion rettes med --teams-only (seedTeams i workflowet).');
         log(`  Skal elo, kortkode eller antallet af hold ændres, hører det til ${OVERSKRIV_VEJ}.`);
+        log('  (elo alene kan --teams-only også, så længe ingen af spillets kampe er sparket i gang.)');
         log('  Læs tør-kørslen først.');
       }
     }

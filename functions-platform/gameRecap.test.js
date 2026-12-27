@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const {
   sanitizeName, isSurprise, buildRoundRecapFacts, runGameRoundRecap, RECAP_SYSTEM,
   recapSystem, KALENDER_UDSKIFTNING, KNOCKOUT_ANKER, PULJE_UDE_FORKLARING, ENEGAENGER_MINIMUM, kalenderFakta,
-  PLACERING_FORKLARING,
+  PLACERING_FORKLARING, EFTERFOELGER_FORKLARING, medEfterfoelger,
 } = require('./gameRecap');
 // Stillingens egen vej til combi. Botten og stillingen SKAL sige samme tal.
 const { opdelPoint, buildRoundContext } = require('./pointOpdeling');
@@ -143,7 +143,7 @@ describe('buildRoundRecapFacts', () => {
 });
 
 // ── runGameRoundRecap: fake db + fake anthropic ─────────────────────────────
-function makeDb({ game = {}, matches = [], players = {}, users = {}, bets = [], leagues = [], puljeBets = null } = {}) {
+function makeDb({ game = {}, matches = [], players = {}, users = {}, bets = [], leagues = [], puljeBets = null, andreSpil = [] } = {}) {
   const posted = []; // beskeder postet på liga-vægge
   const laest = { puljeBets: 0 };
   const g = { ...game };
@@ -214,7 +214,20 @@ function makeDb({ game = {}, matches = [], players = {}, users = {}, bets = [], 
       // Dokument-id'et skal RAMME. Ignorerede attrappen det, kunne koden rette
       // i et helt andet spil uden at én test blev rød.
       if (name === 'games') {
-        return { doc: (id) => { if (id !== 'g1') throw new Error(`ukendt spil ${id}`); return gameDoc; } };
+        return {
+          doc: (id) => { if (id !== 'g1') throw new Error(`ukendt spil ${id}`); return gameDoc; },
+          // EFTERFØLGEREN: games where forgaenger == … limit 1. Feltet og
+          // operatoren skal RAMME — ellers kunne botten pege på et vilkårligt spil.
+          where: (felt, op, vaerdi) => ({
+            limit: (n) => ({
+              get: async () => {
+                const docs = andreSpil.filter((g) => op === '==' && g[felt] === vaerdi).slice(0, n)
+                  .map((g) => ({ id: g.id, data: () => g }));
+                return { empty: docs.length === 0, docs };
+              },
+            }),
+          }),
+        };
       }
       if (name === 'users') {
         return {
@@ -818,6 +831,67 @@ describe('Runde-Botten uden fasekalender — uændret', () => {
     expect(f.nextRound).toBeNull();
     expect(f).not.toHaveProperty('rundeNavn');
     expect(kald[0].system).toBe(RECAP_SYSTEM);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// EFTERFØLGEREN (PL-efteråret → PL-foråret). Spillets SIDSTE opslag kårer
+// halvdelen og peger videre — KUN når et spil med forgaenger == dette findes.
+// Ellers er prompt og fakta byte for byte de gamle (hash-vagten ovenfor).
+// ---------------------------------------------------------------------------
+describe('Runde-Botten — sidste opslag peger på efterfølgeren', () => {
+  const optag = () => {
+    const kald = [];
+    return { kald, anth: { messages: { create: async (a) => { kald.push(a); return { content: [{ type: 'text', text: 'ok' }] }; } } } };
+  };
+  const FORAAR = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', forgaenger: 'g1', joinable: false };
+
+  it('sidste runde + et spil med forgaenger == dette: fakta.efterfoelger og forklaringen i prompten', async () => {
+    const { kald, anth } = optag();
+    await runGameRoundRecap(makeDb({ ...base, andreSpil: [FORAAR] }), FieldValue, anth, 'g1', 1);
+    const f = JSON.parse(kald[0].messages[0].content);
+    expect(f.nextRound).toBeNull();
+    expect(f.efterfoelger).toEqual({ navn: 'Premier League 2026/27 — forår' });
+    expect(kald[0].system).toBe(medEfterfoelger(RECAP_SYSTEM));
+    expect(kald[0].system).toContain(EFTERFOELGER_FORKLARING);
+    expect(kald[0].system.split(EFTERFOELGER_FORKLARING)).toHaveLength(2);
+    // Lover ikke, at ligaen eller pointene følger med.
+    expect(EFTERFOELGER_FORKLARING).toContain('Lov ALDRIG, at ligaen eller pointene følger med.');
+    expect(EFTERFOELGER_FORKLARING).toContain('alle starter på 0 igen');
+  });
+
+  it('INGEN efterfølger (eller et andet spils efterfølger): som altid — samme prompt, ingen nøgle', async () => {
+    for (const andreSpil of [[], [{ ...FORAAR, forgaenger: 'superliga2627' }]]) {
+      const { kald, anth } = optag();
+      await runGameRoundRecap(makeDb({ ...base, andreSpil }), FieldValue, anth, 'g1', 1);
+      const f = JSON.parse(kald[0].messages[0].content);
+      expect(f.nextRound).toBeNull();
+      expect(f).not.toHaveProperty('efterfoelger');
+      expect(kald[0].system).toBe(RECAP_SYSTEM);
+    }
+  });
+
+  it('IKKE sidste runde: efterfølgeren nævnes ikke, selv om den findes', async () => {
+    const { kald, anth } = optag();
+    const r2 = twoMatches.map((m) => ({ ...m, id: `${m.id}b`, round: 2, result: null, homeGoals: null, awayGoals: null, kickoff: 900 }));
+    await runGameRoundRecap(makeDb({ ...base, matches: [...twoMatches, ...r2], andreSpil: [FORAAR] }), FieldValue, anth, 'g1', 1);
+    const f = JSON.parse(kald[0].messages[0].content);
+    expect(f.nextRound).toBe(2);
+    expect(f).not.toHaveProperty('efterfoelger');
+    expect(kald[0].system).toBe(RECAP_SYSTEM);
+  });
+
+  it('opslaget fejler: botten skriver som altid (hellere end slet ikke)', async () => {
+    const { kald, anth } = optag();
+    const db = makeDb(base);
+    const orig = db.collection;
+    db.collection = (n) => (n === 'games' ? { ...orig('games'), where: () => { throw new Error('indeks mangler'); } } : orig(n));
+    const advar = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await runGameRoundRecap(db, FieldValue, anth, 'g1', 1);
+      expect(kald[0].system).toBe(RECAP_SYSTEM);
+      expect(advar).toHaveBeenCalledWith(expect.stringContaining('kunne ikke slå et efterfølgende spil op'));
+    } finally { advar.mockRestore(); }
   });
 });
 

@@ -245,6 +245,36 @@ const PLACERING_FORKLARING = '- "placering" (kan mangle): kampen er en PLACERING
  * fra evnen harFaseKalender: uden den læste botten en manglende næste runde
  * som "sæsonen er slut" efter den indledende runde (QC).
  */
+// EFTERFØLGEREN — hægtes på nextRound-linjen, KUN når et efterfølgende spil
+// findes (spillets sidste opslag). Lover ikke, at ligaerne følger med: den
+// kopi er ikke live (planens PR2).
+const EFTERFOELGER_ANKER = '- "nextRound": næste rundes nummer (kan mangle, hvis sæsonen er slut).';
+const EFTERFOELGER_FORKLARING = '- "efterfoelger" (kan mangle): findes kun i denne dels SIDSTE opslag. Så er denne del af sæsonen slut: kår lederen i "standings" som vinder af den, og fortæl i ÉN sætning, at sæsonen fortsætter i "efterfoelger.navn", hvor alle starter på 0 igen. Lov ALDRIG, at ligaen eller pointene følger med.';
+
+function medEfterfoelger(system) {
+  if (system.split(EFTERFOELGER_ANKER).length !== 2) throw new Error('medEfterfoelger: ankeret står ikke præcis én gang i prompten');
+  return system.replace(EFTERFOELGER_ANKER, `${EFTERFOELGER_ANKER}\n${EFTERFOELGER_FORKLARING}`);
+}
+
+/**
+ * Spillet, der fortsætter dette (games med forgaenger == gameId) — eller
+ * null. Fejler opslaget, er svaret null: botten skriver som altid hellere end
+ * slet ikke.
+ * @returns {Promise<{navn:string}|null>}
+ */
+async function hentEfterfoelger(db, gameId) {
+  try {
+    const snap = await db.collection('games').where('forgaenger', '==', gameId).limit(1).get();
+    if (snap.empty) return null;
+    const g = snap.docs[0].data();
+    const navn = String(g.name || '').trim();
+    return navn ? { navn } : null;
+  } catch (e) {
+    console.warn(`Runde-Botten ${gameId}: kunne ikke slå et efterfølgende spil op — skriver uden: ${e.message}`);
+    return null;
+  }
+}
+
 function recapSystem(game) {
   const ord = sportOrd(game);
   const kalender = harFaseKalender(game);
@@ -676,7 +706,14 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       ? ([...byRound.keys()].sort((a, b) => a - b).find((r) => r > round) ?? null)
       : null);
   const kalender = kalenderFakta(game, round, roundMatches, new Set(byRound.keys()));
-  const system = recapSystem(game);
+  // EFTERFØLGEREN (PL-efteråret → PL-foråret). Spillets SIDSTE opslag (ingen
+  // næste runde) kårer denne halvdel og peger videre — men KUN når et spil
+  // med forgaenger == dette spil findes i games-collectionen (data, ikke en
+  // hardkodet id; det kan godt være skjult endnu). Ellers som altid, og
+  // prompten er byte for byte den gamle (hash-vagten i gameRecap.test.js).
+  // En turnering med fasekalender har sin egen slut-tekst (og intet anker).
+  const efterfoelger = nextRound === null && !harFaseKalender(game) ? await hentEfterfoelger(db, gameId) : null;
+  const system = efterfoelger ? medEfterfoelger(recapSystem(game)) : recapSystem(game);
 
   // «STADIG MED» (P3). Admin-SDK'et går uden om reglerne, så serveren
   // håndhæver selv det, reglen (firestore.rules: andres pulje-tip kun efter
@@ -782,6 +819,9 @@ async function runGameRoundRecap(db, FieldValue, anthropic, gameId, roundNo = nu
       udsatte,
       kalender,
     });
+    // Kun i spillets sidste opslag, og kun med en efterfølger — ellers har
+    // fakta præcis de nøgler, de altid har haft.
+    if (efterfoelger) facts.efterfoelger = efterfoelger;
     // Kun når puljen TÆLLER i ligaen (Spilfører: dér er den ikke en del af
     // ligaens historie) — og nøglen udelades helt uden en historie, så fakta
     // for SL/PL og for en dag uden fase-skift har de samme nøgler som før.
@@ -846,4 +886,5 @@ module.exports = {
   navneskiftFakta, RECAP_SYSTEM, sanitizeName, isSurprise, buildRoundRecapFacts, generateRecapText, runGameRoundRecap,
   recapSystem, kalenderFakta, KALENDER_UDSKIFTNING, KNOCKOUT_ANKER,
   PULJE_UDE_ANKER, PULJE_UDE_FORKLARING, puljeUdeOvergang, puljeUdeFakta, ENEGAENGER_MINIMUM, PLACERING_FORKLARING,
+  EFTERFOELGER_FORKLARING, medEfterfoelger,
 };

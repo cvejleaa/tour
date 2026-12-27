@@ -314,9 +314,25 @@ describe('fasekalender: liga-kortet og stillingen siger «dag»', () => {
     expect(screen.getByLabelText(/Ligaen tæller fra dag/)).toBeInTheDocument();
     const t = document.body.textContent.replace(/\s+/g, ' ');
     expect(t).toContain('Dage før den valgte tæller ikke i ligaens stilling');
-    expect(t).toContain('Starter ligaen efter dag 3, tæller puljebonussen ikke med — den blev tippet før turneringen.');
+    // VENDT MED VILJE (PL-foråret, planens tillæg): spillet har INGEN pulje,
+    // så dialogen må ikke love en puljebonus. Før stod sætningen for ethvert
+    // spil — og denne test forsvarede det.
+    expect(t).not.toContain('puljebonus');
     expect(t).not.toContain('Runder før den valgte');
     expect(t).not.toContain('sæson');
+  });
+
+  it('liga-kortet MED pulje: «dag», og tippet «før turneringen» (ingen deadline-runde)', () => {
+    cleanup();
+    mockLigaer = [{ id: 'kon', name: 'Kontoret', code: 'KODE12', ownerUid: 'A', memberUids: ['A', 'B'], startRound: 20 }];
+    render(
+      <MemoryRouter initialEntries={['/spil/sl/ligaer?liga=kon']}>
+        <GameLeagues gameId="sl" game={{ ...HB, pulje: { poolSize: 4 } }} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Startrunde/ }));
+    const t = document.body.textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('Starter ligaen efter dag 3, tæller puljebonussen ikke med — den blev tippet før turneringen.');
   });
 
   it('liga-kortet UDEN kalender: «runde» som før', () => {
@@ -330,8 +346,27 @@ describe('fasekalender: liga-kortet og stillingen siger «dag»', () => {
     fireEvent.click(screen.getByRole('button', { name: /Startrunde/ }));
     expect(screen.getByLabelText(/Ligaen tæller fra runde/)).toBeInTheDocument();
     const t = document.body.textContent.replace(/\s+/g, ' ');
-    expect(t).toContain('Starter ligaen efter runde 3, tæller puljebonussen ikke med');
+    // VENDT MED VILJE: uden pulje ingen puljebonus-sætning (se ovenfor).
+    expect(t).not.toContain('puljebonus');
     expect(t).not.toMatch(/fra dag|efter dag|Dage før/);
+  });
+
+  // PL-FORÅRET: spillets EGEN post i scripts/games.mjs. Puljen lukker ved
+  // runde 20 (puljeLockRound) — «tippet før sæsonen» ville være forkert.
+  it('PL-foråret: «Starter ligaen efter runde 20 … tippet før runde 20» — ikke «før sæsonen»', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    cleanup();
+    mockLigaer = [{ id: 'kon', name: 'Kontoret', code: 'KODE12', ownerUid: 'A', memberUids: ['A', 'B'], startRound: 22 }];
+    render(
+      <MemoryRouter initialEntries={['/spil/sl/ligaer?liga=kon']}>
+        <GameLeagues gameId="sl" game={{ ...foraar, id: 'sl' }} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Startrunde/ }));
+    const t = document.body.textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('Starter ligaen efter runde 20, tæller puljebonussen ikke med — den blev tippet før runde 20.');
+    expect(t).not.toContain('tippet før sæsonen');
   });
 
   const stilling = (game) => {

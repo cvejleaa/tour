@@ -2631,3 +2631,34 @@ describe('FootballTip — gruppemærket', () => {
     expect(maerker[0]).toHaveClass('match-card__venue--gruppe');
   });
 });
+
+// ---------------------------------------------------------------------------
+// PL-FORÅRET: kampene er runde 19-38 — spillet STARTER i runde 19. Tælleren
+// skal sige rundenummeret («Runde 19 af 38»), ikke positionen («Runde 1 af 20»),
+// og ←-knappen må ikke findes i den første runde (der er ingen runde 18 HER).
+// Spillet er spillets egen post i scripts/games.mjs.
+// ---------------------------------------------------------------------------
+describe('FootballTip — PL-foråret (runde 19-38)', () => {
+  const ANDEN = new Date('2027-01-06T20:00:00Z');
+  const runde = (r, kickoff) => [
+    { id: `r${r}-a`, round: r, home: 'AGF', away: 'F.C. København', kickoff, odds: null, result: null },
+    { id: `r${r}-b`, round: r, home: 'Brøndby IF', away: 'FC Midtjylland', kickoff, odds: null, result: null },
+  ];
+  // Runde 19 (1/1 20:00Z), 20, … og sidste runde 38.
+  const FORAAR_KAMPE = [
+    ...runde(19, new Date('2027-01-01T20:00:00Z')),
+    ...runde(20, ANDEN),
+    ...runde(38, new Date('2027-05-23T15:00:00Z')),
+  ];
+
+  it('første runde er 19: «Runde 19 af 38», ingen ← — og → peger på runde 20', async () => {
+    const { GAMES } = await import('../../../../scripts/games.mjs');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    setup({ ...foraar, id: 'sl' }, '/spil/sl', FORAAR_KAMPE);
+    expect(screen.getByTestId('round-nav-count').textContent).toBe('Runde 19 af 38');
+    expect(screen.queryByTestId('round-nav-prev')).toBeNull();
+    expect(screen.getByTestId('round-nav-next').textContent).toContain('Runde 20');
+    expect(document.body.textContent).not.toMatch(/Runde 1 af|Runde 18/);
+  });
+});

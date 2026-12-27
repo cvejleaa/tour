@@ -24,7 +24,8 @@
 //   begge hold kendt. En halvt lagt fase giver intet facit.
 
 import { harFaseKalender, faseFor, fmtFaseStart, kbhDato, rundeDatoer, erPlaceringskamp, placeringsKampeFejl } from './faser';
-import { puljeKonfig } from './superligaScoring';
+import { puljeKonfig, leagueTable, championshipTeams, bundTeams } from './superligaScoring';
+import { puljeMaksStartRunde } from './ligaPoint';
 
 /** Har HVER kamp mål? Liga-puljens kriterium (og kun dens). */
 export function alleKampeSpillet(matches) {
@@ -218,6 +219,10 @@ export function puljeKanAfregnes(konfig, game, matches) {
     if (puljeKonfigFejl(game).length) return false;
     return rundeFacit(konfig, game, matches) != null;
   }
+  // ET HALVSÆSON-SPIL (officielKampe) afgøres af den OFFICIELLE tabel alene:
+  // spillets egne 200 kampe kan alle have mål, uden at sæsonen er slut — og
+  // omvendt afgør tabellen puljen, også hvis en egen kamp mangler et facit.
+  if (officielHalvsaeson(konfig)) return officielFacit(konfig, game, matches) != null;
   return alleKampeSpillet(matches);
 }
 
@@ -261,9 +266,11 @@ export function puljeKonfigFejl(game) {
  * og af scripts/games.test.mjs — vagten bor her, ikke i testen, så den også
  * gælder den kørsel, der skriver (seedet skriver med merge, og merge fjerner
  * aldrig et felt: den første kørsel er den eneste gode chance).
+ * `runder` (valgfri): spillets interval fra scripts/seed-filer.mjs, fx
+ * "19-38" — puljeLockRound skal ligge i det.
  * @returns {string[]}
  */
-export function puljeSeedFejl(game) {
+export function puljeSeedFejl(game, { runder } = {}) {
   // Pladserne til placeringskampe (faser.js) afvises samme sted: de er det,
   // der holder kampen om 5. pladsen ude af puljens facit-fase, og en ugyldig
   // konfiguration giver ingen pladser — så skulle semifinalerne og kampen om
@@ -272,6 +279,32 @@ export function puljeSeedFejl(game) {
   const v = game?.pulje?.maksStartRunde;
   if (game?.pulje?.facitKilde === 'runde' && !(Number.isInteger(v) && v >= 1)) {
     fejl.push('maksStartRunde skal sættes eksplicit på en runde-pulje (ejerens valg — håndbold-VM: 1)');
+  }
+  // officielKampe: et positivt heltal, og KUN med officiel facit. puljeKonfig
+  // ignorerer en ugyldig værdi — så ville et halvsæson-spil tavst få
+  // Superligaens regel (egne kampe/10 og fallback), præcis den fejl, feltet
+  // findes for at undgå. Afvises derfor her, før første skrivning.
+  const ok = game?.pulje?.officielKampe;
+  if (ok !== undefined) {
+    if (!(Number.isInteger(ok) && ok > 0)) fejl.push(`officielKampe skal være et positivt heltal, ikke ${JSON.stringify(ok)}`);
+    if ((game.pulje.facitKilde ?? 'officiel') !== 'officiel') fejl.push(`officielKampe kræver facitKilde 'officiel' (står: '${game.pulje.facitKilde}')`);
+  }
+  // DEADLINE-RUNDEN MÅ IKKE LIGGE EFTER PULJEGRÆNSEN. Lukker puljen i en
+  // senere runde end den sidste startrunde, der får puljen med, kan en liga
+  // tippe puljen og alligevel ikke få den talt med (spilfører-afgørelsen bag
+  // efterårets runde 3). Grænsen er den EFFEKTIVE (puljeMaksStartRunde —
+  // standarden 3, når feltet mangler).
+  const lock = game?.puljeLockRound;
+  if (game?.pulje && Number.isInteger(lock) && lock > puljeMaksStartRunde(game)) {
+    fejl.push(`puljeLockRound ${lock} ligger efter maksStartRunde ${puljeMaksStartRunde(game)} — en liga kunne tippe puljen uden at få den talt med`);
+  }
+  // …OG SKAL VÆRE EN AF SPILLETS EGNE RUNDER. `runder` er spillets interval
+  // fra scripts/seed-filer.mjs ("19-38"); kickoff-synken udleder puljeLockAt
+  // af rundens tidligste kickoff, og en runde, spillet ikke har, giver ingen
+  // deadline — fanen stod «Endnu ikke åbnet» for evigt.
+  const iv = /^(\d+)\s*-\s*(\d+)$/.exec(String(runder ?? '').trim());
+  if (game?.pulje && Number.isInteger(lock) && iv && (lock < Number(iv[1]) || lock > Number(iv[2]))) {
+    fejl.push(`puljeLockRound ${lock} ligger uden for spillets runder (${iv[1]}-${iv[2]})`);
   }
   return fejl;
 }
@@ -387,4 +420,160 @@ export function rundePuljeTekster(game, konfig, nowMs) {
     spoergsmaal: `Hvilke ${antalOrd(konfig.poolSize)} hold når ${ord}?`,
     afgoeres,
   };
+}
+
+// ---------------------------------------------------------------------------
+// OFFICIEL FACIT — den officielle tabel (game.standings) som puljens facit.
+//
+// TO FORMER, ÉN FUNKTION (officielFacit), så server (settlePuljeBets) og flade
+// (PuljeTip, PuljeAfsloering) aldrig kan læse tabellen hver sin vej:
+//
+//   UDEN `officielKampe` (Superligaen): præcis som før — tabellen godtages,
+//   når hvert hold har spillet `antal egne kampe / (hold/2)`. Serveren falder
+//   tilbage til en tabel af egne kampe, når den ikke er komplet; fladen gør
+//   ikke (begge uændret — gameScoring.js og PuljeTip.jsx).
+//
+//   MED `officielKampe` (PL-foråret, et HALVSÆSON-spil): sæsonens fulde
+//   længde er et EKSPLICIT tal. Egne kampe/10 ville give 20, mens den
+//   officielle tabel står med played 38 — og så faldt facit tavst tilbage til
+//   forårets egne kampe (planens fund). Her er der INGEN fallback: facit er
+//   top OG bund fra game.standings, og kun når
+//     · tabellen har præcis lige så mange rækker som game.teams,
+//     · hver række har played == officielKampe,
+//     · hvert teamName står i game.teams (NAVNEVAGT — et omdøbt hold i
+//       kilden ville ellers give en pokal, ingen kunne have tippet),
+//     · top og bund har præcis poolSize og nedSize hold.
+//   Ellers null: puljen er ikke afgjort, og alarmen (officielTabelFejl) siger
+//   hvorfor, når det har stået på for længe.
+// ---------------------------------------------------------------------------
+
+/** Har puljen officiel facit med sæsonens fulde længde (et halvsæson-spil)? */
+export function officielHalvsaeson(konfig) {
+  return konfig?.facitKilde === 'officiel' && Number.isInteger(konfig.officielKampe) && konfig.officielKampe > 0;
+}
+
+/**
+ * AFGØRES PULJEN AF NOGET ANDET END ET RESULTAT I SPILLETS EGNE KAMPE? Så kan
+ * triggeren (et facit på en kamp) ikke bære afregningen alene, og knappen
+ * «🎖️ Afregn puljen» skal findes:
+ *   runde-pulje   — facit-fasen LÆGGES IND (ingen kamp får et resultat af det)
+ *   halvsæson     — den officielle tabel bliver komplet (syncStandingsCore)
+ * DEN DELTE GATE for knappen (GameScheduleTab) — ikke facitKilde direkte.
+ */
+export function puljeAfgoeresUdenResultat(konfig) {
+  return konfig?.facitKilde === 'runde' || officielHalvsaeson(konfig);
+}
+
+/** Holdene i spillets holdliste, som et opslag på trimmet navn. */
+function holdSaet(game) {
+  return new Set((Array.isArray(game?.teams) ? game.teams : []).map((t) => holdNavn(t?.name)).filter(Boolean));
+}
+
+/**
+ * Facit fra den officielle tabel — eller null. Se blokken ovenfor.
+ * @param {object|null} konfig  puljeKonfig(game)
+ * @returns {{top:string[], bund:string[]|null}|null}
+ */
+export function officielFacit(konfig, game, matches) {
+  if (konfig?.facitKilde !== 'officiel') return null;
+  const st = Array.isArray(game?.standings) ? game.standings : null;
+  const antalHold = Array.isArray(game?.teams) && game.teams.length >= 2 ? game.teams.length : 12;
+  if (!st || st.length < antalHold) return null;
+  const halv = officielHalvsaeson(konfig);
+  if (halv) {
+    const navne = holdSaet(game);
+    // Præcis spillets hold, hver én gang: en dublet ville ellers lade et
+    // hold mangle i tabellen, uden at længden afslørede det.
+    if (st.length !== antalHold || new Set(st.map((r) => holdNavn(r?.teamName))).size !== antalHold) return null;
+    if (!st.every((r) => Number(r?.played) === konfig.officielKampe && navne.has(holdNavn(r?.teamName)))) return null;
+  } else {
+    const kampePrRunde = antalHold / 2;
+    const n = (matches || []).length;
+    const expectedPlayed = n % kampePrRunde === 0 ? n / kampePrRunde : null;
+    if (expectedPlayed && !st.every((r) => Number(r.played) === expectedPlayed)) return null;
+  }
+  const top = st.filter((r) => Number(r.rank) >= 1 && Number(r.rank) <= konfig.poolSize && r.teamName)
+    .map((r) => r.teamName);
+  const bund = konfig.nedSize > 0
+    ? st.filter((r) => Number(r.rank) > antalHold - konfig.nedSize).map((r) => r.teamName)
+    : null;
+  if (halv && (top.length !== konfig.poolSize || (bund && bund.length !== konfig.nedSize))) return null;
+  return { top, bund };
+}
+
+/**
+ * «LIGE NU» — hvem står i toppen og bunden, hvis det sluttede i dag? Driver
+ * PuljeTip's «Lige nu»-linje, 🏆/⚠️ i gitteret og afsløringens rangliste.
+ * Samme KILDE som facit: for et halvsæson-spil den officielle tabel (ellers
+ * ville «lige nu» tælle forårets 5 kampe, mens facit tæller alle 38); ellers
+ * en tabel af spillets spillede kampe (som før). null for en runde-pulje og
+ * når der intet er at vise endnu.
+ * @returns {{top:Set<string>, bund:Set<string>|null}|null}
+ */
+export function puljeLigeNu(konfig, game, matches) {
+  if (!konfig || konfig.facitKilde === 'runde') return null;
+  if (officielHalvsaeson(konfig)) {
+    const st = (Array.isArray(game?.standings) ? game.standings : [])
+      .filter((r) => r && r.teamName && Number(r.rank) >= 1);
+    if (st.length < konfig.poolSize + konfig.nedSize) return null;
+    const n = st.length;
+    return {
+      top: new Set(st.filter((r) => Number(r.rank) <= konfig.poolSize).map((r) => r.teamName)),
+      bund: konfig.nedSize > 0 ? new Set(st.filter((r) => Number(r.rank) > n - konfig.nedSize).map((r) => r.teamName)) : null,
+    };
+  }
+  const goalOf = (g) => (g == null || g === '' ? NaN : Number(g));
+  const spillede = (matches || []).filter((m) => Number.isFinite(goalOf(m.homeGoals)) && Number.isFinite(goalOf(m.awayGoals)));
+  if (spillede.length === 0 || leagueTable(spillede).length < konfig.poolSize + konfig.nedSize) return null;
+  return {
+    top: new Set(championshipTeams(spillede, konfig.poolSize)),
+    bund: konfig.nedSize > 0 ? new Set(bundTeams(spillede, konfig.nedSize)) : null,
+  };
+}
+
+/**
+ * Så længe må den officielle tabel halte efter spillets sidste facit, før det
+ * er en FEJL og ikke bare en forsinket kilde. Tabellen hentes hvert minut,
+ * mens kampe spilles, og hver time i sweep'et — et døgn er rigeligt.
+ */
+export const OFFICIEL_TABEL_FRIST_MS = 24 * 60 * 60 * 1000;
+
+/** Kickoff som ms — Timestamp, Date, tal eller ISO-streng; ellers null. */
+function kickoffMsAf(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'string') { const ms = Date.parse(v); return Number.isFinite(ms) ? ms : null; }
+  if (Number.isFinite(v.seconds)) return v.seconds * 1000;
+  return null;
+}
+
+/**
+ * HVAD ER GALT med et halvsæson-spils officielle facit? null = intet (også for
+ * alle andre puljer, når facit findes, og når sæsonen bare ikke er slut).
+ *   · tabellen er komplet (played == officielKampe for alle), men et holdnavn
+ *     står ikke i game.teams → fejl med det samme (navnevagten slog til);
+ *   · ALLE spillets kampe har facit, og den seneste kickoff er mere end
+ *     OFFICIEL_TABEL_FRIST_MS siden, men tabellen er stadig ikke komplet →
+ *     fejl (ellers ville puljen tavst aldrig blive afgjort).
+ * @returns {string|null}
+ */
+export function officielTabelFejl(konfig, game, matches, nowMs) {
+  if (!officielHalvsaeson(konfig) || officielFacit(konfig, game, matches)) return null;
+  const st = Array.isArray(game?.standings) ? game.standings : [];
+  const navne = holdSaet(game);
+  if (st.length && st.every((r) => Number(r?.played) === konfig.officielKampe)) {
+    const fremmede = st.map((r) => holdNavn(r?.teamName)).filter((n) => !navne.has(n));
+    if (fremmede.length) {
+      return `den officielle tabel er komplet, men ${fremmede.map((n) => n || '(intet navn)').join(', ')} står ikke i spillets holdliste — facit kan ikke afgøres`;
+    }
+    return `den officielle tabel er komplet, men dens ${st.length} rækker er ikke spillets ${navne.size} hold hver én gang (dublet eller forkert antal)`;
+  }
+  if (!alleKampeSpillet(matches) || !Number.isFinite(nowMs)) return null;
+  const sidste = Math.max(...matches.map((m) => kickoffMsAf(m.kickoff) ?? -Infinity));
+  if (!Number.isFinite(sidste) || nowMs - sidste < OFFICIEL_TABEL_FRIST_MS) return null;
+  const mangler = st.filter((r) => Number(r?.played) !== konfig.officielKampe).length;
+  return `alle ${matches.length} kampe har facit, men den officielle tabel er ikke komplet `
+    + `(${st.length ? `${mangler} af ${st.length} hold har ikke spillet ${konfig.officielKampe} kampe` : 'tabellen mangler'})`;
 }

@@ -743,8 +743,11 @@ const PROVIDERS = { superliga, pulselive, highlightly, ehf };
 // Firestore-opslag pr. minut, et produktionsdokument uden sync-felt kan ikke
 // tabe et spil ud af synken, og listen kan paritetstestes mod
 // scripts/games.mjs (spejlfils-reglen). Et nyt spil = ny post her + i
-// games.mjs + functions-deploy — og et spil, der udgår, fjernes her uden at
-// røre dokumentet.
+// games.mjs + functions-deploy. Et spil UDGÅR IKKE herfra, så længe dets
+// games.mjs-post har `sync`: paritetstesten (syncProviders.test.js) kræver
+// begge veje. Et afsluttet spil bliver derfor stående — tabelsynken fryser det
+// selv ved status 'finished' (superligaSync.syncStandingsCore), og et spil,
+// der endnu ikke er seedet, skrives der aldrig i (samme sted: !exists).
 // `livescore` står VED SIDEN AF `sync`, ikke inde i det, og det er ikke
 // kosmetik. `sync` seedes ud på spil-dokumentet af scripts/games.mjs; det
 // gør `livescore` ikke. Kampdetalje-kilden er ORTOGONAL på facit-provideren
@@ -767,6 +770,17 @@ const SYNCED_GAMES = [
   },
   {
     gameId: 'pl2627-efteraar',
+    provider: 'pulselive',
+    sync: { competitionId: 8, season: 2026 },
+    livescore: { land: 'england', liga: 'premier-league' },
+  },
+  {
+    // PL-foråret (runde 19-38): SAMME kilde og samme sync som efteråret.
+    // resolveDocs matcher kun spillets EGNE dokumenter, så de to spil kan ikke
+    // skrive i hinandens kampe, så længe intervallerne er disjunkte
+    // (seed-filer.test.mjs). Kampdetaljer som efteråret (ejerens valg) — det
+    // er derfor, liveMaal.js' LIVE_TIMEOUT_S er 75 og ikke 60.
+    gameId: 'pl2627-foraar',
     provider: 'pulselive',
     sync: { competitionId: 8, season: 2026 },
     livescore: { land: 'england', liga: 'premier-league' },

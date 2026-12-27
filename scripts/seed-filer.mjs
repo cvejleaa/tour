@@ -22,9 +22,15 @@
 //   teams     JS-modul, der eksporterer holdlisten
 //   fixtures  kampprogrammet (JSON: liste eller { fixtures: [...] })
 //   runder    valgfrit interval ("1-18"). Premier League er skåret i to spil
-//             på rundenummer; uden intervallet ville efterårsspillet få alle
-//             38 runder — og kickoff-rettelsen ville melde runde 19-38 som
-//             "IKKE SEEDET" ved hver kørsel.
+//             på rundenummer (efterår 1-18, forår 19-38); uden intervallet
+//             ville et PL-spil få alle 38 runder — og samme kamp ville stå i
+//             BEGGE spil og blive afregnet to gange (kortlægningens H1).
+//             Derfor er intervallet en VAGT, ikke en bekvemmelighed:
+//             seed-football.mjs afviser ved --skriv kampe uden for spillets
+//             interval, også når --teams/--fixtures/--runder gives på
+//             kommandolinjen (seedIntervalFejl nedenfor), og
+//             seed-filer.test.mjs kræver, at PL-intervallerne er disjunkte og
+//             tilsammen dækker 1-38.
 // ---------------------------------------------------------------------------
 
 export const SEED_FILER = Object.freeze({
@@ -36,6 +42,15 @@ export const SEED_FILER = Object.freeze({
     teams: 'src/data/premierLeagueTeams2026.js',
     fixtures: 'scripts/premier-league-fixtures-2627.json',
     runder: '1-18',
+  }),
+  // PL-FORÅRET: samme kampprogram, runde 19-38 (200 kampe) — og forårets
+  // holdliste (efterårets hold med efterårets slut-Elo, scripts/foraar-elo.mjs).
+  // KICKOFF: programfilens runde 6-38 står i standard-slots; kør 🗓️ Synk
+  // kamptider nu LIGE efter seedet — aldrig seedKickoffs (docs/drift.md).
+  'pl2627-foraar': Object.freeze({
+    teams: 'src/data/premierLeagueTeams2027Foraar.js',
+    fixtures: 'scripts/premier-league-fixtures-2627.json',
+    runder: '19-38',
   }),
   // Kun DEN INDLEDENDE RUNDE (spilledag 1-7, 48 kampe) seedes herfra —
   // intervallet er kalenderens første fase (games.mjs: faser[0]), og
@@ -111,4 +126,34 @@ export function opslagSlaaetFra(args, opslag = SEED_FILER) {
   return `Opslaget i scripts/seed-filer.mjs for ${args.game} blev IKKE brugt, fordi `
     + `${egne.map((k) => `--${k}`).join(' og ')} er givet på kommandolinjen — så skal den bære `
     + 'alle filerne selv. Udelad dem for at bruge opslaget.';
+}
+
+/**
+ * DOBBELT-AFREGNINGS-VAGTEN (kortlægningens H1). Et spil, der har et
+ * `runder`-interval i opslaget, må kun få kampe i DET interval — uanset hvad
+ * kommandolinjen siger. Giver man `--teams` (fx ved en lokal
+ * `--overskriv-hold`-kørsel), slås hele opslaget fra (FRA_OPSLAG), og så faldt
+ * intervallet tavst bort: foråret fik r1-…r18-dokumenter, som kilden giver
+ * facit, og de blev afregnet i BEGGE spil.
+ *
+ * Svarer på de kampe, der FAKTISK ville blive seedet (efter --runder), så
+ * også et forkert `--runder 1-38` fanges. Spil uden interval (Superligaen):
+ * ingen vagt.
+ *
+ * @param {string} game  spil-id
+ * @param {Array<{round:number, id?:string}>} fixtures  kampene, der ville seedes
+ * @returns {string|null} en færdig dansk sætning, eller null når alt er i orden
+ */
+export function seedIntervalFejl(game, fixtures, opslag = SEED_FILER) {
+  if (!game || !Object.hasOwn(opslag, game) || opslag[game].runder == null) return null;
+  const m = /^(\d+)\s*-\s*(\d+)$/.exec(String(opslag[game].runder).trim());
+  if (!m) return `scripts/seed-filer.mjs: ${game} har et ulæseligt interval "${opslag[game].runder}"`;
+  const fra = Number(m[1]);
+  const til = Number(m[2]);
+  const udenfor = (fixtures || []).filter((f) => !(Number(f?.round) >= fra && Number(f?.round) <= til));
+  if (!udenfor.length) return null;
+  const runder = [...new Set(udenfor.map((f) => Number(f?.round)))].sort((a, b) => a - b);
+  return `${udenfor.length} kampe ligger uden for ${game}s runder ${fra}-${til} (runde ${runder.join(', ')}). `
+    + 'De ville også stå i nabospillet og blive afregnet to gange. Giv --runder inden for intervallet '
+    + '(eller udelad --teams/--fixtures/--runder, så opslaget bruges).';
 }

@@ -52,6 +52,13 @@ const BLURBS = {
     <>Tip Premier League-kampene runde for runde (1X2). Point <strong>følger oddsene</strong>, med
     runde-bonus og Chancen — og følg holdenes Elo og dyst i mini-ligaer.</>
   ),
+  // Foråret er en FORTSÆTTELSE: alle starter på 0, men Elo fortsætter fra
+  // efterårets slutrating (samme ord som guiden og Elo-fanen).
+  'pl2627-foraar': (
+    <>Anden halvleg af Premier League: tip forårets kampe runde for runde (1X2). Point
+    {' '}<strong>følger oddsene</strong>, med runde-bonus og Chancen. Alle starter på 0 — men holdenes
+    Elo fortsætter fra efterårets slutrating. Dyst i mini-ligaer.</>
+  ),
   // Håndbold-VM: grundformen alene. Knockout-reglen AFLEDES af spillets
   // fasekalender nedenfor (harKnockout), så den hverken kan mangle eller stå
   // på et spil, der ikke har knockout.

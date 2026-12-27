@@ -238,6 +238,22 @@ function bedsteAf(rows, statPr, f) {
 }
 
 /**
+ * Det LEVENDE spil i en serie (id-præfiks 'superliga' / 'pl'): ikke
+ * afsluttet, og ved flere det med laveste `order`. PL har to spil i samme
+ * sæson — efteråret (order 4) og foråret (order 7) — som begge står 'open' i
+ * dagene omkring nytår; quizzen skal handle om efteråret, til det er
+ * Afsluttet, og derefter om foråret. Før afhang det af, hvilken rækkefølge
+ * games-listen tilfældigvis kom i.
+ * @param {Array<{id:string, status?:string, order?:number}>} games
+ * @returns {string|null}
+ */
+export function aktivtSpil(games, praefiks) {
+  const kandidater = (games || []).filter((g) => String(g?.id || '').startsWith(praefiks) && g.status !== 'finished');
+  kandidater.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || String(a.id).localeCompare(String(b.id)));
+  return kandidater[0]?.id ?? null;
+}
+
+/**
  * @param {{rows:Array<{uid,name,rank,totalPoints}>, bets:Array, matches:Array, startRound?:number}|null} sl
  * @param {{...}|null} pl
  */

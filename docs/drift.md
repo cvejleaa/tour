@@ -89,12 +89,58 @@ tør-kørsel er den, der viser databasens faktiske felter.
 5. **Backfill liga-adgang** — kun nødvendig hvis liga-medlemskaber er kommet ind
    uden om appen (dataimport). Triggeren holder det ellers selv opdateret.
 
+### PL-foråret (pl2627-foraar) — sæsonens anden halvdel
+
+Foråret er sit eget spil: runde 19-38 (**200 kampe**), alle starter på 0,
+holdenes Elo fortsætter fra efterårets slut-Elo, og puljen er **🏁
+Sluttabellen** — top 4 og de 3, der rykker ned, afgjort på den officielle
+tabel efter alle 38 runder (`pulje.officielKampe: 38`). Rækkefølgen er
+bindende:
+
+1. **Opret spillet** (Actions → `seedGames`). Tør-kørslen viser `opret
+   pl2627-foraar` — og `opdater pl2627-efteraar`, fordi efteråret samtidig
+   får `saesonDel: 'efteraar'` (invitationen og guiden læser feltet). Begge
+   er forventede; intet andet må stå.
+2. **Seed kampene:** `node scripts/seed-football.mjs --game pl2627-foraar`
+   (tør-kørsel, så `--skriv`). Holdlisten er
+   `src/data/premierLeagueTeams2027Foraar.js` — efterårets hold med Elo
+   regnet af `scripts/foraar-elo.mjs` (kommando, dato og runde står i filen).
+3. **🗓️ Synk kamptider nu LIGE efter seedet** (Admin → 🗓️ Spil-tidsplan,
+   foråret valgt). Programfilens runde 6-38 står i augusts standard-slots;
+   synken retter dem mod kilden. **Brug ALDRIG `seedKickoffs` for foråret** —
+   den skriver programfilens forkerte standard-tider tilbage. Første kamp er
+   1/1 2027 kl. 21.00 dansk tid; synken skal være kørt før.
+4. **Elo efter runde 18** (efterårets sidste runde, 29.-30/12): kør
+   `node scripts/foraar-elo.mjs --til-runde 18 --skriv`, land filen som en
+   data-PR, og skriv den på spillet med `--teams-only --skriv` (tør-kørsel
+   først). `teamsVagt` tillader elo-ændringen, **så længe ingen af forårets
+   kampe er sparket i gang og ingen har facit** — efter første kickoff afvises
+   den som altid. Tryk derefter **💰 Ompris** (forårets seedede kampe er
+   priset af de gamle tal). Kontrollér, at tallene er 1:1 efterårets
+   Elo-fane efter runde 18; afviger de, er en kamp afgjort anderledes i
+   produktion end hos kilden.
+5. **Afslut efteråret først efter 30/12**, når runde 18 er afgjort og Runde-
+   Botten har skrevet sit sidste opslag (det peger videre til foråret, fordi
+   foråret har `forgaenger: 'pl2627-efteraar'`). «Afsluttet» FRYSER også
+   spillets officielle tabel (standings-synken springer et afsluttet spil
+   over).
+6. **Sluttabellen afregnes af sig selv:** når standings-synken ser en komplet
+   tabel (alle 20 hold har spillet 38 kampe, alle navne kendt), afregner den
+   puljen og stempler `puljeAfregnetAt`. Fejler det, står det rødt på
+   Drift-kortet for synk-sweepet og prøves igen ved næste kørsel. Har alle
+   forårets kampe facit, men er tabellen ikke komplet 24 timer efter sidste
+   kickoff (eller står et navn forkert), melder pulje-vagten `puljeFacit` på
+   🩺 Driftstatus. 🎖️ Afregn puljen nu (Spil-tidsplan) er den manuelle vej.
+   **Sæt ALDRIG foråret til Afsluttet, før puljen er afregnet** — så fryses
+   tabellen, og afregningen kommer aldrig af sig selv.
+
 ## Seed et nyt fodbold-spil
 
 `scripts/seed-football.mjs` seeder ét spil. Står spillet i
 `scripts/seed-filer.mjs`, er `--game` nok — holdliste, kampprogram og runder slås
 op dér. Premier League er skåret i to spil efter runde, så opslaget bærer
-`runder: '1-18'` for efterårsspillet:
+`runder: '1-18'` for efterårsspillet og `runder: '19-38'` for forårsspillet
+(se *PL-foråret* nedenfor):
 
 ```bash
 GOOGLE_APPLICATION_CREDENTIALS=/sti/sa.json node scripts/seed-football.mjs \
@@ -103,7 +149,10 @@ GOOGLE_APPLICATION_CREDENTIALS=/sti/sa.json node scripts/seed-football.mjs \
 
 Giver du selv `--teams`, `--fixtures` eller `--runder`, bruges opslaget slet ikke
 (heller ikke for de andre to) — så står kommandolinjen alene for valget, og
-«Mangler argumenter» siger selv, at det er derfor.
+«Mangler argumenter» siger selv, at det er derfor. **Intervallet gælder dog
+altid:** har spillet `runder` i opslaget, afviser `--skriv` kampe uden for det
+(tør-kørslen siger ⛔ højt) — ellers stod samme kamp i begge PL-spil og blev
+afregnet to gange (`seedIntervalFejl` i `scripts/seed-filer.mjs`).
 
 Tør-kørsel er default. Ser tallene rigtige ud, køres den igen med `--skriv`.
 Fra workflowet er det `seedKampe` + `seedSpil` (+ `seedKampeSkriv` for at skrive).
@@ -811,7 +860,7 @@ RYDDES af en rutinekørsel, og en kilde-kamp uden dokument er en alarm.
   en ægte genopsat kamp rettes bevidst ad seed-vejen nedenfor (for et spil
   med fasekalender uden for den indledende runde: Firebase-konsollen).
 - **Kun spillets runder tolkes:** kilden leverer hele sæsonen (380 kampe),
-  spillet har sine (efterår: 180). Resten droppes før tolkning, så
+  spillet har sine (efterår: 180, forår: 200). Resten droppes før tolkning, så
   MANGLER-alarmen kun kan indeholde ægte fund.
 - **Fejlmodellen:** melder kilden en kamp UDEN tid, mens dokumentet har en,
   stopper HELE det spils kørsel den dag (fejlen står som
@@ -828,7 +877,9 @@ kun efter kampe i et vindue omkring tidspunktet, så et facit ville aldrig lande
 
 Workflow-inputtet er `seedKickoffs` med spillets id i `seedSpil` (og
 `seedKickoffsSkriv`, som er tør-kørsel, indtil den tikkes af). Det gælder ethvert
-spil med en post i `scripts/seed-filer.mjs`. Lokalt er det samme kørsel.
+spil med en post i `scripts/seed-filer.mjs` — **undtagen PL-foråret**: dets
+programfil står i standard-slots fra runde 6, så dér er 🗓️ Synk kamptider nu
+vejen (se *PL-foråret* ovenfor). Lokalt er det samme kørsel.
 Tør-kørsel først; den skriver intet og viser hver enkelt ændring, i dansk tid:
 
 ```bash

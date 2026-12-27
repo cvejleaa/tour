@@ -14,7 +14,7 @@ import program from '../scripts/haandbold-vm2027-program.json';
 
 const require = createRequire(import.meta.url);
 const {
-  kampOrd, meldStrandede, spilUdenSynk, facitVagtUdenSynk, meldManuelleUenige, puljeVagt, faseKampeVagt, meldPulsFejl,
+  kampOrd, harPuljeVagt, meldStrandede, spilUdenSynk, facitVagtUdenSynk, meldManuelleUenige, puljeVagt, faseKampeVagt, meldPulsFejl,
 } = require('./facitVagt');
 const { statusSamler } = require('./driftlog');
 
@@ -393,6 +393,96 @@ describe('puljeVagt — runde-puljen i times-sweep\'et', () => {
         expect(s.skrevet[0].doc.besked).toContain('1 kamp uden facit');
       } finally { fejl.mockRestore(); }
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HALVSÆSON (PL-foråret): ALARMEN, når alle kampe har facit, men den
+// officielle tabel ikke er komplet efter fristen — ellers ville puljen tavst
+// aldrig blive afgjort. Spillet er spillets egen post i scripts/games.mjs.
+// ---------------------------------------------------------------------------
+describe('puljeVagt — halvsæson-spillet (officielKampe)', () => {
+  const navne = Array.from({ length: 20 }, (_, i) => `H${i + 1}`);
+  const tabel = (played) => navne.map((teamName, i) => ({ rank: i + 1, teamName, played }));
+  const BASE = GAMES.find((g) => g.id === 'pl2627-foraar');
+  const spil = (standings) => ({ ...BASE, status: 'open', teams: navne.map((name) => ({ name })), standings });
+  const SIDSTE = Date.UTC(2027, 4, 23, 15);
+  const kampe = [
+    { id: 'r38-1', data: { round: 38, home: 'H1', away: 'H2', homeGoals: 1, awayGoals: 0, result: '1', kickoff: SIDSTE } },
+    { id: 'r37-1', data: { round: 37, home: 'H3', away: 'H4', homeGoals: 0, awayGoals: 0, result: 'X', kickoff: SIDSTE - 86400000 } },
+  ];
+  const DOEGN = 24 * 3600 * 1000;
+  const tavs = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  it('harPuljeVagt: foråret JA — Superligaen og Juletabellen NEJ', () => {
+    expect(harPuljeVagt(BASE)).toBe(true);
+    expect(harPuljeVagt(GAMES.find((g) => g.id === 'superliga2627'))).toBe(false);
+    expect(harPuljeVagt(GAMES.find((g) => g.id === 'pl2627-efteraar'))).toBe(false);
+  });
+
+  it('tabellen ufuldstændig: INGEN alarm inden for et døgn — alarm efter, med tal og remedie', async () => {
+    const s = spioner();
+    expect(await puljeVagt({}, FieldValue, { game: spil(tabel(37)), kampe, nowMs: SIDSTE + DOEGN - 1, meld: s.meld, loes: s.loes }))
+      .toEqual({ kan: false, fejl: [] });
+    expect(s.meldt).toEqual([]);
+    expect(s.loest).toEqual([]);
+    const fejl = tavs();
+    try {
+      const s2 = spioner();
+      await puljeVagt({}, FieldValue, { game: spil(tabel(37)), kampe, nowMs: SIDSTE + DOEGN + 1, meld: s2.meld, loes: s2.loes });
+      expect(s2.meldt).toHaveLength(1);
+      expect(s2.meldt[0]).toMatchObject({ type: 'puljeFacit', gameId: 'pl2627-foraar' });
+      expect(s2.meldt[0].besked).toBe('Pulje-tippene i «Premier League 2026/27 — forår» kan ikke afregnes: '
+        + 'alle 2 kampe har facit, men den officielle tabel er ikke komplet (20 af 20 hold har ikke spillet 38 kampe). '
+        + 'Den officielle tabel hentes af minut-synken og Times-sweep\'et (se spillets sweep-kort i 🩺 Drift). '
+        + 'Står et holdnavn forkert, så ret holdlisten (seedTeams) eller kilden; er tabellen bare forsinket, så vent på den. '
+        + 'Tryk så 🎖️ Afregn puljen under Admin → 🗓️ Spil-tidsplan.');
+      // …og ikke runde-puljens remedie.
+      expect(s2.meldt[0].besked).not.toContain('📥');
+    } finally { fejl.mockRestore(); }
+  });
+
+  it('en kamp uden facit: sæsonen er ikke slut — ingen alarm, heller ikke længe efter', async () => {
+    const s = spioner();
+    const uden = [...kampe, { id: 'r38-2', data: { round: 38, home: 'H5', away: 'H6', kickoff: SIDSTE } }];
+    await puljeVagt({}, FieldValue, { game: spil(tabel(37)), kampe: uden, nowMs: SIDSTE + 30 * DOEGN, meld: s.meld, loes: s.loes });
+    expect(s.meldt).toEqual([]);
+  });
+
+  it('komplet tabel: alarmen LUKKES (puljen kan afgøres)', async () => {
+    const s = spioner();
+    expect(await puljeVagt({}, FieldValue, { game: spil(tabel(38)), kampe, nowMs: SIDSTE + 2 * DOEGN, meld: s.meld, loes: s.loes }))
+      .toEqual({ kan: true, fejl: [] });
+    expect(s.meldt).toEqual([]);
+    expect(s.loest).toEqual([{ type: 'puljeFacit', gameId: 'pl2627-foraar', aktuelleKampIds: [], nowMs: SIDSTE + 2 * DOEGN }]);
+  });
+
+  it('i times-sweep\'et: det SYNKEDE forår vogtes (alarm) — et afsluttet ikke', async () => {
+    const fejl = tavs();
+    try {
+      const kampeMap = Object.fromEntries(kampe.map((m) => [m.id, m.data]));
+      const s = spioner();
+      await facitVagtUdenSynk(makeDb({ games: { 'pl2627-foraar': spil(tabel(37)) }, matches: { 'pl2627-foraar': kampeMap } }), FieldValue, {
+        synkedeIds: ['pl2627-foraar'], nowMs: SIDSTE + 2 * DOEGN, naesteForventetFoerMs: 1, skriv: s.skriv, meld: s.meld, loes: s.loes,
+      });
+      expect(s.meldt.map((a) => [a.type, a.gameId])).toEqual([['puljeFacit', 'pl2627-foraar']]);
+      const s2 = spioner();
+      await facitVagtUdenSynk(makeDb({ games: { 'pl2627-foraar': { ...spil(tabel(37)), status: 'finished' } }, matches: { 'pl2627-foraar': kampeMap } }), FieldValue, {
+        synkedeIds: ['pl2627-foraar'], nowMs: SIDSTE + 2 * DOEGN, naesteForventetFoerMs: 1, skriv: s2.skriv, meld: s2.meld, loes: s2.loes,
+      });
+      expect(s2.meldt).toEqual([]);
+    } finally { fejl.mockRestore(); }
+  });
+
+  it('komplet tabel med et fremmed navn: alarm MED DET SAMME', async () => {
+    const fejl = tavs();
+    try {
+      const st = tabel(38);
+      st[3] = { ...st[3], teamName: 'Spurs' };
+      const s = spioner();
+      await puljeVagt({}, FieldValue, { game: spil(st), kampe: [], nowMs: SIDSTE, meld: s.meld, loes: s.loes });
+      expect(s.meldt[0].besked).toContain('Spurs står ikke i spillets holdliste');
+    } finally { fejl.mockRestore(); }
   });
 });
 

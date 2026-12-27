@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   docId, kickoffMs, tjekDubletter, parseArgs,
-  parseRunder, iInterval, kickoffPlan, seedPlan, ukendteHold, teamsPlan, teamsVagt,
+  parseRunder, iInterval, kickoffPlan, seedPlan, ukendteHold, teamsPlan, teamsVagt, eloKanAendres,
   overrideAfvig, tjekFlagKombination, spilDokPlan, KENDTE_FLAG, OVERSKRIV_VEJ,
 } from './seedFootball';
 import { matchId, buildMatch } from './superligaSeed';
@@ -484,7 +484,7 @@ describe('teamsVagt', () => {
 
   it('slipper en ren farveændring igennem', () => {
     const plan = teamsPlan([{ ...rfc, thirdColor: '#FC8033' }], [rfc]);
-    expect(teamsVagt(plan)).toEqual({ ok: true, grunde: [] });
+    expect(teamsVagt(plan)).toEqual({ ok: true, grunde: [], eloTilladt: false });
   });
 
   it('AFVISER en ændret elo — og siger hvorfor med begge tal', () => {
@@ -591,6 +591,71 @@ describe('teamsPlan — dybden er ægte, ikke en delt reference', () => {
     medUndefined.troejer.hjemme.aerme = undefined;
     const p = teamsPlan([medUndefined], [uafhaengigKopi(rfc)]);
     expect(p.aendringer).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ELO-UNDTAGELSEN (PL-foråret): forårets start-Elo efter efterårets runde 18
+// skal kunne skrives 31/12 — FØR første kamp 1/1 20:00Z — via seedTeams.
+// ÉN beslutning (eloKanAendres): ingen kamp sparket i gang, ingen med facit.
+// ---------------------------------------------------------------------------
+describe('teamsVagt — elo før første kickoff (eloKanAendres)', () => {
+  const rfc = { name: 'Randers FC', elo: 1472, color: '#78C5ED' };
+  const NU = Date.UTC(2026, 11, 31, 12);
+  const FOERSTE = Date.UTC(2027, 0, 1, 20); // 1/1 20:00Z
+  const kamp = (extra = {}) => ({ kickoff: { toMillis: () => FOERSTE }, ...extra });
+  const eloPlan = teamsPlan([{ ...rfc, elo: 1500 }], [rfc]);
+
+  it('ingen kamp sparket i gang og ingen facit: elo må ændres — og det siges', () => {
+    const v = teamsVagt(eloPlan, { kampe: [kamp(), kamp()], nowMs: NU });
+    expect(v).toEqual({ ok: true, grunde: [], eloTilladt: true });
+  });
+
+  it('én kamp sparket i gang (kickoff ≤ nu): AFVIST som altid — også på sekundet', () => {
+    expect(teamsVagt(eloPlan, { kampe: [kamp(), kamp({ kickoff: { toMillis: () => NU } })], nowMs: NU }).ok).toBe(false);
+    expect(teamsVagt(eloPlan, { kampe: [kamp()], nowMs: FOERSTE }).ok).toBe(false);
+    expect(teamsVagt(eloPlan, { kampe: [kamp()], nowMs: FOERSTE - 1 }).ok).toBe(true);
+  });
+
+  it('én kamp med facit (result ELLER mål) — selv med kickoff i fremtiden: AFVIST', () => {
+    for (const facit of [{ result: '1' }, { homeGoals: 0 }, { awayGoals: 2 }]) {
+      const v = teamsVagt(eloPlan, { kampe: [kamp(), kamp(facit)], nowMs: NU });
+      expect(v.ok, JSON.stringify(facit)).toBe(false);
+      expect(v.eloTilladt).toBe(false);
+    }
+    // Tomt facit er intet facit.
+    expect(teamsVagt(eloPlan, { kampe: [kamp({ result: '', homeGoals: null })], nowMs: NU }).ok).toBe(true);
+  });
+
+  it('en kamp uden læseligt kickoff tæller som i gang (den sikre retning)', () => {
+    expect(eloKanAendres([kamp(), { kickoff: null }], NU)).toBe(false);
+    expect(eloKanAendres([{ kickoff: 'ikke en dato' }], NU)).toBe(false);
+  });
+
+  it('ukendt kampliste (null): NEJ — som før undtagelsen', () => {
+    expect(eloKanAendres(null, NU)).toBe(false);
+    expect(teamsVagt(eloPlan).ok).toBe(false);
+    expect(teamsVagt(eloPlan, { kampe: null, nowMs: NU }).ok).toBe(false);
+  });
+
+  it('tom kampliste: ja (der er intet at låse); kickoff som tal, Date og ISO læses', () => {
+    expect(eloKanAendres([], NU)).toBe(true);
+    for (const k of [FOERSTE, new Date(FOERSTE), new Date(FOERSTE).toISOString(), { seconds: FOERSTE / 1000 }]) {
+      expect(eloKanAendres([{ kickoff: k }], NU), String(k)).toBe(true);
+    }
+  });
+
+  it('undtagelsen gælder KUN elo: en forsvundet kortkode eller et nyt hold afvises stadig', () => {
+    const v = teamsVagt(teamsPlan([{ ...rfc, elo: 1500, short: 'RAN' }], [{ ...rfc, short: 'RFC' }]), { kampe: [], nowMs: NU });
+    expect(v.ok).toBe(false);
+    expect(v.grunde).toHaveLength(1);
+    expect(v.grunde[0]).toMatch(/delbare hold-links/);
+    expect(v.eloTilladt).toBe(true);
+    expect(teamsVagt(teamsPlan([rfc, { name: 'Vejle Boldklub' }], [rfc]), { kampe: [], nowMs: NU }).ok).toBe(false);
+  });
+
+  it('uden elo-ændring er eloTilladt false (intet at tillade)', () => {
+    expect(teamsVagt(teamsPlan([{ ...rfc, color: '#000' }], [rfc]), { kampe: [], nowMs: NU }).eloTilladt).toBe(false);
   });
 });
 

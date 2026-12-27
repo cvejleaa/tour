@@ -104,3 +104,24 @@ describe('indgange til holdsiden', () => {
     expect(screen.queryByRole('link', { name: /Kortkode/ })).not.toBeInTheDocument();
   });
 });
+
+// PL-FORÅRET: Elo-fanen siger, at ratingen starter fra efterårets slutrating
+// (saesonDel 'foraar') — samme ord som guiden og hjælpesiden. Efteråret og
+// Superligaen: «kalibrerede sæson-startværdier» som før.
+describe('Elo-fanens forklaring pr. halvdel af sæsonen', () => {
+  it('foråret: efterårets slutrating — ikke de kalibrerede startværdier', () => {
+    vis(<EloTable game={{ id: 'sl', saesonDel: 'foraar', teams: TEAMS, eloHistory: [] }} />);
+    const t = document.body.textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('Ratingen starter fra efterårets slutrating — foråret fortsætter, hvor efteråret slap.');
+    expect(t).not.toContain('kalibrerede');
+  });
+  it('efteråret og uden felt: som før', () => {
+    for (const saesonDel of ['efteraar', undefined]) {
+      const { unmount } = vis(<EloTable game={{ id: 'sl', saesonDel, teams: TEAMS, eloHistory: [] }} />);
+      const t = document.body.textContent.replace(/\s+/g, ' ');
+      expect(t).toContain('Ratingen starter fra de kalibrerede sæson-startværdier.');
+      expect(t).not.toContain('slutrating');
+      unmount();
+    }
+  });
+});

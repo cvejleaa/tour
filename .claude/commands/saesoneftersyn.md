@@ -54,7 +54,8 @@ Release Manager ser deployet — ikke ugerne efter. Undersøg:
 - **Forældede totaler**: står spillernes gemte point stadig, som en
   genberegning forfra giver? Kør Actions → «Genscor bets efter regelændring»
   som **tør-kørsel** (feltet `skriv` tomt) for hvert kampspil med tips —
-  `superliga2627`, `pl2627-efteraar` og `hvm2027`, når det er i gang — og læs
+  `superliga2627`, `pl2627-efteraar`, `pl2627-foraar` og `hvm2027`, når de er
+  i gang — og læs
   trinnet «Verificér totaler»: blokken **FORÆLDET PR. RUNDE** skal sige
   «ingen». Står der spillere, er der en genberegning, ingen trigger har lavet
   (combi-hullet, task #14, var en sådan; en kickoff-flytning, der flytter en

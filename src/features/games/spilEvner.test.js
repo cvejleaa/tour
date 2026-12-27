@@ -78,7 +78,8 @@ describe('harLiveStilling', () => {
     expect(harLiveStilling(null)).toBe(false);
   });
   it('præcis Superligaen, PL og dame-EM i games.mjs', () => {
-    expect(GAMES.filter((g) => harLiveStilling(g)).map((g) => g.id).sort()).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
+    // UDVIDET BEVIDST 27/12 2026: PL-foråret (samme pulselive-feed).
+    expect(GAMES.filter((g) => harLiveStilling(g)).map((g) => g.id).sort()).toEqual(['hem2026-damer', 'pl2627-efteraar', 'pl2627-foraar', 'superliga2627']);
   });
 });
 
@@ -176,6 +177,9 @@ describe('harKampdetaljer', () => {
   it('er sand for spillene med livescore-kortlægning', () => {
     expect(harKampdetaljer({ id: 'superliga2627' })).toBe(true);
     expect(harKampdetaljer({ id: 'pl2627-efteraar' })).toBe(true);
+    // UDVIDET BEVIDST 27/12 2026: PL-foråret har livescore-kortlægningen
+    // (SYNCED_GAMES) — samme feed som efteråret.
+    expect(harKampdetaljer({ id: 'pl2627-foraar' })).toBe(true);
   });
 
   it('gates på SPILLET, ikke på provideren', () => {
@@ -238,13 +242,16 @@ describe('spejling mod scripts/games.mjs', () => {
   // VENDT BEVIDST 3/12 2026: dame-EM har fået Highlightly.
   it('Superligaen, PL og dame-EM har resultat-synk (og dermed ⬇️-knappen)', () => {
     const med = GAMES.filter((g) => harResultatSynk(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
+    // UDVIDET BEVIDST 27/12 2026: PL-foråret.
+    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'pl2627-foraar', 'superliga2627']);
   });
 
   // VENDT BEVIDST 6/12 2026: dame-EM har fået kickoff-synk fra EHF.
   it('Superligaen, PL og dame-EM har kickoff-synk (og dermed 🗓️-knappen + Drift-kort)', () => {
     const med = GAMES.filter((g) => harKickoffSynk(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'superliga2627']);
+    // UDVIDET BEVIDST 27/12 2026: PL-foråret — 🗓️-knappen er SELVE vejen til
+    // forårets kamptider (seedKickoffs må ikke bruges, docs/drift.md).
+    expect(med).toEqual(['hem2026-damer', 'pl2627-efteraar', 'pl2627-foraar', 'superliga2627']);
   });
 
   // ...men INGEN af de øvrige kilde-evner: EHF-provideren har ingen xG, og
@@ -269,7 +276,8 @@ describe('spejling mod scripts/games.mjs', () => {
     // hentFaerdige, så de tre allowlister kan lovligt divergere. Netop derfor
     // skal hver af dem tages stilling til i den PR, der ændrer dem.
     const med = GAMES.filter((g) => harXg(g)).map((g) => g.id).sort();
-    expect(med).toEqual(['pl2627-efteraar', 'superliga2627']);
+    // UDVIDET BEVIDST 27/12 2026: PL-foråret.
+    expect(med).toEqual(['pl2627-efteraar', 'pl2627-foraar', 'superliga2627']);
   });
 
   // FRAVÆRS-ASSERTION MED VILJE (D6). Håndbold-VM har endnu ingen kilde
