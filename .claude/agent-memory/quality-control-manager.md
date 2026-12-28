@@ -189,6 +189,16 @@ PR-teksten, ikke her.
   `overflow-x:auto` alene er ikke nok: uden `min-width` klemmes tekstkolonnen
   til ~70 px og rækken bliver skærmhøj — mål også rækkehøjden.
 
+- **En knap, der kun UDFYLDER en formular, må ikke bære send-knappens verbum**
+  («📨 Inviter …», statuslinjen «34 inviteres»): ejeren tror, det er sendt.
+  Navngiv den som forberedelse, eller læg send-trinnet i samme kort.
+- **En NY mailtekst-variant, ingen flade kan forhåndsvise, ses første gang af
+  modtagerne.** «Send en prøve til mig selv» er MVP, ikke valgfri — og en
+  verifikation af den GAMLE variant beviser intet om den nye.
+- **En plan til et tidskritisk udsendelse skal skrive fristen ind** (første
+  kickoff) og regne udrulnings-cyklerne baglæns fra den; to sekventielle PR'er
+  à fire roller er dage, ikke timer.
+
 ## Gates, evner og proxier
 
 - **Indføres en delt evne-helper for en ny variant, så grep den GAMLE

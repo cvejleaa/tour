@@ -137,8 +137,16 @@ function card({ kicker, title, body, rows, img, imgAlt, imgWidth = 430 }) {
  */
 const GAME_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 function invitationsFejl({ template, joinLink, gameId, appUrl = 'https://tip.vejleaa.dk' } = {}) {
-  if (!String(joinLink || '').startsWith(`${appUrl}/`)) {
+  const link = String(joinLink || '');
+  if (!link.startsWith(`${appUrl}/`)) {
     return 'Skabelonen kræver et tilmeldingslink på tip.vejleaa.dk.';
+  }
+  // Teksten i den gule blok følger LINKET (tilmeldingsArt). Et link, der
+  // hverken er en liga-tilmelding eller et spil, har ingen sand tekst — så
+  // det afvises her i stedet for at få liga-løftet som standard.
+  const art = tilmeldingsArt(link, appUrl);
+  if (art === null) {
+    return 'Linket skal være en liga-tilmelding (/tilmeld) eller et spil (/spil/…).';
   }
   if (template === 'invitation' && !gameId) {
     return 'Invitationen kræver et valgt spil (gameId).';
@@ -146,6 +154,32 @@ function invitationsFejl({ template, joinLink, gameId, appUrl = 'https://tip.vej
   if (gameId && !GAME_ID_RE.test(String(gameId))) {
     return 'Ugyldigt spil-id til invitationen.';
   }
+  // Et SPIL-link er bundet til invitationens spil: en mail om PL-foråret
+  // (profil, første kamp, liga-løfte) må ikke have en knap, der åbner et
+  // andet spil. Gælder også den gamle 'superliga'-vej uden gameId — dér er
+  // der intet spil at binde til, så linket afvises.
+  if (art === 'spil') {
+    if (!gameId) return 'Et spil-link kræver et valgt spil (gameId).';
+    if (link !== `${appUrl}/spil/${encodeURIComponent(String(gameId))}`) {
+      return 'Linket peger på et andet spil end invitationen.';
+    }
+  }
+  return null;
+}
+
+/**
+ * HVAD GØR KNAPPEN? Afgøres af LINKET selv — ikke af et flag ved siden af —
+ * så den gule bloks tekst og knappens mål ikke kan skilles ad:
+ *  - 'liga': /tilmeld… (liga-tilmeldingen: opretter, godkender, melder ind)
+ *  - 'spil': /spil/{id} (åbner spillet; modtageren trykker selv Deltag)
+ *  - null:   alt andet (afvises af invitationsFejl)
+ * REN funktion.
+ */
+function tilmeldingsArt(joinLink, appUrl = 'https://tip.vejleaa.dk') {
+  const link = String(joinLink || '');
+  if (link.startsWith(`${appUrl}/spil/`)) return 'spil';
+  const rest = link.startsWith(`${appUrl}/tilmeld`) ? link.slice(`${appUrl}/tilmeld`.length) : null;
+  if (rest !== null && (rest === '' || /^[/?#]/.test(rest))) return 'liga';
   return null;
 }
 
@@ -353,20 +387,43 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
 }
 
 /**
+ * Den gule blok, når knappen er et SPIL-link. Modtageren har allerede en
+ * bruger (hun var med i det forrige spil), men er IKKE med i det nye af sig
+ * selv: liga-kopien melder ingen ind i spillet. Derfor siger teksten det
+ * direkte, og hvad hun skal gøre — «tryk Deltag ved {spil}» er sandt ad
+ * begge veje: Deltag-kortet på spillets side, og spiloversigten efter login.
+ * Intet «ét klik», intet «opretter dig», ingen liga (QC + Spilfører 28/12).
+ * Med liga-kopien (ligaTekst) en sand, betinget opfordring: en valgt liga
+ * venter kun på, at dens ejer er med.
+ */
+function gulSpilTekst({ emoji, spilNavn, ligaTekst }) {
+  const rusk = ligaTekst
+    ? ' Er din liga fra efter&aring;ret valgt, venter den kun p&aring;, at ligaens ejer ogs&aring; melder sig til &mdash; s&aring; rusk i ejeren.'
+    : '';
+  return `<div style="font-family:${FONT};font-size:22px;font-weight:bold;color:#12211b;">Din plads venter &mdash; tryk Deltag ${emoji}</div>
+    <div style="font-family:${FONT};font-size:15px;line-height:22px;color:#3a3200;font-weight:bold;padding:8px 0 18px 0;">Det er et nyt spil, s&aring; du er f&oslash;rst med, n&aring;r du selv melder dig til. Knappen &aring;bner tip.vejleaa.dk: log ind, hvis du bliver bedt om det, og tryk <b>Deltag</b> ved <b>${esc(spilNavn)}</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden.${rusk}</div>`;
+}
+
+/**
  * Byg hele invitationen for et spil.
  * @param {object} opts
  * @param {object} [opts.liga]     Profil fra ligaProfil() — udeladt = Superligaen
  * @param {string} opts.intro      Admins egen tekst (ren tekst; escapes — typisk med tilbageblik/top 5)
- * @param {string} opts.joinLink   Ligaens /tilmeld-link (knappen i den gule blok)
- * @param {string} [opts.leagueName]  Ligaens navn (nævnes i den gule blok)
+ * @param {string} opts.joinLink   Ligaens /tilmeld-link ELLER spillets /spil/{id}-link — linket afgør den gule bloks tekst (tilmeldingsArt)
+ * @param {string} [opts.leagueName]  Ligaens navn (nævnes i den gule blok; ignoreres ved et spil-link)
+ * @param {string} [opts.spilNavn] Spillets navn (nævnes i den gule blok ved et spil-link; ellers profilens navn)
  * @param {string} [opts.appUrl]   Basis-URL (default tip.vejleaa.dk) — også til skærmbillederne
  * @returns {string} komplet HTML-dokument til e-mail
  */
-function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://tip.vejleaa.dk' } = {}) {
+function invitationsHtml({ liga, intro, joinLink, leagueName, spilNavn, appUrl = 'https://tip.vejleaa.dk' } = {}) {
   const l = liga || ligaProfil(null);
   // Ligaens tekster, med turneringens oveni, hvor profilen har dem.
   const t = { ...LIGA_TEKST, ...(l.tekst || {}) };
   const cta = joinLink || appUrl;
+  // Et SPIL-link (/spil/{id}) åbner spillet — det opretter, godkender og
+  // melder ingen ind. Så må den gule blok heller ikke sige det, og liganavnet
+  // (klientens fallback var «Liga uden navn») bruges slet ikke.
+  const spilLink = tilmeldingsArt(cta, appUrl) === 'spil';
   const league = leagueName ? esc(leagueName) : 'vores liga';
   const introHtml = esc(intro || '').replace(/\r\n|\r|\n/g, '<br>');
   // En RUNDE-pulje ("hvem når semifinalerne?"): et hold NÅR semifinalerne,
@@ -433,11 +490,11 @@ function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://
   })}
 
   <tr><td bgcolor="#f7d417" style="background:#f7d417;padding:28px 26px;text-align:center;">
-    <div style="font-family:${FONT};font-size:22px;font-weight:bold;color:#12211b;">&Eacute;t klik &mdash; s&aring; er du med ${t.emoji}</div>
-    <div style="font-family:${FONT};font-size:15px;line-height:22px;color:#3a3200;font-weight:bold;padding:8px 0 18px 0;">Knappen opretter dig, godkender dig og melder dig ind i <b>${league}</b> automatisk. Intet at taste, ingen ventetid.</div>
+    ${spilLink ? gulSpilTekst({ emoji: t.emoji, spilNavn: spilNavn || l.navn, ligaTekst: !!l.ligaTekst }) : `<div style="font-family:${FONT};font-size:22px;font-weight:bold;color:#12211b;">&Eacute;t klik &mdash; s&aring; er du med ${t.emoji}</div>
+    <div style="font-family:${FONT};font-size:15px;line-height:22px;color:#3a3200;font-weight:bold;padding:8px 0 18px 0;">Knappen opretter dig, godkender dig og melder dig ind i <b>${league}</b> automatisk. Intet at taste, ingen ventetid.</div>`}
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
       <td bgcolor="#0b6e4f" style="background:#0b6e4f;border-radius:10px;">
-        <a href="${esc(cta)}" style="font-family:${FONT};display:inline-block;padding:14px 30px;color:#ffffff;font-size:17px;font-weight:bold;text-decoration:none;">V&aelig;r med nu &rarr;</a>
+        <a href="${esc(cta)}" style="font-family:${FONT};display:inline-block;padding:14px 30px;color:#ffffff;font-size:17px;font-weight:bold;text-decoration:none;">${spilLink ? '&Aring;bn spillet' : 'V&aelig;r med nu'} &rarr;</a>
       </td>
     </tr></table>
     <div style="font-family:${FONT};font-size:12px;color:#5a4b00;padding:12px 0 0 0;word-break:break-all;">Virker knappen ikke? Kopi&eacute;r linket: ${esc(cta)}</div>
@@ -453,4 +510,4 @@ function invitationsHtml({ liga, intro, joinLink, leagueName, appUrl = 'https://
 </body></html>`;
 }
 
-module.exports = { invitationsHtml, ligaProfil, invitationsFejl, LIGA_TEKST, turneringsTekst };
+module.exports = { invitationsHtml, ligaProfil, invitationsFejl, tilmeldingsArt, LIGA_TEKST, turneringsTekst };

@@ -608,11 +608,14 @@ export async function callSendThankYouEmails({ dryRun = true } = {}) {
 /**
  * Kald Cloud Function 'sendBroadcastEmail' — send en fritekst-besked til en
  * liste af modtagere (fx invitationer).
+ * Timeout matcher serverens timeoutSeconds: 300 — mailene sendes én ad gangen,
+ * og en invitation til et helt spils deltagere må ikke ende som en timeout
+ * midt i listen (uden sent/failed, så ingen ved, hvem der fik den).
  * @param {{subject:string, body:string, recipients:string[]}} payload
  */
 export async function callSendBroadcastEmail(payload) {
   try {
-    const fn = httpsCallable(functions, 'sendBroadcastEmail');
+    const fn = httpsCallable(functions, 'sendBroadcastEmail', { timeout: 300000 });
     const result = await fn(payload);
     return { ok: true, data: result.data };
   } catch (err) {

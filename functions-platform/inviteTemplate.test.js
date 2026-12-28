@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { HAANDBOLD_SPIL, TEST_FASER } from '../src/test/faseKalender.js';
 
 const require = createRequire(import.meta.url);
-const { invitationsHtml, ligaProfil, invitationsFejl } = require('./inviteTemplate.js');
+const { invitationsHtml, ligaProfil, invitationsFejl, tilmeldingsArt } = require('./inviteTemplate.js');
 
 // Bagudkompatibilitet: uden liga-profil er mailen Superligaens (gamle
 // klienter sender intet gameId).
@@ -542,5 +542,125 @@ describe('invitationen — PL-foråret (saesonDel)', async () => {
     expect(efteraar.saesonDel).toBe('efteraar');
     expect(ligaProfil(efteraar).overskrift).toBe('Ny liga, blanke tavler');
     expect(h(html)).not.toBe('95a7600473e121268d336a6de0cc4f052cdf2cd78f662b700f7e15e6e9f056f4');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SPIL-LINKET (28/12): «Inviter deltagerne fra efteråret til foråret» sender
+// et link til SPILLET (/spil/{id}), ikke til en liga. Den gule blok sagde
+// «Knappen opretter dig, godkender dig og melder dig ind i {liga}
+// automatisk» — falsk for et spil-link, og klienten sendte «Liga uden navn»
+// som fallback. TEKSTEN FØLGER LINKET (tilmeldingsArt), så de ikke kan
+// skilles ad, og linket er bundet til invitationens spil (invitationsFejl).
+// ---------------------------------------------------------------------------
+describe('tilmeldingsArt — linket afgør, hvad knappen gør', () => {
+  const A = 'https://tip.vejleaa.dk';
+  it('spil-link, liga-link eller ingen af delene', () => {
+    expect(tilmeldingsArt(`${A}/spil/pl2627-foraar`, A)).toBe('spil');
+    expect(tilmeldingsArt(`${A}/tilmeld?spil=pl2627-foraar&kode=ABC123`, A)).toBe('liga');
+    expect(tilmeldingsArt(`${A}/tilmeld/superliga-2026/ABC123`, A)).toBe('liga');
+    expect(tilmeldingsArt(`${A}/tilmeld`, A)).toBe('liga');
+    // Hverken-eller: ingen sand tekst at vise → null (afvises af vagten).
+    for (const x of [`${A}/spil`, `${A}/spil?x=1`, `${A}/tilmeldx`, `${A}/admin`, `${A}/`, '', null, `${A}.evil.dk/spil/x`]) {
+      expect(tilmeldingsArt(x, A)).toBeNull();
+    }
+  });
+});
+
+describe('invitationsHtml — SPIL-link: den gule blok lover kun, hvad linket gør', async () => {
+  const { GAMES } = await import('../scripts/games.mjs');
+  const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+  const NU = Date.UTC(2026, 11, 28, 12, 0);
+  const KICKOFF = Date.UTC(2027, 0, 1, 20, 0);
+  const l = ligaProfil(foraar, NU, { foersteKickoffMs: KICKOFF });
+  const SPIL_LINK = 'https://tip.vejleaa.dk/spil/pl2627-foraar';
+  // leagueName 'Liga uden navn' sendes med VED VILJE: det var klientens
+  // fallback, og det må ikke slippe ud i en spil-invitation.
+  const html = invitationsHtml({ liga: l, intro: 'Hej', joinLink: SPIL_LINK, leagueName: 'Liga uden navn', spilNavn: 'Premier League 2026/27 — forår' });
+  const gul = html.slice(html.indexOf('<tr><td bgcolor="#f7d417"'), html.indexOf('</td></tr>', html.indexOf('<tr><td bgcolor="#f7d417"')));
+
+  it('siger direkte, at modtageren IKKE er med af sig selv — og hvad hun skal gøre', () => {
+    expect(gul).toContain('>Din plads venter &mdash; tryk Deltag &#9917;</div>');
+    expect(gul).toContain('>Det er et nyt spil, s&aring; du er f&oslash;rst med, n&aring;r du selv melder dig til. Knappen &aring;bner tip.vejleaa.dk: log ind, hvis du bliver bedt om det, og tryk <b>Deltag</b> ved <b>Premier League 2026/27 — forår</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden. Er din liga fra efter&aring;ret valgt, venter den kun p&aring;, at ligaens ejer ogs&aring; melder sig til &mdash; s&aring; rusk i ejeren.</div>');
+    expect(gul).toContain(`href="${SPIL_LINK}"`);
+    expect(gul).toContain('>&Aring;bn spillet &rarr;</a>');
+    expect(gul).toContain(`Kopi&eacute;r linket: ${SPIL_LINK}`);
+  });
+
+  it('det, der IKKE må stå: ét klik, opretter/godkender/melder ind, liganavnet', () => {
+    for (const ikke of ['&Eacute;t klik', 'opretter dig', 'godkender dig', 'melder dig ind i', 'Liga uden navn', 'vores liga', 'V&aelig;r med nu', 'automatisk']) {
+      expect(gul).not.toContain(ikke);
+    }
+    expect(html).not.toContain('Liga uden navn');
+  });
+
+  it('uden liga-kopien (ingen forgaenger) står opfordringen om ligaen IKKE', () => {
+    const { forgaenger, ...uden } = foraar;
+    expect(forgaenger).toBe('pl2627-efteraar');
+    const h = invitationsHtml({ liga: ligaProfil(uden, NU), intro: 'x', joinLink: SPIL_LINK, spilNavn: 'PL forår' });
+    expect(h).toContain('tryk <b>Deltag</b> ved <b>PL forår</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden.</div>');
+    expect(h).not.toContain('rusk');
+  });
+
+  it('spillets navn escapes — og mangler det, står profilens navn', () => {
+    const slem = invitationsHtml({ liga: l, intro: 'x', joinLink: SPIL_LINK, spilNavn: '<img src=x>' });
+    expect(slem).toContain('ved <b>&lt;img src=x&gt;</b>');
+    expect(slem).not.toContain('<img src=x>');
+    const udenNavn = invitationsHtml({ liga: l, intro: 'x', joinLink: SPIL_LINK });
+    expect(udenNavn).toContain('ved <b>Premier League</b>.');
+  });
+
+  // LIGA-linket er uændret byte for byte — også med spilNavn sendt med, og
+  // også for foråret. Den gule blok står ordret; Superligaens hele mail som
+  // hash (beregnet på koden FØR ændringen, 72e2a09).
+  it('liga-linket: den gule blok er byte for byte den gamle', () => {
+    const liga = invitationsHtml({ liga: l, intro: 'x', joinLink: 'https://tip.vejleaa.dk/tilmeld?spil=pl2627-foraar&kode=ABC123', leagueName: 'Familien', spilNavn: 'PL forår' });
+    const g = liga.slice(liga.indexOf('<tr><td bgcolor="#f7d417"'), liga.indexOf('</td></tr>', liga.indexOf('<tr><td bgcolor="#f7d417"')));
+    expect(g).toBe(`<tr><td bgcolor="#f7d417" style="background:#f7d417;padding:28px 26px;text-align:center;">
+    <div style="font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:22px;font-weight:bold;color:#12211b;">&Eacute;t klik &mdash; s&aring; er du med &#9917;</div>
+    <div style="font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:15px;line-height:22px;color:#3a3200;font-weight:bold;padding:8px 0 18px 0;">Knappen opretter dig, godkender dig og melder dig ind i <b>Familien</b> automatisk. Intet at taste, ingen ventetid.</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
+      <td bgcolor="#0b6e4f" style="background:#0b6e4f;border-radius:10px;">
+        <a href="https://tip.vejleaa.dk/tilmeld?spil=pl2627-foraar&amp;kode=ABC123" style="font-family:Arial,Helvetica,'Segoe UI',sans-serif;display:inline-block;padding:14px 30px;color:#ffffff;font-size:17px;font-weight:bold;text-decoration:none;">V&aelig;r med nu &rarr;</a>
+      </td>
+    </tr></table>
+    <div style="font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:12px;color:#5a4b00;padding:12px 0 0 0;word-break:break-all;">Virker knappen ikke? Kopi&eacute;r linket: https://tip.vejleaa.dk/tilmeld?spil=pl2627-foraar&amp;kode=ABC123</div>
+  `);
+    const h = (x) => createHash('sha256').update(x).digest('hex');
+    expect(h(invitationsHtml({ intro: 'Hej\nalle', joinLink: 'https://tip.vejleaa.dk/tilmeld/superliga-2026/ABC123', leagueName: 'Kontorligaen' })))
+      .toBe('e593f507f2c9a423efbf597e760739c52087029205485c22318b58a4c6a22801');
+  });
+});
+
+describe('invitationsFejl — et spil-link er bundet til invitationens spil', () => {
+  const A = 'https://tip.vejleaa.dk';
+  const ok = { template: 'invitation', joinLink: `${A}/spil/pl2627-foraar`, gameId: 'pl2627-foraar' };
+
+  it('godkender præcis spillets eget link', () => {
+    expect(invitationsFejl(ok)).toBeNull();
+  });
+
+  it('afviser et link til et ANDET spil, et tomt spil og en sti-omvej', () => {
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/spil/superliga2627` })).toBe('Linket peger på et andet spil end invitationen.');
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/spil/` })).toBe('Linket peger på et andet spil end invitationen.');
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/spil/pl2627-foraar/../x` })).toBe('Linket peger på et andet spil end invitationen.');
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/spil/pl2627-foraar/` })).toBe('Linket peger på et andet spil end invitationen.');
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/spil/pl2627-foraar?x=1` })).toBe('Linket peger på et andet spil end invitationen.');
+  });
+
+  // En gammel klient kan sende 'superliga' UDEN gameId — så må spil-
+  // bindingen ikke springes over, fordi gameId mangler (QC bør).
+  it("'superliga' uden gameId + spil-link → fejl (bindingen springes ikke over)", () => {
+    expect(invitationsFejl({ template: 'superliga', joinLink: `${A}/spil/superliga2627`, gameId: '' })).toBe('Et spil-link kræver et valgt spil (gameId).');
+    // … men den gamle vej med et liga-link virker som før.
+    expect(invitationsFejl({ template: 'superliga', joinLink: `${A}/tilmeld/superliga-2026/ABC123`, gameId: '' })).toBeNull();
+  });
+
+  it('et link, der hverken er liga-tilmelding eller spil, afvises (ingen sand tekst at vise)', () => {
+    for (const x of [`${A}/spil`, `${A}/admin`, `${A}/tilmeldx`, `${A}/`]) {
+      expect(invitationsFejl({ ...ok, joinLink: x })).toBe('Linket skal være en liga-tilmelding (/tilmeld) eller et spil (/spil/…).');
+    }
+    // De liga-links, gamle og nye klienter sender, går igennem som før.
+    expect(invitationsFejl({ ...ok, joinLink: `${A}/tilmeld?spil=pl2627-foraar&kode=ABC123` })).toBeNull();
   });
 });
