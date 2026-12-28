@@ -115,6 +115,13 @@ bindende:
      rettes i indbakkerne. Send den derfor først, når functions med valget er
      udrullet, og helst først når du har valgt ligaerne i trin 7. Så passer
      løftet, fra den første spiller melder sig til.
+   - **Invitationen skal ud senest 30/12, gerne 29/12** (trin 8). Første kamp
+     er nytårsdag kl. 21.00. Man kan melde sig til efter første runde, men
+     linjen «Første kamp: …» forsvinder af sig selv, når kampen er spillet,
+     og den, der kommer til efter runde 19, starter bagud. Når kortet ikke
+     nås: send en ren tekstmail via det eksisterende flow (efteråret valgt,
+     «🎯 Indsæt deltagerne», linket `https://tip.vejleaa.dk/spil/pl2627-foraar`
+     i teksten).
 
 1. **Opret spillet** (Actions → `seedGames`). Tør-kørslen viser `opret
    pl2627-foraar` — og `opdater pl2627-efteraar`, fordi efteråret samtidig
@@ -238,6 +245,59 @@ bindende:
      medlem sig til i præcis det øjeblik, ejerens egen tilmelding er ved at
      oprette kopien, kan hun blive sprunget over uden alarm; tør-kørslen
      viser hende, og den våde kørsel melder hende ind.
+8. **Send invitationen til efterårets deltagere** (Admin → 📣 Send mail →
+   kortet øverst **📨 Inviter deltagerne fra Premier League 2026/27 —
+   efterår til … forår**). Forudsætninger: functions med spil-linket er
+   udrullet FØR hosting med kortet (ellers lover mailen «melder dig ind i
+   Liga uden navn» — se *Spil-link i invitationen* nedenfor), kamptiderne er
+   synket (trin 3), ligaerne er valgt (trin 7), og foråret er synligt
+   (**Vis spillet**; ellers er kortets knap låst med begrundelsen).
+   - **📝 Gør invitationen klar** udfylder formularen: spillet, invitations-
+     skabelonen, et link til spillet (`/spil/pl2627-foraar`, ingen liga) og
+     modtagerne. Emne og intro udfyldes kun, hvis de er tomme. **Intet er
+     sendt** — det står i kortet.
+   - **Modtagerne** er efterårets aktive deltagere MINUS dem, der allerede er
+     med i foråret, dem, der har forladt foråret, dem, der ikke er godkendt,
+     og dem uden en gyldig e-mail (en kontakt med flere adresser i ét felt
+     tæller som ugyldig — ellers blev én person til flere modtagere). Dem med **Påmindelser: Fra** (`emailOptOut`) er
+     også ude som standard — kortet viser dem med navn, og **Tag dem med
+     alligevel** tager dem med. Alle udeladelser står med navn.
+   - **✉️ Send en prøve til mig** sender præcis samme mail til din egen
+     adresse (emnet får «[Prøve]»). Læs den — især den gule blok — FØR du
+     trykker **📨 Send invitationen til N**. Bekræftelsen nævner spillet,
+     antallet, linket og hvor mange der allerede er med. En mail kan ikke
+     kaldes tilbage. Prøven til dig selv åbner spillet og ikke «Deltag», hvis
+     du selv er med i foråret — det er rigtigt. Fejler prøven hos SMTP, står
+     der «Fejl:», ikke ✓.
+   - Svaret viser «Sendt til N/M» og de **fejlede adresser** ved navn (✓ kun,
+     når alle gik igennem; ⚠ ved nogle fejlede; «Fejl:» ved 0 sendt). Hver
+     mail står i ✉️ Mail-log (type Besked) med status. Kortets statuslinje
+     skifter til «Invitationen er sendt til N/M», og send-knappen forsvinder.
+     Fejlede selve kaldet (fx en timeout), siger kortet, at nogle kan have
+     fået mailen — se ✉️ Mail-log, før du sender igen.
+   - Slår du skabelonen fra efter klikket, forsvinder kortets send-knap: uden
+     skabelon er der intet link i mailen.
+   - **Et nyt klik i morgen** rammer kun dem, der stadig ikke er med — det er
+     en påmindelse, ikke en dublet. Intet husker, hvem der fik den første;
+     ✉️ Mail-log viser det. Send højst én påmindelse. Er invitationen allerede
+     sendt, mens fanen har været åben (også hvis du har skiftet spil i
+     mellemtiden), spørger knappen først, og kortet bliver ved med at vise
+     udfaldet. En genindlæsning glemmer det — så er ✉️ Mail-log den eneste
+     hukommelse. Kun invitationen tæller: et regelbrev sendt til samme kreds
+     gør ikke kortet «sendt».
+
+### Spil-link i invitationen (`/spil/{id}`)
+
+Invitations-skabelonens gule blok følger LINKET (`tilmeldingsArt` i
+`functions-platform/inviteTemplate.js`): et `/tilmeld`-link får liga-teksten
+(«opretter dig, godkender dig og melder dig ind i {liga}»), et `/spil/{id}`-
+link får «Din plads venter — tryk Deltag» og nævner ingen liga. Serveren
+afviser et spil-link, der ikke er præcis invitationens spil, og et link, der
+hverken er `/tilmeld` eller `/spil/{id}`. **Functions skal derfor udrulles
+før en klient, der sender spil-links**: den gamle server godkendte ethvert
+link på domænet og ville sende liga-teksten med «Liga uden navn».
+`sendBroadcastEmail` har `timeoutSeconds: 300` (klienten 300000 ms), fordi
+mailene sendes én ad gangen.
 
 ## Seed et nyt fodbold-spil
 

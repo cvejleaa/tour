@@ -419,3 +419,26 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
   + inviteTemplate.js:286. Runde-Botten lover bevidst intet (gameRecap.js:255).
 - GameScheduleTab har INGEN spil-vælger — én GameRow pr. spil (:1111-1113).
   "Spil-tidsplan, X valgt" i docs er forkert; sig "i X's række".
+
+## Send mail / invitationer (fundet ved "forårs-invitation", dec 2026)
+- `sendBroadcastEmail` (functions-platform/index.js:1721-1802) returnerer `{success,sent,failed}` —
+  INGEN `total`, men BroadcastTab.jsx:292 viser `${d.sent}/${d.total}` → "34/undefined" i prod.
+  BroadcastTab.test.jsx:6 mocker et `total`, serveren ikke sender (mock opfinder kontrakt).
+- Ingen timeoutSeconds på sendBroadcastEmail (:1722) — sekventiel SMTP, max 300 modtagere (:1745).
+- Skabelonens gule blok (inviteTemplate.js:436-437) lover "opretter dig, godkender dig og melder dig
+  ind i {liga}" — falsk for alt andet end et /tilmeld?kode-link. `invitationsFejl` (:139) godkender
+  ENHVER sti under domænet → en ny link-art kræver server FØR klient (gammel server fejler ikke lukket).
+- Ingen forhåndsvisning af skabelon-mails: `richEnabled` (BroadcastTab.jsx:198) kun for ren tekst.
+- Spil-link uden kode: `/tilmeld` uden kode fejler (JoinPage.jsx:40). `/spil/:gameId` (App.jsx:69)
+  → GamePage.jsx:138-165 "Deltag"-kort + ligaKopiDeltagTekst. ProtectedRoute husker IKKE mål →
+  efter login lander man på HOME_PATH '/spil' (LoginPage.jsx:31-39), hvor "Åbne spil" kræver
+  `joinable && status!==finished` (useGames.js:40).
+- `useGamePlayerUids` (src/features/games/useGamePlayerUids.js) filtrerer forladt fra (:38) og
+  starter med loading=false (:27) → første render = "0 deltagere, færdig". Eneste ægte forbruger:
+  BroadcastTab. Test-mocks returnerer samme liste for alle gameId (BroadcastTab.test.jsx:34) —
+  brug gameId-skelnende mock (BroadcastTabRegelbrev.test.jsx:29) til to-spils-logik.
+- `emailOptOut` (users) = eneste mail-fravalg; respekteres af reminders.js:112 og gamePuljeStatus
+  (index.js:2003), IKKE af broadcast. Intet afmeldingslink i nogen platform-mail.
+- `emailLog` (rules :444, admin-læst) er den eksisterende "hvem fik hvad"-hukommelse; `logEmail`
+  spreder entry (mailer.js:35) → meta-felter kræver kun at `sendEmail` sender dem videre.
+- deploy-platform.yml: hosting (:143) ALTID før functions (:275) → "server først" = separate PR'er.

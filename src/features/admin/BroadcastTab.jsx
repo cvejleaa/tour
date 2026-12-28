@@ -7,13 +7,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { callSendBroadcastEmail, callUploadBroadcastImage } from './adminActions';
 import { mailMarkdown } from '../../lib/mailMarkdown';
 import { fetchLegacyResults, applyLegacyResult } from './legacyResults';
-import { parseRecipients } from './broadcastUtils';
+import { parseRecipients, godkendtMedMail, invitationsEmne, invitationsIntro } from './broadcastUtils';
+import ForgaengerInvitation from './ForgaengerInvitation';
+import { harLigaKopi } from '../../lib/ligaKopi';
 import { useUsers } from './useUsers';
 import { useAllLeagues } from '../leagues/useAllLeagues';
 import { useGames } from '../games/useGames';
 import { useGameLeagues } from '../games/useGameLeagues';
 import { useGamePlayerUids } from '../games/useGamePlayerUids';
-import { joinLinkFor, gameJoinLinkFor } from '../leagues/joinLink';
+import { joinLinkFor, gameJoinLinkFor, gameLinkFor } from '../leagues/joinLink';
 import { LEAGUE_STATUS } from '../../lib/constants';
 import { PLATFORM_MODE } from '../../lib/platform';
 import { REGELBREV } from './regelbrev';
@@ -99,9 +101,13 @@ export default function BroadcastTab() {
     if (!next && body === TEMPLATE_INTRO) setBody(DEFAULT_BODY);
   }
 
-  const { users } = useUsers();
+  const {
+    users, loading: usersLoading, error: usersError, contactsLoading, contactsError,
+  } = useUsers();
+  // Samme prædikat som deltager-knapperne: godkendt OG én gyldig adresse
+  // (en kontakt med flere adresser i ét felt må ikke blive til flere modtagere).
   const approvedEmails = useMemo(
-    () => users.filter((u) => u.status === 'approved' && u.email).map((u) => u.email),
+    () => users.filter(godkendtMedMail).map((u) => u.email),
     [users],
   );
 
@@ -116,6 +122,18 @@ export default function BroadcastTab() {
   const [gameId, setGameId] = useState('');
   const { leagues: gameLeagues } = useGameLeagues(PLATFORM_MODE ? gameId : null);
   const [leagueId, setLeagueId] = useState('');
+  // 'spil': skabelonens knap er et link til SPILLET (/spil/{id}) uden liga —
+  // sat af invitationen til et spils forgængers deltagere. 'liga': som altid.
+  const [linkMode, setLinkMode] = useState('liga');
+  // Hvad invitations-kortet sidst skrev i modtagerfeltet (og for hvilket
+  // spil): så et nyt klik kan erstatte sin egen liste uden at spørge, men
+  // aldrig tavst overskrive noget, admin selv har skrevet.
+  const [udfyldt, setUdfyldt] = useState(null);
+  // Udfaldet af en afsendt invitation, pr. SPIL — adskilt fra udfyldningen,
+  // så et spilskift (der rydder udfyldningen) ikke glemmer, at invitationen
+  // allerede er sendt (TM på 3af89dc). Varer kun så længe fanen er åben;
+  // ✉️ Mail-log er den varige hukommelse.
+  const [udfaldPrSpil, setUdfaldPrSpil] = useState({});
 
   // Deltagerne i det valgte spil, oversat til mails via brugerlisten.
   // Spil-dokumenterne bærer kun uid'er; e-mail bor i userContacts og flettes
@@ -125,13 +143,34 @@ export default function BroadcastTab() {
   const gamePlayerEmails = useMemo(() => {
     const iSpillet = new Set(gamePlayerUids);
     return users
-      .filter((u) => iSpillet.has(u.id) && u.status === 'approved' && u.email)
+      .filter((u) => iSpillet.has(u.id) && godkendtMedMail(u))
       .map((u) => u.email);
   }, [users, gamePlayerUids]);
   const valgtSpil = useMemo(() => (games ?? []).find((g) => g.id === gameId), [games, gameId]);
 
-  // Nulstil ligavalget når spillet skifter.
-  const onGameChange = (id) => { setGameId(id); setLeagueId(''); };
+  // Nulstil ligavalget når spillet skifter — og spil-linket. Står kortets
+  // modtagerliste (forgængerens deltagere) stadig urørt i feltet, fjernes den:
+  // den hører til det spil, der blev skiftet VÆK fra.
+  const onGameChange = (id) => {
+    setGameId(id); setLeagueId(''); setLinkMode('liga');
+    if (udfyldt && recipientsText === udfyldt.tekst) {
+      setRecipientsText('');
+      setMsg(`Modtagerne fra invitationen til ${udfyldt.spilNavn} er fjernet, fordi spillet blev skiftet.`);
+    }
+    setUdfyldt(null);
+  };
+
+  // Spil med en FORGÆNGER (harLigaKopi — den delte helper, aldrig et spil-id)
+  // får et invitations-kort øverst. Forgængeren skal findes; et afsluttet
+  // spil inviterer ingen.
+  const forgaengerKort = useMemo(() => {
+    if (!PLATFORM_MODE) return [];
+    const alle = games ?? [];
+    return alle
+      .filter((g) => harLigaKopi(g) && g.status !== 'finished')
+      .map((g) => ({ spil: g, forgaenger: alle.find((x) => x.id === g.forgaenger) }))
+      .filter((x) => x.forgaenger);
+  }, [games]);
 
   const leagueOptions = useMemo(() => {
     if (PLATFORM_MODE) {
@@ -143,12 +182,14 @@ export default function BroadcastTab() {
   }, [topLeagues, gameLeagues]);
 
   const selectedLeague = leagueOptions.find((l) => l.id === leagueId) ?? null;
+  const spilLink = PLATFORM_MODE && linkMode === 'spil' && !!gameId && !selectedLeague;
   const joinLink = selectedLeague
     ? (PLATFORM_MODE ? gameJoinLinkFor(gameId, selectedLeague.code) : joinLinkFor(selectedLeague.code))
-    : '';
-  // Skabelonens gule knap SKAL pege på en liga; ren tekst kræver kun liga
-  // hvis [LINK] faktisk står i teksten.
-  const needsLeague = (useTemplate || body.includes(LINK_TOKEN)) && !selectedLeague;
+    : spilLink ? gameLinkFor(gameId) : '';
+  // Skabelonens gule knap SKAL pege et sted hen: en liga-tilmelding — eller,
+  // i spil-tilstand, spillet selv. Ren tekst kræver kun et link, hvis [LINK]
+  // faktisk står i teksten.
+  const needsLeague = (useTemplate || body.includes(LINK_TOKEN)) && !joinLink;
 
   // 🏁 Tilbageblik: top 5 fra de GAMLE spils ligaer (Tour/VM) — eksporteret af
   // export-legacy-leagues-workflowet. Kun platform.
@@ -173,6 +214,47 @@ export default function BroadcastTab() {
 
   const { valid, invalid } = useMemo(() => parseRecipients(recipientsText), [recipientsText]);
   const canSend = subject.trim() && body.trim() && valid.length > 0 && !busy && !needsLeague;
+  // En prøve til mig selv kræver emne og intro. Linket er givet: prøve-
+  // knappen findes kun i kortets afslutningstrin, dvs. med spil-linket sat
+  // (og serveren afviser en skabelon uden link — den er autoriteten).
+  const kanProeve = !!(subject.trim() && body.trim() && !busy);
+  // Kortets afslutningstrin gælder KUN invitationen, kortet selv har udfyldt:
+  // spil-link, samme spil — og skabelonen SLÅET TIL. Uden skabelonen ville
+  // «📨 Send invitationen» sende en ren tekstmail uden noget link (introen
+  // alene), fx efter «Indsæt regelbrevet» (QC + TM på 20cda8b).
+  const kortAktiv = spilLink && useTemplate && gameId === udfyldt?.spilId;
+
+  /**
+   * Invitations-kortet: udfyld HELE formularen for «deltagerne fra
+   * {forgænger} til {spil}». Modtagerfeltet ERSTATTES (en blanding med en
+   * gammel liste er ikke længere «forgængerens deltagere») — men står der
+   * noget, admin selv har skrevet, spørges der først. Emne og intro udfyldes
+   * kun, hvis de er tomme. Intet sendes.
+   */
+  function forberedForgaengerInvitation({ spil, forgaenger, kreds }) {
+    const tekst = kreds.emails.join('\n');
+    // Er invitationen allerede sendt (eller forsøgt) herfra, kan et nyt klik
+    // ramme de samme igen: de er inviteret, men ikke med i spillet endnu.
+    const tidligere = udfaldPrSpil[spil.id];
+    if (tidligere && !window.confirm(
+      `Invitationen til ${spil.name} er allerede ${tidligere.art === 'fejl' ? 'forsøgt sendt' : 'sendt'} herfra. `
+      + 'De, der ikke har meldt sig til endnu, får den igen. Se ✉️ Mail-log først. Gør den klar igen?',
+    )) return;
+    const egenListe = recipientsText.trim() && recipientsText !== udfyldt?.tekst;
+    const egne = parseRecipients(recipientsText).valid.length;
+    if (egenListe && !window.confirm(
+      `Modtagerfeltet har allerede ${egne} adresse${egne === 1 ? '' : 'r'}. `
+      + `Erstat dem med de ${kreds.emails.length} fra ${forgaenger.name}, der ikke er med i ${spil.name}?`,
+    )) return;
+    setGameId(spil.id); setLeagueId(''); setLinkMode('spil'); setUseTemplate(true);
+    if (!subject.trim()) setSubject(invitationsEmne(spil));
+    if (!body.trim()) setBody(invitationsIntro(spil, forgaenger));
+    setRecipientsText(tekst);
+    setUdfyldt({ spilId: spil.id, spilNavn: spil.name, tekst, alleredeMed: kreds.udeladt.alleredeMed.length });
+    // Et bevidst nyt forsøg (ja ovenfor): kortet starter forfra.
+    setUdfaldPrSpil((m) => { const rest = { ...m }; delete rest[spil.id]; return rest; });
+    setMsg('');
+  }
 
   /** Læg mails til listen uden dubletter — og uden at røre det, der står. */
   function addEmails(mails) {
@@ -265,31 +347,91 @@ export default function BroadcastTab() {
     }
   }
 
-  async function handleSend() {
-    if (!canSend) return;
-    if (!window.confirm(`Send beskeden til ${valid.length} modtager${valid.length === 1 ? '' : 'e'}?`)) return;
-    setBusy(true); setMsg('');
-    // Flet den valgte ligas tilmeldingslink ind hvor [LINK] står.
+  /** Samme payload til den rigtige afsendelse og til prøven. */
+  function byggePayload(recipients, emne) {
+    // Flet linket ind hvor [LINK] står.
     const finalBody = joinLink ? body.split(LINK_TOKEN).join(joinLink) : body;
-    const res = await callSendBroadcastEmail({
-      subject: subject.trim(),
+    return {
+      subject: emne.trim(),
       body: finalBody.trim(),
-      recipients: valid,
+      recipients,
       // Salgstale-skabelon: serveren bygger HTML'en med salgstale + gul
       // tilmeldingsblok; teksten ovenfor bliver mailens personlige intro.
       // gameId sendes med, så skabelonen følger SPILLET (liganavn, pulje-
       // kapitel, billeder) — uden det fik PL-invitationen Superligaens mail.
+      // Ved et SPIL-link sendes intet liganavn: der er ingen liga, og
+      // fallbacket «Liga uden navn» må ikke nå en mail.
       ...(useTemplate
         ? (PLATFORM_MODE
-          ? { template: 'invitation', gameId, joinLink, leagueName: selectedLeague?.name || 'Liga uden navn' }
+          ? { template: 'invitation', gameId, joinLink, ...(spilLink ? {} : { leagueName: selectedLeague?.name || 'Liga uden navn' }) }
           : { template: 'salespitch', joinLink, leagueName: selectedLeague?.name || 'Liga uden navn' })
         : {}),
-    });
+    };
+  }
+
+  /** Bekræftelsen siger, HVAD der sendes — i spil-tilstand spillet, antallet og linket. */
+  function bekraeftelse() {
+    const n = `${valid.length} modtager${valid.length === 1 ? '' : 'e'}`;
+    if (!(spilLink && useTemplate)) return `Send beskeden til ${n}?`;
+    const navn = valgtSpil?.name ?? gameId;
+    // Formularens egen send-knap er stadig aktiv efter kortets afsendelse —
+    // bekræftelsen må ikke lyde som første gang (QC på 3af89dc).
+    const allerede = udfaldPrSpil[gameId] ? `Invitationen til ${navn} er allerede sendt herfra — se ✉️ Mail-log.\n\n` : '';
+    const med = udfyldt?.spilId === gameId && udfyldt.alleredeMed > 0
+      ? `\n${udfyldt.alleredeMed} er allerede med i ${navn} og får ingen mail.`
+      : '';
+    return `${allerede}Send invitationen til ${navn} til ${n}?\n\nKnappen i mailen åbner ${joinLink}.${med}\nEn mail kan ikke kaldes tilbage.`;
+  }
+
+  async function handleSend() {
+    if (!canSend) return;
+    if (!window.confirm(bekraeftelse())) return;
+    // Udfaldet huskes pr. spil, så kortet aldrig siger «Intet er sendt endnu»
+    // over en afsendt mail (QC på 20cda8b). Også når der blev sendt fra
+    // formularen (fx med en liga valgt bagefter): kredsen har fået en mail,
+    // og et nyt «Gør klar» skal spørge først. Men KUN når det, der gik, var
+    // invitationen: kortets udfyldning (et spilskift rydder den), med
+    // skabelonen slået til — et regelbrev til samme kreds er ikke en
+    // invitation (QC på 3af89dc).
+    const invSpil = udfyldt && useTemplate ? udfyldt.spilId : null;
+    const huskUdfald = (udfald) => { if (invSpil) setUdfaldPrSpil((m) => ({ ...m, [invSpil]: udfald })); };
+    setBusy(true); setMsg('');
+    const res = await callSendBroadcastEmail(byggePayload(valid, subject));
+    setBusy(false);
+    if (!res.ok) {
+      setMsg('Fejl: ' + res.error);
+      huskUdfald({ art: 'fejl' });
+      return;
+    }
+    const d = res.data || {};
+    // total fra serveren; en gammel platform-server sendte det ikke («34/undefined»).
+    const total = Number.isFinite(d.total) ? d.total : valid.length;
+    const sendt = Number.isFinite(d.sent) ? d.sent : 0;
+    const failed = Array.isArray(d.failed) ? d.failed : [];
+    // De FEJLEDE ADRESSER, ikke kun antallet — så ejeren kan sende til netop dem.
+    const failTxt = failed.length ? ` · ${failed.length} fejlede: ${failed.join(', ')}` : '';
+    // ✓ kun, når ALT gik igennem: serveren fanger SMTP-fejl pr. modtager og
+    // svarer success med sent:0 — «✓ Sendt til 0/34» ville være en løgn.
+    const maerke = sendt === 0 ? 'Fejl: ' : failed.length ? '⚠ ' : '✓ ';
+    setMsg(`${maerke}Sendt til ${sendt}/${total}${failTxt}.`);
+    huskUdfald({ art: sendt === 0 ? 'fejl' : 'sendt', sendt, total, fejlede: failed.length });
+  }
+
+  /** Prøve til mig selv: præcis samme mail (skabelon, link, intro), én modtager. */
+  async function handleSendProeve(email) {
+    if (!kanProeve || !email) return;
+    setBusy(true); setMsg('');
+    const res = await callSendBroadcastEmail(byggePayload([email], `[Prøve] ${subject}`));
     setBusy(false);
     if (!res.ok) { setMsg('Fejl: ' + res.error); return; }
+    // Serveren svarer success, også når SMTP afviste adressen (sent:0,
+    // failed:[adressen]) — så ville ejeren vente på en prøve, der aldrig kommer.
     const d = res.data || {};
-    const failTxt = d.failed?.length ? ` · ${d.failed.length} fejlede` : '';
-    setMsg(`✓ Sendt til ${d.sent}/${d.total}${failTxt}.`);
+    if (d.sent !== 1) {
+      setMsg(`Fejl: Prøven kunne ikke sendes til ${email}. Se ✉️ Mail-log og serverens log.`);
+      return;
+    }
+    setMsg(`✓ Prøven er sendt til ${email}. Læs den, før du sender til ${valid.length}.`);
   }
 
   return (
@@ -315,6 +457,30 @@ export default function BroadcastTab() {
       </p>
 
       <div style={{ display: 'grid', gap: '0.75rem', maxWidth: 680 }}>
+        {/* Invitationen til et spils forgængers deltagere står ØVERST: det er
+            dér, ejeren leder (CLAUDE.md 0b: en funktion, der sender mail,
+            hører under Send mail). Ét kort pr. spil med en forgænger. */}
+        {forgaengerKort.map(({ spil, forgaenger }) => (
+          <ForgaengerInvitation
+            key={spil.id}
+            spil={spil}
+            forgaenger={forgaenger}
+            users={users}
+            brugereKlar={!usersLoading && !contactsLoading}
+            brugereFejl={usersError || contactsError}
+            aktiv={kortAktiv && gameId === spil.id}
+            udfald={udfaldPrSpil[spil.id] ?? null}
+            antal={valid.length}
+            kanSende={!!canSend}
+            kanProeve={kanProeve}
+            busy={busy}
+            msg={msg}
+            onForbered={forberedForgaengerInvitation}
+            onSend={handleSend}
+            onSendProeve={handleSendProeve}
+          />
+        ))}
+
         {/* Skabelon-flueben: Tour har salgstalen; platformen har Superliga-
             invitationen (pulje-skærmbillede + gul tilmeldingsknap). */}
         <label style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
@@ -373,16 +539,23 @@ export default function BroadcastTab() {
         )}
 
         <label style={{ fontSize: '0.8rem', color: 'var(--c-muted)' }}>
-          {useTemplate
-            ? 'Invitér til liga (den gule knap i mailen bliver ligaens tilmeldingslink)'
-            : 'Invitér til liga ([LINK] i teksten bliver til ligaens tilmeldingslink)'}
+          {spilLink
+            ? `Invitér til liga — ingen valgt: ${useTemplate ? 'den gule knap i mailen' : '[LINK] i teksten'} åbner spillet (vælg en liga for et liga-link)`
+            : useTemplate
+              ? 'Invitér til liga (den gule knap i mailen bliver ligaens tilmeldingslink)'
+              : 'Invitér til liga ([LINK] i teksten bliver til ligaens tilmeldingslink)'}
           <select
-            value={leagueId} onChange={(e) => setLeagueId(e.target.value)}
+            value={leagueId}
+            onChange={(e) => { setLeagueId(e.target.value); if (e.target.value) setLinkMode('liga'); }}
             style={{ ...inputStyle, marginTop: '0.25rem' }} data-testid="broadcast-league"
             disabled={PLATFORM_MODE && !gameId}
           >
             <option value="">
-              {PLATFORM_MODE && !gameId ? '– vælg spil først –' : leagueOptions.length === 0 ? '– ingen ligaer –' : '– vælg liga –'}
+              {PLATFORM_MODE && !gameId
+                ? '– vælg spil først –'
+                : linkMode === 'spil'
+                  ? `Ingen liga — linket åbner ${valgtSpil?.name ?? 'spillet'}`
+                  : leagueOptions.length === 0 ? '– ingen ligaer –' : '– vælg liga –'}
             </option>
             {leagueOptions.map((l) => (
               <option key={l.id} value={l.id}>{l.name || 'Liga uden navn'} (kode: {l.code})</option>
@@ -542,7 +715,7 @@ export default function BroadcastTab() {
             {busy ? 'Sender…' : `Send til ${valid.length}`}
           </button>
           {msg && (
-            <span style={{ fontSize: '0.9rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : 'var(--c-ok)' }}>
+            <span style={{ fontSize: '0.9rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : msg.startsWith('⚠') ? 'var(--c-warn)' : 'var(--c-ok)' }}>
               {msg}
             </span>
           )}

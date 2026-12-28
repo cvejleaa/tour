@@ -20,15 +20,22 @@ import { COL } from '../../lib/constants';
 
 /**
  * @param {string|null} gameId — null/tom slår hooken fra (ingen lytter).
- * @returns {{ uids: Array<string>, loading: boolean, error: string }}
+ * @returns {{ uids: Array<string>, forladteUids: Array<string>, loading: boolean, error: string }}
+ *   `uids` er de AKTIVE deltagere (samme prædikat som serveren,
+ *   gameLeagues.js: `forladt !== true`); `forladteUids` dem, der har forladt
+ *   spillet — invitationen til et nyt spil springer dem over (hun valgte at gå).
  */
 export function useGamePlayerUids(gameId) {
   const [uids, setUids] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [forladteUids, setForladteUids] = useState([]);
+  // loading starter SANDT, når der er et spil: ellers er første render «0
+  // deltagere, færdig», og en invitation til forgængerens deltagere minus
+  // spillets ville i det øjeblik ramme ALLE — også dem, der er med.
+  const [loading, setLoading] = useState(!!gameId);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!gameId) { setUids([]); setLoading(false); setError(''); return undefined; }
+    if (!gameId) { setUids([]); setForladteUids([]); setLoading(false); setError(''); return undefined; }
     setLoading(true); setError('');
     const unsub = onSnapshot(
       collection(db, COL.GAMES, gameId, 'players'),
@@ -36,6 +43,7 @@ export function useGamePlayerUids(gameId) {
         // En forladt spiller er ikke deltager — hendes mail hører ikke til i
         // "deltagerne i spillet" (CLAUDE.md: "Alle" er sjældent den rigtige kreds).
         setUids(snap.docs.filter((d) => d.data()?.forladt !== true).map((d) => d.id));
+        setForladteUids(snap.docs.filter((d) => d.data()?.forladt === true).map((d) => d.id));
         setLoading(false);
       },
       (err) => {
@@ -49,5 +57,5 @@ export function useGamePlayerUids(gameId) {
     return unsub;
   }, [gameId]);
 
-  return { uids, loading, error };
+  return { uids, forladteUids, loading, error };
 }

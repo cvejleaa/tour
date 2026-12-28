@@ -543,10 +543,29 @@ describe('adminActions', () => {
 
       const payload = { subject: 'Hej', body: 'Tekst', recipients: ['a@b.dk', 'c@d.dk'] };
       const result = await callSendBroadcastEmail(payload);
-      expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'sendBroadcastEmail');
+      // 300 s som serverens timeoutSeconds: mailene sendes én ad gangen, og
+      // en timeout midt i listen efterlader ingen sent/failed.
+      expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'sendBroadcastEmail', { timeout: 300000 });
       expect(mockFn).toHaveBeenCalledWith(payload);
       expect(result.ok).toBe(true);
       expect(result.data.sent).toBe(2);
+    });
+
+    // index.js kan ikke unit-testes (ingen index.test.js) — derfor kilde-
+    // vagter på de tre ledninger, invitationen til forgængerens deltagere
+    // hviler på: timeouten (= klientens), total i svaret (ellers «Sendt til
+    // 34/undefined») og spillets navn til den gule blok ved et spil-link.
+    it('serverens sendBroadcastEmail: timeoutSeconds 300, total i svaret, spilNavn fra spil-dokumentet', async () => {
+      const { readFileSync } = await import('node:fs');
+      const { resolve, dirname } = await import('node:path');
+      const { fileURLToPath } = await import('node:url');
+      const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
+      const start = kilde.indexOf('exports.sendBroadcastEmail = onCall(');
+      const slut = kilde.indexOf('exports.', start + 10);
+      const fn = kilde.slice(start, slut);
+      expect(fn).toMatch(/^exports\.sendBroadcastEmail = onCall\(\n {2}\{ region: REGION, secrets: \[SMTP_PASSWORD\], timeoutSeconds: 300 \}/);
+      expect(fn).toContain('return { success: true, sent, failed, total: valid.length };');
+      expect(fn).toContain("spilNavn: typeof game?.name === 'string' ? game.name.slice(0, 60) : '',");
     });
 
     it('returnerer ok:false ved fejl', async () => {

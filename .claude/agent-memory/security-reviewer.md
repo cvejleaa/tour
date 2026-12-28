@@ -1070,6 +1070,22 @@
   scan-navne printer uid + displayName + status (inkl. `rejected`/`pending`) + createdAt
   for udenforstående. Kommentaren "ejerens egen drift-log" (scanNavne.mjs:11,
   scan-navne.mjs:15) er forkert. Afvist-status ved fulde navne er det nye.
+- **userContacts.email er fri tekst → én deltager kan udvide en admin-udsendelse til
+  vilkårlige adresser (BEKRÆFTET 2026-12-28, forårs-invitationen 20cda8b).** Rules
+  (`firestore.rules:188-190`) kræver kun `uid==auth.uid`; `email:"mig@x.dk o1@y.dk, o2@z.dk;o3@w.dk"`
+  → 200 (emulator). `godkendtMedMail` (broadcastUtils.js) tjekker kun `!!u.email`, kredsen
+  `join('\n')`es i modtagerfeltet, `parseRecipients` splitter på `[\s,;]+`, og serveren
+  validerer pr. element → hver offer-adresse får platformens mail (vite-node: 2 personer → 6
+  modtagere). Samme vej i «Indsæt deltagerne» og «alle godkendte» (`approvedEmails`, eget filter).
+  Afbødning i dag: kortet viser personantal `n`, mens «Udfyldt: N» og bekræftelsen viser det
+  oppustede tal. Fix: `EMAIL_RE.test(u.email)` på HELE strengen i `godkendtMedMail` (og brug den
+  i `approvedEmails`); varigt: regex + størrelse på `userContacts.email` i rules. FORMODET
+  nabo: `emailByUidMap` sender råstrengen som `to:` i påmindelser — nodemailer splitter kommalister.
+  **DELVIST LUKKET 3af89dc (klient):** `godkendtMedMail` = `typeof string && EMAIL_RE.test(hele)`,
+  også for `approvedEmails`. Vite-node (sec-inv/pred.mjs, 15 former inkl. \t, NBSP, U+2028, BOM,
+  ZWSP): maks ÉN gyldig adresse pr. kontakt efter split. Rest: EMAIL_RE tillader `,`/`;` i
+  lokaldel/domæne, så `offer@y.dk;x.dk` → én ANDEN adresse — ingen forstærkning (svarer til at
+  skrive offer@y.dk direkte). ÅBENT stadig: rules-validering + `emailByUidMap` (separat PR).
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
@@ -2159,6 +2175,15 @@
   noten + Ompris-kravet (også drift.md). UI-grene (PuljeTip foreloebigNed, PuljeAfsloering fraFacit)
   viser kun eget tip mod offentlig facit efter sæsonslut — ingen ny læsning. Kan-fund 1 (live-objekt
   i eloKanAendres) og 3/4 står uændret åbne som kan.
+- **Forårs-invitationen (5a2deb9+20cda8b, 2026-12-28).** `sendBroadcastEmail`: `requireAdmin`
+  stadig første linje; modtagere er admin-valgte (var de også før). `invitationsFejl` er en
+  STRAMNING: 16 link-former kørt — `/spil/<andet>`, `?x=1`, `#@evil`, trailing `/`,
+  `tip.vejleaa.dk.evil.com`, `tip.vejleaa.dk@evil.com`, `/tilmeld@evil`, `/tilmeldx`, `/admin`
+  afvises; `/tilmeld/../../admin` accepteres (samme vært, admin-afsender, harmløst). `spilNavn`
+  kommer fra spil-dokumentet og escapes (`<img onerror>` ude). Ingen nye læsestier: kun
+  `players` + `users` + admin-læst `userContacts`; spiller kan ikke liste/læse andres
+  userContacts (403), ikke sætte `forgaenger` på et spil (403), ikke oprette andres players-dok.
+  `forgaenger`-id kommer fra admin-skrevet spil-dokument. Testfixtures bruger kun @x.dk.
 
 ### E2E mod emulatorer (destilleret sep 2026 fra to sag-afsnit)
 - **Emulator-fixturen kan ikke nå produktion — målt, ikke læst.** `.env.e2e`
@@ -2542,6 +2567,10 @@
   injicere et forbudt felt i `skriv` (spy/stub), ikke i kilde-JSON'en.
 
 ## Faste faldgruber i dette repo (vedligeholdes her)
+
+- **Et brugerskrevet felt, der flettes ind i en LISTE, skal valideres som ÉT element.**
+  En e-mail med mellemrum/komma bliver til flere modtagere, når listen parses igen
+  (userContacts → modtagerfelt → parseRecipients). Validér ved udvælgelsen, ikke kun pr. element bagefter.
 
 - **Et deterministisk dokument-id, som klienter selv må oprette, er en plante-flade.** Firestore
   sletter ikke subcollections med forælderen. Spørg ved hvert `doc("prefix_" + x)`, der skabes af

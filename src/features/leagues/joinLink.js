@@ -43,6 +43,18 @@ export function gameJoinLinkFor(gameId, code, origin) {
   return `${base}/tilmeld?spil=${g}&kode=${c}`;
 }
 
+/**
+ * Link til selve SPILLET (/spil/{id}) — uden liga og uden kode. Bruges af
+ * invitationen til et spils forgængers deltagere: de har allerede en bruger,
+ * og spillets side viser «Deltag»-kortet (uden login: login → /spil, hvor
+ * spillet står under «Åbne spil»). Samme kanoniske adresse som de andre
+ * links, så serverens krav (invitationsFejl: præcis /spil/{gameId}) holder.
+ */
+export function gameLinkFor(gameId, origin) {
+  const base = origin || PLATFORM_ORIGIN;
+  return `${base}/spil/${encodeURIComponent(String(gameId ?? '').trim())}`;
+}
+
 /** Gem en kode (og evt. spil-id) fra et åbnet invitationslink (overlever login/oprettelse). */
 export function setPendingJoinCode(code, gameId) {
   try {

@@ -189,6 +189,26 @@ PR-teksten, ikke her.
   `overflow-x:auto` alene er ikke nok: uden `min-width` klemmes tekstkolonnen
   til ~70 px og rækken bliver skærmhøj — mål også rækkehøjden.
 
+- **En knap, der kun UDFYLDER en formular, må ikke bære send-knappens verbum**
+  («📨 Inviter …», statuslinjen «34 inviteres»): ejeren tror, det er sendt.
+  Navngiv den som forberedelse, eller læg send-trinnet i samme kort.
+- **En NY mailtekst-variant, ingen flade kan forhåndsvise, ses første gang af
+  modtagerne.** «Send en prøve til mig selv» er MVP, ikke valgfri — og en
+  verifikation af den GAMLE variant beviser intet om den nye.
+- **En plan til et tidskritisk udsendelse skal skrive fristen ind** (første
+  kickoff) og regne udrulnings-cyklerne baglæns fra den; to sekventielle PR'er
+  à fire roller er dage, ikke timer.
+
+- **Et send-trin skal have en EFTER-tilstand.** «Intet er sendt endnu» +
+  aktiv send-knap blev stående over «Sendt til N/N» (og over en timeout, hvor
+  en del VAR sendt). Gå klikket helt igennem: succes, delvis fejl, timeout.
+  `res.ok` er ikke «sendt» — serveren samler fejl pr. modtager i `failed`.
+  Husk udfaldet på det, der FAKTISK blev sendt (payloadens template/modtagere),
+  ikke på formularens udfyldning: et regelbrev fra samme formular meldte sig
+  som «Invitationen er sendt». Og tjek den generiske send-knap ved siden af.
+- **En fast mailsætning om en modtagers liga skal være sand for den ALLEREDE
+  kopierede liga** (ejerens egne er det fra gemmet), ikke kun den ventende.
+
 ## Gates, evner og proxier
 
 - **Indføres en delt evne-helper for en ny variant, så grep den GAMLE

@@ -1717,9 +1717,15 @@ async function requireAdmin(db, request) {
 // ---------------------------------------------------------------------------
 // sendBroadcastEmail — masseudsendelse (platform-globalt). Fritekst-emne + body
 // til en liste modtagere. Logges som 'broadcast'. No-op-sikker uden SMTP.
+//
+// timeoutSeconds 300 (= klientens timeout, adminActions.callSendBroadcastEmail):
+// mailene sendes SEKVENTIELT pr. modtager. På gen2-defaulten 60 s kunne en
+// invitation til hele efteråret dø midt i listen — en del har fået mailen,
+// klienten ser en timeout uden sent/failed, og et nyt klik mailer dem igen
+// (intet husker, hvem der fik den).
 // ---------------------------------------------------------------------------
 exports.sendBroadcastEmail = onCall(
-  { region: REGION, secrets: [SMTP_PASSWORD] },
+  { region: REGION, secrets: [SMTP_PASSWORD], timeoutSeconds: 300 },
   async (request) => {
     const db = getFirestore();
     await requireAdmin(db, request);
@@ -1781,6 +1787,10 @@ exports.sendBroadcastEmail = onCall(
         liga: ligaProfil(game, Date.now(), { foersteKickoffMs }),
         intro: body, joinLink,
         leagueName: String(request.data?.leagueName || '').slice(0, 60),
+        // Spillets navn til den gule blok ved et spil-link («tryk Deltag ved
+        // …») — fra spil-dokumentet, aldrig fra klienten. typeof-vagt som i
+        // ligaProfil (et Firestore-map ville få String() til at kaste).
+        spilNavn: typeof game?.name === 'string' ? game.name.slice(0, 60) : '',
         appUrl: APP_URL,
       });
     } else {
@@ -1797,7 +1807,9 @@ exports.sendBroadcastEmail = onCall(
         console.error('broadcast: kunne ikke sende til', to, e && e.message);
       }
     }
-    return { success: true, sent, failed };
+    // total: klienten viser «Sendt til sent/total» — uden feltet stod der
+    // «Sendt til 34/undefined» (Tour-serveren har altid sendt det).
+    return { success: true, sent, failed, total: valid.length };
   },
 );
 
