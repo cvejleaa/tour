@@ -40,22 +40,53 @@ export const KOPI_STATUS_TEKST = {
   'venter-paa-ejer': 'Venter på ejeren — ejeren er ikke med i spillet endnu',
   'slettet-af-ejer': 'Slettet af ejeren — genskabes ikke',
   uaendret: 'Allerede kopieret — intet at gøre',
+  'ikke-valgt': 'Ikke valgt — venter på dit valg; kopieres ikke, før du sætter flueben',
+  fravalgt: 'Fravalgt — kopieres ikke',
 };
 
 /** «1 alarm» / «2 alarmer». */
 const alarmOrd = (n) => `${n} ${n === 1 ? 'alarm' : 'alarmer'}`;
+/** «1 liga» / «2 ligaer». */
+const ligaOrd = (n) => `${n} ${n === 1 ? 'liga' : 'ligaer'}`;
+/** «1 medlem» / «2 medlemmer». */
+const medlemOrd = (n) => `${n} ${n === 1 ? 'medlem' : 'medlemmer'}`;
+
+/**
+ * Rækkens status i fladens ord. En FRAVALGT liga, der allerede er kopieret,
+ * siger, at kopien findes, ikke slettes — og hvem der kan slette den (kun
+ * ligaens ejer: GameLeagues 'owner-locked'). Admin kan ikke fjerne den herfra.
+ */
+export function kopiStatusTekst(l) {
+  if (l.status === 'fravalgt' && l.kopiFindes) {
+    return `Fravalgt — kopien findes (${medlemOrd(Number(l.kopiMedlemmer) || 0)}) og slettes ikke; `
+      + 'ingen flere meldes ind af sig selv. Vil du have den væk, skal ligaens ejer slette den.';
+  }
+  return KOPI_STATUS_TEKST[l.status] || l.status;
+}
 
 /**
  * Bekræftelsen før den VÅDE kørsel. Siger præcis, hvad der sker — og hvad der
- * IKKE sker (ingen mails, ingen meldes ind i spillet, slettede genskabes ikke).
- * Eksporteret, så testen kan binde hver sætning.
+ * IKKE sker (ingen mails, ingen meldes ind i spillet, slettede genskabes ikke,
+ * fravalgte kopier slettes ikke). Eksporteret, så testen kan binde hver
+ * sætning. Valget: hver viste liga gemmes som valgt eller fravalgt (QC: tre
+ * tilstande bag et flueben — et gem afgør dem alle, så «venter på dit valg»
+ * kun gælder ligaer, der er kommet til siden).
  */
-export function kopiBekraeftelse({ kildeNavn, spilNavn, opretter, melderInd }) {
+export function kopiBekraeftelse({
+  kildeNavn, spilNavn, opretter, melderInd, valgte, fravalgte, fravalgteKopier = [],
+}) {
   return `Kopiér ligaerne fra ${kildeNavn} til ${spilNavn}?\n\n`
+    + `Dit valg gemmes: ${ligaOrd(valgte)} kopieres, ${ligaOrd(fravalgte)} kopieres ikke (de kan vælges til senere). `
+    + 'En liga uden flueben kopieres ikke, og ingen meldes ind i den af sig selv — heller ikke når ejeren eller medlemmerne melder sig til.\n\n'
     + `${opretter} ${opretter === 1 ? 'liga oprettes' : 'ligaer oprettes'} med samme navn, samme ejer og samme invitationskode som i ${kildeNavn}, `
     + `og ${melderInd} ${melderInd === 1 ? 'spiller meldes' : 'spillere meldes'} ind i ligaerne. `
     + `Kun spillere, der selv har meldt sig til ${spilNavn}, og som stod i ligaen i ${kildeNavn}, kommer med.\n\n`
     + 'De nye medlemmer kan se ALLE ligaens tips i spillet — og ligaen kan se deres.\n\n'
+    + (fravalgteKopier.length
+      ? `Fravalgte ligaer, der allerede er kopieret, slettes IKKE: ${fravalgteKopier.map((k) => `«${k.navn}» (${medlemOrd(k.medlemmer)})`).join(', ')}. `
+        + 'Kopien lever videre med sine medlemmer og sin kode, men ingen flere meldes ind af sig selv. '
+        + 'Vil du have en kopi væk, skal ligaens ejer slette den.\n\n'
+      : '')
     + 'Ingen meldes ind i selve spillet, og der sendes ingen mails. '
     + 'En liga, hvis ejer ikke er med endnu, venter. En liga, ejeren har slettet, genskabes ikke. '
     + 'Den, der har forladt en kopieret liga eller er fjernet fra den, meldes ikke ind igen.';
@@ -72,82 +103,145 @@ export function lukBekraeftelse({ aabneAlarmer }) {
     + 'Kørslen regner planen igen på serveren og skriver kun, hvis der er kommet noget til siden tør-kørslen.';
 }
 
+/** Tør-kørslens besked — ét sted, så testen kan binde hver variant. */
+function toerBesked(d, spilNavn, venter) {
+  if (d.ligaer.length === 0) return `Der er ingen ligaer i ${d.kilde.navn}.`;
+  if (venter > 0) {
+    return `Tør-kørsel: ${venter === 1 ? '1 liga venter' : `${venter} ligaer venter`} på dit valg. `
+      + `Sæt flueben ved dem, der skal med til ${spilNavn}, og tryk «vis hvad der sker» igen. Intet er skrevet endnu.`;
+  }
+  const valgDel = d.valgAendres > 0 ? ` Dit valg ændres for ${ligaOrd(d.valgAendres)}.` : '';
+  if (d.opretter + d.melderInd === 0) {
+    if (valgDel) return `Tør-kørsel: ingen ligaer oprettes, og ingen meldes ind.${valgDel} Intet er skrevet endnu.`;
+    return d.aabneAlarmer > 0
+      ? `Tør-kørsel: intet mangler i ligaerne, men ${alarmOrd(d.aabneAlarmer)} om ligaerne står åbne i 🩺 Drift. Luk dem her.`
+      : 'Tør-kørsel: intet at gøre lige nu.';
+  }
+  return `Tør-kørsel: ${d.opretter} ${d.opretter === 1 ? 'liga oprettes' : 'ligaer oprettes'}, og ${d.melderInd} ${d.melderInd === 1 ? 'spiller meldes' : 'spillere meldes'} ind.${valgDel} Intet er skrevet endnu.`;
+}
+
 /**
  * «🔁 Kopiér ligaerne» — kun når spillet har en forgænger (harLigaKopi, den
- * delte helper — samme gate som serveren). Tør først: tabellen viser pr. liga
- * ejer, status og HVEM der meldes ind. Skriv-knappen findes først efter en
- * tør-kørsel med noget at gøre — eller med åbne ligaKopi-alarmer, som kun den
- * våde kørsel lukker; bagefter hentes listen igen.
+ * delte helper — samme gate som serveren). Står både under 🧑‍🤝‍🧑
+ * Liga-medlemmer og i forårets række under 📅 Spil-tidsplan.
+ *
+ * ADMIN VÆLGER LIGAERNE (fluebenene i tør-tabellen). Tør først: tabellen
+ * viser pr. liga valget, hvor mange fra ligaen der er tilmeldt, ejer, status
+ * og HVEM der meldes ind. Skriv-knappen findes kun, når tabellen er regnet på
+ * PRÆCIS de flueben, der står — ændrer admin et flueben, forsvinder den, til
+ * tør-kørslen er kørt igen. Der kan altså aldrig gemmes et valg, admin ikke
+ * har set konsekvensen af.
+ *
+ * KONTRAKTVAGT (QC): fluebenene og skriv-knappen vises kun, når svaret bærer
+ * `valgBrugt` — feltet, kun en server, der kender valget, sender. En server,
+ * der ikke kender det, ville ignorere fluebenene tavst og kopiere efter det
+ * gemte valg; så kan intet skrives herfra.
+ *
+ * onSkrevet har en standard, og busy nulstilles i finally (TM på #269): uden
+ * prop'en kastede `await onSkrevet()`, og knappen hang på «Regner…». Et
+ * forsvar, ikke en fejlrettelse af noget, brugeren mødte: begge steder gav
+ * prop'en med. Spil-tidsplan, der intet har at hente igen, bruger nu
+ * standarden. En fejl efter kaldet siges i stedet for at forsvinde.
  */
-export function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
+export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
+  const [udkast, setUdkast] = useState({}); // kildeId → boolean (fluebenene)
   const [msg, setMsg] = useState(null); // { kind, text }
+  const spilNavn = game.name || game.id;
 
-  // Skifter admin spil, gælder den gamle plan ikke længere.
-  useEffect(() => { setPlan(null); setMsg(null); }, [game.id]);
+  // Skifter admin spil, gælder den gamle plan og de gamle flueben ikke længere.
+  useEffect(() => { setPlan(null); setMsg(null); setUdkast({}); }, [game.id]);
+
+  const kontrakt = !!plan && Object.prototype.hasOwnProperty.call(plan, 'valgBrugt');
+  // En slettet kopi har intet at vælge (serveren gemmer intet for den).
+  const valgbare = kontrakt ? plan.ligaer.filter((l) => l.status !== 'slettet-af-ejer') : [];
+  // Er tabellen regnet på PRÆCIS fluebenene? (null — intet valg — er aldrig lig et flueben.)
+  const somVist = kontrakt && valgbare.every((l) => l.valgt === udkast[l.kildeId]);
+  // Har admin selv ændret et flueben siden tør-kørslen?
+  const aendret = kontrakt && valgbare.some((l) => (l.valgt === true) !== (udkast[l.kildeId] === true));
+  const valgFraUdkast = () => Object.fromEntries(valgbare.map((l) => [l.kildeId, udkast[l.kildeId] === true]));
 
   async function toer() {
+    // Med en plan, der kender valget, sendes fluebenene med: tabellen viser så,
+    // hvad netop DET valg gør. Første tryk viser det gemte valg.
+    const valg = kontrakt ? valgFraUdkast() : undefined;
     setBusy(true); setMsg(null); setPlan(null);
-    const r = await callKopierLigaer({ gameId: game.id, dryRun: true });
+    const r = await callKopierLigaer({ gameId: game.id, dryRun: true, ...(valg ? { valg } : {}) });
     if (!r.ok) setMsg({ kind: 'err', text: r.error });
     else if (r.data?.dryRun !== true) setMsg({ kind: 'err', text: 'Serveren svarede ikke med en tør-kørsel. Intet vises — prøv igen.' });
     else {
-      setPlan(r.data);
       const d = r.data;
-      setMsg({
-        kind: 'ok',
-        text: d.ligaer.length === 0
-          ? `Der er ingen ligaer i ${d.kilde.navn}.`
-          : d.opretter + d.melderInd === 0
-            ? (d.aabneAlarmer > 0
-              ? `Tør-kørsel: intet mangler i ligaerne, men ${alarmOrd(d.aabneAlarmer)} om ligaerne står åbne i 🩺 Drift. Luk dem her.`
-              : 'Tør-kørsel: intet at gøre lige nu.')
-            : `Tør-kørsel: ${d.opretter} ${d.opretter === 1 ? 'liga oprettes' : 'ligaer oprettes'}, og ${d.melderInd} ${d.melderInd === 1 ? 'spiller meldes' : 'spillere meldes'} ind. Intet er skrevet endnu.`,
-      });
+      setPlan(d);
+      setUdkast(Object.fromEntries(d.ligaer.map((l) => [l.kildeId, l.valgt === true])));
+      if (d.ligaer.length > 0 && !Object.prototype.hasOwnProperty.call(d, 'valgBrugt')) {
+        setMsg({ kind: 'err', text: 'Serveren kender ikke valget af ligaer endnu (functions er ikke udrullet). Intet kan skrives herfra.' });
+      } else {
+        const venter = d.ligaer.filter((l) => l.status === 'ikke-valgt').length;
+        setMsg({ kind: 'ok', text: toerBesked(d, spilNavn, venter) });
+      }
     }
     setBusy(false);
   }
 
   async function skriv() {
+    const valg = valgFraUdkast();
+    const valgte = Object.values(valg).filter(Boolean).length;
     const ok = window.confirm(harNogetAtGoere
       ? kopiBekraeftelse({
-        kildeNavn: plan.kilde.navn, spilNavn: game.name || game.id,
+        kildeNavn: plan.kilde.navn, spilNavn,
         opretter: plan.opretter, melderInd: plan.melderInd,
+        valgte, fravalgte: Object.keys(valg).length - valgte,
+        fravalgteKopier: valgbare.filter((l) => valg[l.kildeId] === false && l.kopiFindes)
+          .map((l) => ({ navn: l.navn, medlemmer: Number(l.kopiMedlemmer) || 0 })),
       })
       : lukBekraeftelse({ aabneAlarmer: plan.aabneAlarmer }));
     if (!ok) return;
     setBusy(true); setMsg(null);
-    const r = await callKopierLigaer({ gameId: game.id, dryRun: false });
-    if (!r.ok) setMsg({ kind: 'err', text: r.error });
-    else if (r.data?.dryRun !== false) setMsg({ kind: 'err', text: 'Serveren tørkørte og skrev INTET. Prøv igen.' });
-    else {
-      const s = r.data.skrevet || { oprettet: 0, meldtInd: 0, fejl: [] };
-      const fejl = s.fejl || [];
-      const lukket = Number(r.data.lukkedeAlarmer) || 0;
-      setMsg({
-        kind: fejl.length ? 'err' : 'ok',
-        text: `${s.oprettet} ${s.oprettet === 1 ? 'liga oprettet' : 'ligaer oprettet'}, ${s.meldtInd} ${s.meldtInd === 1 ? 'spiller' : 'spillere'} meldt ind.`
-          + (fejl.length ? ` Fejlede: ${fejl.map((f) => `${f.navn} (${f.besked})`).join('; ')}. Tryk «vis hvad der sker» igen.` : '')
-          + (lukket ? ` ${alarmOrd(lukket)} om ligaerne lukket i 🩺 Drift.` : ''),
-      });
-      setPlan(null);
-      await onSkrevet();
+    try {
+      const r = await callKopierLigaer({ gameId: game.id, dryRun: false, valg });
+      if (!r.ok) setMsg({ kind: 'err', text: r.error });
+      else if (r.data?.dryRun !== false) setMsg({ kind: 'err', text: 'Serveren tørkørte og skrev INTET. Prøv igen.' });
+      else {
+        const s = r.data.skrevet || { oprettet: 0, meldtInd: 0, fejl: [] };
+        const fejl = s.fejl || [];
+        const lukket = Number(r.data.lukkedeAlarmer) || 0;
+        const gemt = Number(r.data.valgGemt) || 0;
+        setMsg({
+          kind: fejl.length ? 'err' : 'ok',
+          text: (gemt ? `Valget er gemt for ${ligaOrd(gemt)}. ` : '')
+            + `${s.oprettet} ${s.oprettet === 1 ? 'liga oprettet' : 'ligaer oprettet'}, ${s.meldtInd} ${s.meldtInd === 1 ? 'spiller' : 'spillere'} meldt ind.`
+            + (fejl.length ? ` Fejlede: ${fejl.map((f) => `${f.navn} (${f.besked})`).join('; ')}. Tryk «vis hvad der sker» igen.` : '')
+            + (lukket ? ` ${alarmOrd(lukket)} om ligaerne lukket i 🩺 Drift.` : ''),
+        });
+        setPlan(null);
+        await onSkrevet();
+      }
+    } catch (err) {
+      // Skrivningen kan være sket på serveren; tør-kørslen viser sandheden.
+      setMsg({ kind: 'err', text: `Noget fejlede efter kaldet: ${err?.message || err}. Tryk «vis hvad der sker» igen — den viser, hvad der faktisk står.` });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
-  const harNogetAtGoere = !!plan && plan.opretter + plan.melderInd > 0;
-  const kunAlarmer = !!plan && !harNogetAtGoere && plan.aabneAlarmer > 0;
+  const harNogetAtGoere = somVist && plan.opretter + plan.melderInd + (Number(plan.valgAendres) || 0) > 0;
+  const kunAlarmer = somVist && !harNogetAtGoere && plan.aabneAlarmer > 0;
+  const skrivTekst = !harNogetAtGoere ? ''
+    : plan.valgAendres > 0
+      ? (plan.opretter + plan.melderInd > 0 ? `Gem valget, opret ${plan.opretter} og meld ${plan.melderInd} ind` : 'Gem valget')
+      : `Opret ${plan.opretter} og meld ${plan.melderInd} ind`;
   return (
     <div className="card mb-2" data-testid="liga-kopi">
       <h3 className="card__title">🔁 Ligaerne fra {kildeNavn}</h3>
       <p style={{ color: 'var(--c-muted)', margin: '0 0 0.6rem' }}>
-        Ligaerne fra {kildeNavn} følger med: hver liga kopieres med samme navn, ejer og
-        invitationskode, så snart ejeren er med i {game.name || 'spillet'}, og dens medlemmer
-        kommer med, når de selv melder sig til. Det sker af sig selv ved tilmelding. Knappen
-        her bagfylder dem, der meldte sig til før — og reparerer, hvis det fejlede: står der
-        en alarm om ligaerne i 🩺 Drift, så tryk her.
+        Du vælger, hvilke ligaer fra {kildeNavn} der følger med: tryk på knappen, sæt flueben
+        ved dem, der skal med, og gem. En valgt liga kopieres med samme navn, ejer og invitationskode, så snart ejeren er
+        med i {game.name || 'spillet'}, og dens medlemmer kommer med, når de selv melder sig til —
+        det sker af sig selv ved tilmelding. En liga uden flueben kopieres ikke, og ingen meldes
+        ind i den af sig selv; en kopi, der allerede findes, slettes ikke. Knappen her viser
+        først, hvad der sker, og bagfylder dem, der meldte sig til, før ligaen blev valgt — og
+        reparerer, hvis det fejlede: står der en alarm om ligaerne i 🩺 Drift, så tryk her.
       </p>
       <div className="flex items-center" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn--ghost btn--sm" onClick={toer} disabled={busy}>
@@ -155,7 +249,7 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
         </button>
         {harNogetAtGoere && (
           <button type="button" className="btn btn--sm" onClick={skriv} disabled={busy}>
-            Opret {plan.opretter} og meld {plan.melderInd} ind
+            {skrivTekst}
           </button>
         )}
         {kunAlarmer && (
@@ -169,20 +263,56 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
             {msg.text}
           </span>
         )}
+        {aendret && (
+          <span className="badge badge--muted" data-testid="liga-kopi-aendret">
+            Valget er ændret — tryk «vis hvad der sker» igen for at se, hvad det gør.
+          </span>
+        )}
       </div>
       {plan && plan.ligaer.length > 0 && (
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.6rem', fontSize: '0.88rem' }} data-testid="liga-kopi-tabel">
+        // Seks kolonner er bredere end en telefon: tabellen ruller vandret i
+        // kortet, så «Meldes ind» (kontroltrinnet) ikke havner uden for (QC).
+        <div style={{ overflowX: 'auto', marginTop: '0.6rem' }} data-testid="liga-kopi-rulle">
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }} data-testid="liga-kopi-tabel">
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--c-muted)' }}>
-              <th>Liga</th><th>Ejer</th><th>Status</th><th>Meldes ind</th>
+              {kontrakt && <th>Kopiér</th>}
+              <th>Liga</th>
+              {/* Kildens medlemmer, der er tilmeldt — IKKE kopiens medlemmer
+                  (QC: «Med i …» kunne læses som «med i kopien»). */}
+              {kontrakt && <th>Fra ligaen, tilmeldt {game.shortName || spilNavn}</th>}
+              <th>Ejer</th><th>Status</th><th>Meldes ind</th>
             </tr>
           </thead>
           <tbody>
             {plan.ligaer.map((l) => (
               <tr key={l.kildeId} style={{ borderTop: '1px solid var(--c-border, #eee)' }}>
+                {kontrakt && (
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Kopiér «${l.navn || '(uden navn)'}»`}
+                      checked={udkast[l.kildeId] === true}
+                      disabled={busy || l.status === 'slettet-af-ejer'}
+                      onChange={(e) => setUdkast((u) => ({ ...u, [l.kildeId]: e.target.checked }))}
+                    />
+                  </td>
+                )}
                 <td>{l.navn || '(uden navn)'}</td>
+                {kontrakt && <td>{Number(l.medIForaaret) || 0}</td>}
                 <td>{l.ejer?.navn}</td>
-                <td>{KOPI_STATUS_TEKST[l.status] || l.status}</td>
+                <td>
+                  {kopiStatusTekst(l)}
+                  {/* QC: ejeren har selv oprettet en liga i spillet — vælges den
+                      gamle nu, KAN gruppen få to (ejerens nye liga kan også
+                      være til en anden gruppe). Serveren sender intet for en
+                      slettet kopi (fluebenet er låst). */}
+                  {Array.isArray(l.ejerensLigaer) && l.ejerensLigaer.length > 0 && (
+                    <div style={{ color: 'var(--c-warn, #b45309)' }} data-testid="liga-kopi-dublet">
+                      {` Ejeren har allerede oprettet ${l.ejerensLigaer.map((n) => `«${n}»`).join(', ')} i ${spilNavn} — vælges denne også, kan gruppen få to ligaer.`}
+                    </div>
+                  )}
+                </td>
                 {/* NAVNENE, ikke et antal: tør-kørslen er kontroltrinnet før
                     skrivningen, og alarmen lover, at den viser hvem (QC). */}
                 <td>{(l.status === 'opret' || l.status === 'tilfoej') && l.nye?.length ? l.nye.join(', ') : '—'}</td>
@@ -190,6 +320,7 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

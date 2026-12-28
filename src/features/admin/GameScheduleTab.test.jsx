@@ -2176,6 +2176,10 @@ describe('Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger'
     expect(kort).toHaveLength(1);
     expect(kort[0].textContent).toContain('🔁 Ligaerne fra Premier League 2026/27 — efterår');
     expect(screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' })).toBeInTheDocument();
+    // TM-bør fra #269: kortet ligger i FORÅRETS række — ikke i efterårets.
+    expect(screen.getByTestId('spil-raekke-pl2627-foraar').contains(kort[0])).toBe(true);
+    expect(screen.getByTestId('spil-raekke-pl2627-efteraar').contains(kort[0])).toBe(false);
+    expect(screen.getByTestId('spil-raekke-pl2627-efteraar').querySelector('[data-testid="liga-kopi"]')).toBeNull();
   });
 
   it('intet kort, når intet spil har en forgænger', async () => {
@@ -2201,5 +2205,51 @@ describe('Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger'
       .toBe(`Der er ingen ligaer i ${efteraar.name}.`));
     expect(mockKopier).toHaveBeenCalledTimes(1);
     expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: true });
+  });
+
+  // TM-bør fra #269: Spil-tidsplan har intet at hente igen efter en våd
+  // kørsel og giver ingen onSkrevet med — kortets standard (no-op) og
+  // finally skal låse knappen op igen. Uden standarden kastede
+  // `await onSkrevet()`, og knappen hang på «Regner…».
+  const SVAR = (o = {}) => ({
+    dryRun: true, kilde: { navn: 'Premier League 2026/27 — efterår' }, opretter: 1, melderInd: 0, aabneAlarmer: 0,
+    valgBrugt: null, venterPaaValg: 0, valgAendres: 0,
+    ligaer: [{ kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Anne' }, status: 'opret', meldesInd: 0, nye: [], valgt: true, medIForaaret: 1, kopiFindes: false, kopiMedlemmer: 0, ejerensLigaer: [] }],
+    ...o,
+  });
+  const vis = async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    mockGames.mockReturnValue({ games: [GAMES.find((g) => g.id === 'pl2627-efteraar'), GAMES.find((g) => g.id === 'pl2627-foraar')], loading: false });
+    render(<GameScheduleTab />);
+  };
+
+  it('VÅD kørsel herfra: succes vises, og knappen låses op igen (ingen onSkrevet givet)', async () => {
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      mockKopier.mockResolvedValueOnce({ ok: true, data: SVAR() })
+        .mockResolvedValueOnce({ ok: true, data: { ...SVAR(), dryRun: false, valgGemt: 0, skrevet: { oprettet: 1, meldtInd: 0, fejl: [] } } });
+      await vis();
+      fireEvent.click(screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Opret 1 og meld 0 ind' }));
+      await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false, valg: { A: true } }));
+      expect((await screen.findByTestId('liga-kopi-besked')).textContent).toBe('1 liga oprettet, 0 spillere meldt ind.');
+      expect(screen.getByTestId('liga-kopi-besked').getAttribute('role')).toBe('status');
+      const knap = await screen.findByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' });
+      expect(knap.disabled).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Regner…' })).toBeNull();
+    } finally { bekraeft.mockRestore(); }
+  });
+
+  it('fejler noget efter kaldet, siges det — og knappen låses op igen (finally)', async () => {
+    const bekraeft = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      mockKopier.mockResolvedValueOnce({ ok: true, data: SVAR() }).mockRejectedValueOnce(new Error('netværket faldt'));
+      await vis();
+      fireEvent.click(screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Opret 1 og meld 0 ind' }));
+      expect((await screen.findByRole('alert')).textContent)
+        .toBe('Noget fejlede efter kaldet: netværket faldt. Tryk «vis hvad der sker» igen — den viser, hvad der faktisk står.');
+      expect((await screen.findByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' })).disabled).toBe(false);
+    } finally { bekraeft.mockRestore(); }
   });
 });

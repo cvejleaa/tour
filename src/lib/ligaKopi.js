@@ -5,10 +5,14 @@
 //
 // EVNEN ER `forgaenger` PÅ SPIL-DOKUMENTET (scripts/games.mjs — PL-foråret
 // peger på efteråret). Den er DATA, ikke en proxy: knappen «🔁 Kopiér ligaerne»
-// (Admin → 🧑‍🤝‍🧑 Liga-medlemmer), triggeren, der melder en ny spiller ind i
-// sine gamle ligaers kopier (ligaKopiVedTilmelding), og teksterne, der lover
-// at ligaerne følger med (Deltag-kortet, Ligaer-fanens tom-tilstand,
-// invitationen), gater ALLE på denne ene helper. En gate på navnet, sæsonen
+// (Admin → 🧑‍🤝‍🧑 Liga-medlemmer OG forårets række under Admin → 🗓️
+// Spil-tidsplan — samme kort, hvor admin også vælger, hvilke ligaer der
+// kopieres), triggeren, der melder en ny spiller ind i sine gamle VALGTE
+// ligaers kopier (ligaKopiVedTilmelding), og teksterne, der siger, at
+// ligaerne kan følge med (Deltag-kortet, Ligaer-fanens tom-tilstand,
+// invitationen), gater ALLE på denne ene helper. Evnen siger kun, at spillet
+// KAN arve ligaer; hvilke det arver, er admins valg (games/{g}/ligaKopiValg,
+// server-only — gameLeagues.ligaKopiPlan). En gate på navnet, sæsonen
 // eller puljen ville knække tavst, den dag de skilles fra evnen (CLAUDE.md:
 // «En gate skal teste evnen, ikke en nabo-egenskab»).
 //

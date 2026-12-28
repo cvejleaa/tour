@@ -7,14 +7,26 @@ import { ligaKopiDeltagTekst, ligaKopiTomTekst } from './ligaKopiTekst';
 const FORAAR = { id: 'pl2627-foraar', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
 
 describe('ligaKopiTekst', () => {
-  it('Deltag-kortet: ordret — med ejer-betingelsen', () => {
-    expect(ligaKopiDeltagTekst(FORAAR)).toBe('Dine ligaer fra efteråret følger med: stod du i en liga dér, kommer du med i den her, når du melder dig til — så snart ligaens ejer også er med. Samme navn og samme kode.');
+  // VENDT BEVIDST (28/12): admin VÆLGER ligaerne. «Dine ligaer … følger med»
+  // var usandt for en fravalgt liga; teksten nævner nu den, der vælger.
+  it('Deltag-kortet: ordret — med valget og ejer-betingelsen', () => {
+    expect(ligaKopiDeltagTekst(FORAAR)).toBe('En administrator vælger, hvilke af ligaerne fra efteråret der følger med. Er din liga valgt, kommer du med i den her, når du melder dig til — så snart ligaens ejer også er med. Samme navn og samme kode.');
   });
 
-  it('tom-tilstanden: ordret — og rådet mod dubletter', () => {
-    expect(ligaKopiTomTekst(FORAAR)).toBe('Dine ligaer fra efteråret følger med: stod du i en liga dér, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Vent derfor med at oprette en ny liga med de samme venner, til I ved, om ejeren er med — ellers får I to. Er ejeren ikke med, eller har ejeren slettet ligaen, så opret en ny.');
+  it('tom-tilstanden: ordret — rådet mod dubletter peger på ejeren OG en administrator', () => {
+    expect(ligaKopiTomTekst(FORAAR)).toBe('En administrator vælger, hvilke af ligaerne fra efteråret der følger med. Er jeres liga valgt, dukker den op her, så snart ligaens ejer også er med — samme navn og samme kode. Mangler jeres, så spørg ligaens ejer eller en administrator, før I opretter en ny — ellers får I to.');
     // Ingen blindgyde: et forbud uden udvej ville lade spilleren vente forgæves.
     expect(ligaKopiTomTekst(FORAAR)).not.toMatch(/Opret derfor ikke/);
+  });
+
+  it('det UBETINGEDE løfte og «vent» står ikke længere — en fravalgt liga kommer aldrig', () => {
+    for (const t of [ligaKopiDeltagTekst(FORAAR), ligaKopiTomTekst(FORAAR)]) {
+      expect(t).not.toMatch(/Dine ligaer fra .* følger med/);
+      expect(t).not.toMatch(/Vent derfor med at oprette|vent med/i);
+      expect(t).toContain('En administrator vælger');
+    }
+    // «spørg ejeren» alene peger på en, der ikke kan se valget (QC).
+    expect(ligaKopiTomTekst(FORAAR)).not.toMatch(/spørg ejeren,/);
   });
 
   it('uden evnen: ingen tekst — også når saesonDel er forår (gaten er forgaenger, ikke sæsonen)', () => {

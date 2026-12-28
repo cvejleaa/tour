@@ -395,7 +395,11 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
-- **Genskabt kopi-id efter ejerens sletning → kopi-maskineriet melder nye folk ind i ANGRIBERENS
+- **[LUKKET i #268 (0172fae) — efterprøvet 2026-12-28 mod be88708: `kopiFindes` kræver
+  `kopi.ownerUid === ejerUid`, og create-reglen L1208 kræver ownerUid == auth.uid, så B kan
+  hverken genskabe id'et som sit eget (→ slettet-af-ejer) eller forfalske O som ejer (kontrol
+  rød for B). Ejeren selv må genskabe — det er hans liga. Teksten herunder er historik.]**
+  **Genskabt kopi-id efter ejerens sletning → kopi-maskineriet melder nye folk ind i ANGRIBERENS
   liga (BEKRÆFTET 2026-12-27 mod 8b3e70c, emulator + ægte syncPlayerLeagues.run; findes også i
   a644f84; LAV-MIDDEL).** Skridt: B er medlem af kopien og kender dens id → ejeren O sletter
   kopien → B `setDoc(games/foraar/leagues/<kopiId>, {ownerUid:'B', memberUids:['B'], …})` (reglerne
@@ -1069,6 +1073,23 @@
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
+- **Liga-kopiens VALG (be88708, 2026-12-28, emulator + ægte kerner/callable, 56/56 grøn):**
+  `games/{g}/ligaKopiValg/*` lukket for spiller, kilde-ejer, globalAdmin- og owner-klient
+  (create/get/list/update/delete). `kopierLigaerCore` med valg afviser player, kilde-ejer,
+  role 'admin', pending, rejected, ukendt uid FØR læsning (også via index.js-callablen).
+  `valg`-nøgler skal være kildeligaer i forgaenger (server-afledt): forårsliga, fremmed spils liga,
+  `__proto__`, `constructor`, «/», tom, ikke-boolean, array, null, 500 nøgler → bad-valg, 0
+  skrivninger. Validering af formen sker før rolle-tjek — lækker intet. Tør med valg skriver 0;
+  fravalg standser både knap (også uden valg-arg) og trigger, uden alarm; fravalg af en eksisterende
+  kopi rører den ikke; markør uden valg-dok ⇒ valgt (legacy). Valget kan kun SNÆVRE ind, hvem der
+  kopieres — indmeldingskredsen (aktiv i spillet ∩ kildemedlem ∖ afvist ∖ udmeldte, ejer aktiv)
+  er uændret. Script: scratchpad sec-kopi4/poc4.cjs (jar v1.19.8, port 8097).
+  **37c3296 (effektivtValg, 65/65):** «til» for markør-uden-dok skrives IKKE (valgGemt 0, intet
+  dok) og ændrer intet: trigger melder stadig ind; fravalg af samme skrives (valgt:false) og
+  standser trigger; ikke-admin/kilde-ejer/role 'admin' med GYLDIG nøgle → not-admin, 0 skrevet.
+  Markører slettes aldrig i koden (grep `ligaKopier`) ⇒ «valgt via markør» kan ikke tavst falde
+  bort. Script: sec-kopi5/poc5.cjs (port 8098, egen --config).
+
 - **Liga-kopien efter 8b3e70c (udmeldte ved afgang, 2026-12-27, 29 checks + ægte
   syncPlayerLeagues.run):** ind via ligakode → Forlad → knap: IKKE ind igen; «Meld ind» → «Fjern» →
   knap+trigger: IKKE ind; «Meld ind» virker stadig. Ejerens sletning lægger alle i udmeldte.
@@ -1306,6 +1327,21 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **Liga-kopiens valg, læk (be88708):** logs `Liga-kopi: valg TIL/FRA spil= kilde=/id af=uid`
+  — kun ids; `hentEjerensLigaer` logger kun fejlbesked. Tør-svaret har ingen `code` (regex på
+  JSON). Nye felter (`ejerensLigaer` = navne på kilde-ejeres egne forårsligaer, `medIForaaret`,
+  `kopiMedlemmer` = tal) går kun til approved owner/globalAdmin, der i forvejen ser ligaerne.
+  37c3296: `advarDublet` sender FÆRRE ejer-liganavne (ikke ved slettet-af-ejer) — kun indsnævring.
+
+- **LigaKopiKort også i Spil-tidsplan (fd2032f, 2026-12-28, kodesporet, ingen emulator nødvendig):**
+  ren klient-flytning; ingen rules/functions i diffen. Spil-tidsplan og Liga-medlemmer står i SAMME
+  `PLATFORM_MODE`-blok i AdminPage.jsx (~L74-85) uden ekstra rolle-gate, bag samme
+  `ProtectedRoute require="admin"` (App.jsx L72) → ingen ny kreds ser knappen. Kortet sender kun
+  `{gameId, dryRun}` (adminActions L925-928); kilden afledes server-side (`kildeFor` i
+  kopierLigaerCore L730), `kildeNavn` er kun visning. Server-porten `tjekMedlemsstyringAdgang`
+  (L726) står før al læsning. Mønster: genbrug af et admin-kort på en anden fane er kun en
+  sikkerhedssag, hvis fanerne har forskellig synligheds-gate eller kortet sender klient-afledte id'er.
 
 - **Liga-kopien, læk (PR2 15fc82b):** tør-svaret indeholder ikke `code` (regex på JSON);
   logs har kun ids (`maal=uid af=uid`) — kun alarm-teksten bærer liganavne, og postbud.js

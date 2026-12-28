@@ -1950,3 +1950,17 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   overlevede og slår hele «husk afgangen» (og leagueIds-oprydningen) ihjel. Et
   udkommenteret kald overlever også `toContain`. Næste gang: muter gaten FØR
   kaldet og prøv `//` foran linjen.
+
+- **Delt kort sat ind på en NY flade** (LigaKopiKort i GameRow, fd2032f): kun
+  tør-kørslen testet dér — fjernet `onSkrevet` overlevede (TypeError EFTER den
+  våde skrivning, knappen hænger). Og testnavnet «i forårets række» bandt ikke
+  til rækken: kortet flyttet under listen overlevede. Næste gang: kør våd vej
+  pr. flade, og assertér med rækkens element, ikke `screen`.
+
+- **To knapper bag samme vagt: testen rammer kun den ene.** `LigaKopiKort`
+  (commit be88708): `somVist`/kontraktvagten er bevist for hovedknappen, men
+  `kunAlarmer = !!plan && …` overlevede — alle «forældet plan»/«gammel
+  server»-fixtures har `aabneAlarmer: 0`, så «Luk N alarmer» (samme våde
+  kald, samme payload) kunne aldrig vises. Opdag: for hver gate på en
+  skrivning, list ALLE knapper der kalder den, og kræv et fixture pr. knap,
+  hvor den ville vises uden gaten.

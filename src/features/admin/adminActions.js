@@ -920,12 +920,15 @@ export async function callSaetLigaMedlem({ gameId, leagueId, maalUid, medlem }) 
  * dryRun er DEFAULT SAND: kun et eksplicit `dryRun: false` skriver. Svaret
  * bærer sit eget `dryRun`, så fladen kan skelne en tør kørsel fra en våd.
  * Svaret indeholder ALDRIG ligaernes invitationskoder.
- * @param {{gameId:string, dryRun?:boolean}} p
+ * `valg` ({kildeLigaId: boolean}, fluebenene) sendes kun, når kortet har et:
+ * uden det regner serveren på det GEMTE valg. Serveren validerer det og
+ * gemmer det kun ved en våd kørsel.
+ * @param {{gameId:string, dryRun?:boolean, valg?:Object<string, boolean>}} p
  */
-export async function callKopierLigaer({ gameId, dryRun = true }) {
+export async function callKopierLigaer({ gameId, dryRun = true, valg }) {
   try {
     const fn = httpsCallable(functions, 'kopierLigaerFraForgaenger', { timeout: 120000 });
-    const res = await fn({ gameId, dryRun: dryRun !== false });
+    const res = await fn({ gameId, dryRun: dryRun !== false, ...(valg !== undefined ? { valg } : {}) });
     return { ok: true, data: res.data };
   } catch (err) {
     const ikkeUdrullet = err?.code === 'functions/not-found' && (!err?.message || err.message === 'not-found');

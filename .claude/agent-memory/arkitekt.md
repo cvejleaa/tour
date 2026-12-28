@@ -399,3 +399,23 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
   bevidst afvigende testkalender — rør den ikke ved data-ændringer.
 - `paakraevedeRoller` melder ikke Spilfører for en ren data-ændring i games.mjs, der ændrer mekanik
   (antal runder → Chancen/combi/rundesejre).
+
+## Liga-kopien PL-forår (fundet ved "vælg hvilke ligaer", dec 2026)
+- `ligaKopiPlan` (gameLeagues.js:497) = ALLE beslutninger; triggeren
+  `ligaKopiVedTilmeldingCore` (:808) har INGEN egen logik — `kunUid`-filteret
+  (:529-536) lader kun `opret`/`tilfoej` passere. En ny status i planen styrer
+  derfor triggeren gratis.
+- MARKØREN `games/{g}/ligaKopier/{kildeId}` er LÅSEN (batch.create :640) og
+  "eksistens ⇒ kopieret" (:510-516). Læg ALDRIG andet state på den — et dok
+  oprettet før kopien vælter låsen (kapløbsgren :656-674). Valg/metadata hører
+  i en søster-samling (plan: `ligaKopiValg/{kildeId}`).
+- Server-only samling = bare ingen `match` i games-blokken (firestore.rules:726);
+  bevis i functions/rules.test.js:2774-2796 (spiller + admin-klient assertFails).
+- `LigaKopiKort` (GameLeagueMembersTab.jsx:82) bruges OGSÅ i GameScheduleTab.jsx:1092
+  med `onSkrevet={async () => {}}` — uden prop kaster `await onSkrevet()` og
+  busy hænger. Kontraktvagt-mønstret `r.data?.dryRun !== true` (:94/:123) er
+  skabelonen for "klient først"-udrulning af ny callable-input.
+- Spillerløfter om kopien: ligaKopiTekst.js:24/:34 (GamePage:157, GameLeagues:369)
+  + inviteTemplate.js:286. Runde-Botten lover bevidst intet (gameRecap.js:255).
+- GameScheduleTab har INGEN spil-vælger — én GameRow pr. spil (:1111-1113).
+  "Spil-tidsplan, X valgt" i docs er forkert; sig "i X's række".

@@ -189,6 +189,10 @@ Liga-admin følger med at have oprettet ligaen.
   fases kampe* under Resultater.
 - **🔐 Genopbyg liga-adgang til stillingen** — kun nødvendig, hvis stillingen
   står tom. Se [drift.md](drift.md).
+- **🔁 Ligaerne fra …** — kun i rækken for et spil med et forrige spil (i dag
+  PL-foråret), nederst. Her **vælger du, hvilke af efterårets ligaer der
+  kopieres** (flueben), og kopierer dem. Det er det samme kort som under
+  🧑‍🤝‍🧑 Liga-medlemmer — se *🔁 Kopiér ligaerne* dér.
 
 ## Påmindelser (platformen)
 
@@ -314,33 +318,75 @@ under **🗓️ Spil-tidsplan**, ved siden af de andre sæsonstart-knapper — d
 det samme kort, så brug det sted, du står. Det vises kun for et spil, der har et forrige spil
 (`forgaenger` i spillets opsætning) — for alle andre spil er det der ikke.
 
-- **🔁 Kopiér ligaerne — vis hvad der sker** er en tør-kørsel: den skriver
-  intet og viser en tabel med hver efterårsliga, dens ejer, hvad der vil ske
-  (Oprettes · Nye medlemmer · Venter på ejeren · Slettet af ejeren — genskabes
-  ikke · Allerede kopieret), og **hvem** der meldes ind (navnene).
-- Har tør-kørslen noget at gøre, kommer knappen **Opret N og meld M ind**.
-  Dialogen siger præcist, hvad der sker: ligaerne får samme navn, ejer og
-  invitationskode som i efteråret, og kun spillere, der **selv** har meldt
-  sig til foråret og stod i efterårsligaen, kommer med. De nye medlemmer kan
-  se alle ligaens tips i foråret — og ligaen deres. Ingen meldes ind i selve
-  spillet, og der sendes ingen mails.
-- En liga kopieres først, når **ejeren** er med i foråret. En kopi, ejeren
+- **Du vælger, hvilke ligaer der kopieres.** En liga kopieres kun, når den
+  har flueben. Uden flueben kopieres den ikke, og ingen meldes ind i den af
+  sig selv — heller ikke når ejeren eller medlemmerne melder sig til foråret.
+  Der er tre tilstande:
+  - **Valgt** (flueben): kopieres, som beskrevet nedenfor.
+  - **Fravalgt** (gemt uden flueben): kopieres aldrig. Du kan sætte fluebenet
+    igen senere.
+  - **Ikke valgt** (en liga, du endnu ikke har taget stilling til, fx en, der
+    er oprettet i efteråret efter dit sidste gem): venter på dit valg og
+    kopieres ikke imens.
+  En liga, der **allerede er kopieret**, står som valgt, også selv om den blev
+  kopieret, før valget fandtes. Fravælger du den, **slettes kopien ikke**: den
+  lever videre med sine medlemmer og sin kode, men ingen flere meldes ind af
+  sig selv. Ligakoden og «Meld ind» virker stadig. Vil du have kopien væk,
+  skal ligaens ejer slette den. Du kan ikke slette den herfra.
+- **🔁 Kopiér ligaerne — vis hvad der sker** er en tør-kørsel. Den skriver
+  intet og viser en tabel med hver efterårsliga:
+  - et **flueben** (Kopiér);
+  - **Fra ligaen, tilmeldt foråret**: hvor mange af ligaens medlemmer der selv
+    har meldt sig til foråret. Det er IKKE kopiens medlemstal. Er tallet 0, er
+    ligaen sandsynligvis død;
+  - ligaens ejer;
+  - hvad der vil ske (Oprettes · Nye medlemmer · Venter på ejeren · Slettet af
+    ejeren — genskabes ikke · Allerede kopieret · Ikke valgt · Fravalgt);
+  - **hvem** der meldes ind (navnene).
+
+  Har ejeren allerede selv oprettet en liga i foråret, står det i rækken
+  («Ejeren har allerede oprettet «X» …»). Vælger du så også den gamle, kan
+  gruppen få to ligaer. Advarslen står ikke på en kopi, ejeren har slettet —
+  den kan alligevel ikke vælges.
+- Tabellen er bred; på en telefon ruller den vandret inde i kortet.
+- **Ændrer du et flueben**, forsvinder skrive-knappen, til du har trykket
+  **vis hvad der sker** igen. Tabellen viser så, hvad netop dit valg gør. Du
+  kan aldrig gemme et valg, du ikke har set konsekvensen af. Første gang står
+  alle ligaer som **Ikke valgt**: sæt flueben ved dem, der skal med, og tryk
+  igen.
+- Er der noget at gøre, kommer knappen **Gem valget, opret N og meld M ind**.
+  Er der kun et ændret valg, hedder den **Gem valget**, og er valget uændret,
+  hedder den **Opret N og meld M ind**. Et gem afgør alle de viste ligaer:
+  dem med flueben bliver valgt, resten fravalgt. Dialogen siger præcist, hvad
+  der sker:
+  - hvor mange ligaer der kopieres, og hvor mange der ikke gør;
+  - at en fravalgt kopi, der findes, ikke slettes;
+  - at ligaerne får samme navn, ejer og invitationskode som i efteråret;
+  - at kun spillere, der **selv** har meldt sig til foråret og stod i
+    efterårsligaen, kommer med.
+  De nye medlemmer kan se alle ligaens tips i foråret, og ligaen kan se
+  deres. Ingen meldes ind i selve spillet, og der sendes ingen mails.
+- En valgt liga kopieres først, når **ejeren** er med i foråret. En kopi, ejeren
   har slettet, genskabes ikke.
-- **Det sker også af sig selv:** melder en spiller sig til foråret, kommer hun
-  med i kopierne af sine efterårsligaer. Knappen er til dem, der meldte sig
-  til, før det var udrullet — og til at reparere: står alarmen **«En ny
-  spiller kom ikke med i sine ligaer»** på 🩺 Driftstatus, så tryk knappen.
-  En våd kørsel uden fejl lukker alarmen. Mangler der intet længere (fx
-  fordi du har brugt «Meld ind»), viser tør-kørslen knappen **Luk N
-  alarmer — intet mangler** i stedet.
+- **Det sker også af sig selv, for de valgte ligaer:** melder en spiller sig
+  til foråret, kommer hun med i kopierne af sine **valgte** efterårsligaer.
+  Knappen er til dem, der meldte sig til, før ligaen blev valgt. Den bruges
+  også til at reparere: står alarmen **«En ny spiller kom ikke med i sine
+  ligaer»** på 🩺 Driftstatus, så tryk knappen. En våd kørsel uden fejl
+  lukker alarmen. Mangler der intet længere (fx fordi du har brugt «Meld
+  ind»), viser tør-kørslen knappen **Luk N alarmer — intet mangler** i
+  stedet — men først når ingen liga står som **Ikke valgt**: tag stilling,
+  tryk igen, og gem. Et gem lukker også alarmerne. En liga, der ikke er valgt eller er fravalgt, giver ingen alarm.
+  Det er en beslutning, ikke en fejl.
 - **Den, der er gået, meldes ikke ind igen.** Kopien husker, hvem der har
-  forladt den eller er fjernet fra den — uanset om hun kom ind med kopien,
-  ligakoden eller «Meld ind», og også når hun har forladt hele foråret (så
-  forlader hun dets ligaer med). Hun meldes ikke ind igen — hverken af sig
-  selv eller af knappen. Brug «Meld ind» ovenfor, hvis hun beder om det.
-- Melder du med «Meld ind» en spiller ind i en forårsliga, som aldrig har
-  været med i foråret, bliver hun samtidig spiller i foråret — og kommer så
-  også med i kopierne af sine efterårsligaer.
+  forladt den eller er fjernet fra den. Det gælder, uanset om hun kom ind med
+  kopien, ligakoden eller «Meld ind», og også når hun har forladt hele
+  foråret (så forlader hun også dets ligaer). Hun meldes ikke ind igen,
+  hverken af sig selv eller af knappen. Brug «Meld ind» ovenfor, hvis hun
+  beder om det.
+- Melder du med «Meld ind» en spiller ind i en forårsliga, og hun aldrig har
+  været med i foråret, bliver hun samtidig spiller i foråret. Så kommer hun
+  også med i kopierne af de **valgte** ligaer, hun stod i i efteråret.
 
 Runbook (hvornår knappen trykkes): docs/drift.md, *PL-foråret*, trin 7.
 

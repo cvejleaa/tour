@@ -235,6 +235,7 @@ omgås, så den skal altid have en pendant på serveren.
 |---|---|
 | `recomputeGameMatch` | skrivning til `games/{g}/matches/{m}` med nyt `result` → afregning + levende Elo + Runde-Botten |
 | `syncPlayerLeagues` | skrivning til `games/{g}/leagues/{l}` → opdaterer `leagueIds`; forlader nogen en liga-kopi, huskes det i markørens `udmeldte` (`games/{g}/ligaKopier`), så «🔁 Kopiér ligaerne» aldrig melder dem ind igen |
+| `ligaKopiVedTilmelding` | oprettelse af `games/{g}/players/{uid}` i et spil med `forgaenger` → melder den nye spiller ind i kopierne af de ligaer fra forgængeren, admin har **valgt** (`games/{g}/ligaKopiValg`, server-only; en kopi uden valg-dokument gælder som valgt), og opretter kopien, når hun er ejer. En liga, der ikke er valgt eller er fravalgt, røres ikke og giver ingen alarm. En fejl melder alarmen `ligaKopi` |
 | `syncSuperligaResults` | tidsplan `* 12-23` → henter facit for alle spil i `SYNCED_GAMES` via deres synk-provider (`syncProviders.js`) |
 | `gameTipReminders` | daglig tidsplan → mailer dem, der mangler at tippe |
 

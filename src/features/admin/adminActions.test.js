@@ -845,6 +845,14 @@ describe('callKopierLigaer', () => {
     await callKopierLigaer({ gameId: 'g', dryRun: false });
     expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: false });
   });
+  it('fluebenene (valg) sendes uændret med, når kortet har dem — og udelades ellers', async () => {
+    const fn = vi.fn().mockResolvedValue({ data: {} });
+    mockHttpsCallable.mockReturnValue(fn);
+    await callKopierLigaer({ gameId: 'g', dryRun: false, valg: { A: true, B: false } });
+    expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: false, valg: { A: true, B: false } });
+    await callKopierLigaer({ gameId: 'g', dryRun: true });
+    expect(fn.mock.calls.at(-1)[0]).not.toHaveProperty('valg');
+  });
   it('fejl: serverens besked — og «ikke udrullet» kun for SDK\'ets egen not-found', async () => {
     mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(new Error('Spillet har intet forrige spil at kopiere ligaer fra.')));
     expect(await callKopierLigaer({ gameId: 'g' })).toEqual({ ok: false, error: 'Spillet har intet forrige spil at kopiere ligaer fra.' });

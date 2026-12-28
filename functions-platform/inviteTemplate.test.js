@@ -509,12 +509,16 @@ describe('invitationen — PL-foråret (saesonDel)', async () => {
   // VENDT BEVIDST (PR2): før lovede forårsmailen IKKE, at ligaerne følger
   // med — liga-kopien var ikke live. Nu er den (knappen + triggeren), og
   // løftet står — gated på evnen (harLigaKopi: forgaenger), ikke på saesonDel.
-  // Løftet er præcist det, maskineriet gør: kopien kommer, når EJEREN er med.
-  it('LOVER, at ligaerne følger med — præcist som maskineriet gør det', () => {
-    expect(l.ligaTekst).toBe('<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>: stod du i en liga i efter&aring;ret, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. ');
-    expect(html).toContain('<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>');
+  // Løftet er præcist det, maskineriet gør: en ADMINISTRATOR vælger ligaerne
+  // (VENDT IGEN 28/12: det ubetingede «Dine ligaer … følger med» var usandt,
+  // den dag en liga blev fravalgt), og kopien kommer, når EJEREN er med.
+  it('LOVER, at de VALGTE ligaer følger med — præcist som maskineriet gør det', () => {
+    expect(l.ligaTekst).toBe('<b>Ligaerne fra efter&aring;ret kan f&oslash;lge med</b>: en administrator v&aelig;lger, hvilke der f&oslash;lger med. Er din liga valgt, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. ');
+    expect(html).toContain('<b>Ligaerne fra efter&aring;ret kan f&oslash;lge med</b>');
     // Står i «Jeres egen mini-liga», før den almindelige liga-tekst.
-    expect(html).toMatch(/Jeres egen mini-liga[\s\S]{0,400}Dine ligaer fra efter&aring;ret[\s\S]{0,400}Intern stilling, en liga-v&aelig;g/);
+    expect(html).toMatch(/Jeres egen mini-liga[\s\S]{0,400}Ligaerne fra efter&aring;ret kan[\s\S]{0,400}Intern stilling, en liga-v&aelig;g/);
+    // Det ubetingede løfte må ikke stå igen.
+    expect(html).not.toMatch(/Dine ligaer fra efter&aring;ret f&oslash;lger med/);
     // Det, der IKKE må loves: ny kode, automatisk tilmelding til SPILLET, alle.
     expect(html).not.toMatch(/ny (invitations)?kode/i);
     expect(html).not.toMatch(/meldes automatisk til (for&aring;ret|spillet)/i);

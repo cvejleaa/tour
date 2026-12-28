@@ -170,6 +170,25 @@ PR-teksten, ikke her.
   ALLE fremmede tegn gengiver et ikke-latinsk navn, og klient-valgte dokument-
   id'er (liga-id ved create) er fri tekst i loggen, medmindre de escapes.
 
+- **Tre tilstande i data bag en kontrol med to (flueben) er et uafklaret
+  design.** Valgt/fravalgt/«ikke taget stilling»: sig i planen, hvad et GEM
+  skriver for en række, der ikke er krydset af. Ellers kan «venter på dit valg»
+  aldrig ryddes, eller også lyver bekræftelsen («uden valg kopieres aldrig»).
+- **En kontraktvagt på et felt, som en TIDLIGERE delopgave allerede leverer,
+  beskytter ikke mod serveren fra den mellemliggende delopgave.** Vagten skal
+  sidde på noget, kun den nye kontrakt giver, fx et ekko af det input, der blev
+  brugt. Ellers bliver adminens valg tavst ignoreret.
+- **«Spørg X» i en tekst kræver, at X kan se svaret.** Ligaens ejer kan ikke
+  se et server-only admin-valg. Peg på den, der træffer beslutningen.
+- **En implicit default (intet dokument ⇒ valgt) gør første uændrede gem til en
+  «ændring».** En tæller over skrivninger må ikke vises som «dit valg ændres» —
+  tryk to gange uden at røre noget, og læs beskeden.
+- **En advarsel, der forudsætter en handling («vælges denne også …»), skal gates
+  på, at handlingen er mulig** — ellers står den på en række med låst flueben.
+  Og nye kolonner i en admin-tabel: mål bredden med Playwright ved 390 px.
+  `overflow-x:auto` alene er ikke nok: uden `min-width` klemmes tekstkolonnen
+  til ~70 px og rækken bliver skærmhøj — mål også rækkehøjden.
+
 ## Gates, evner og proxier
 
 - **Indføres en delt evne-helper for en ny variant, så grep den GAMLE

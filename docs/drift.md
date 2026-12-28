@@ -107,11 +107,14 @@ bindende:
      synken står programfilens standardtid i «Første kamp» (lørdag 2. januar
      kl. 16.00) i stedet for nytårsdag kl. 21.00 — og puljens deadline
      (`puljeLockAt`, udledt af synken) mangler i mailen.
-   - **Invitationen lover, at efterårets ligaer følger med** (den står, fordi
-     foråret har `forgaenger`). Send den derfor først, når liga-kopien er
-     udrullet (functions: `kopierLigaerFraForgaenger` og
-     `ligaKopiVedTilmelding`) og trin 7 er kørt én gang — ellers lover mailen
-     noget, der først sker ved næste klik.
+   - **Invitationen siger, at efterårets ligaer KAN følge med, og at en
+     administrator vælger hvilke** (den står, fordi foråret har
+     `forgaenger`). Teksten dannes, når mailen sendes. En invitation, der
+     blev sendt før udrulningen af valget af ligaer (28/12), bar det
+     ubetingede «Dine ligaer fra efteråret følger med», og den kan ikke
+     rettes i indbakkerne. Send den derfor først, når functions med valget er
+     udrullet, og helst først når du har valgt ligaerne i trin 7. Så passer
+     løftet, fra den første spiller melder sig til.
 
 1. **Opret spillet** (Actions → `seedGames`). Tør-kørslen viser `opret
    pl2627-foraar` — og `opdater pl2627-efteraar`, fordi efteråret samtidig
@@ -122,7 +125,7 @@ bindende:
    `src/data/premierLeagueTeams2027Foraar.js` — efterårets hold med Elo
    regnet af `scripts/foraar-elo.mjs` (kommando, dato og runde står i filen).
 3. **🗓️ Synk kamptider nu LIGE efter seedet** (Admin → 🗓️ Spil-tidsplan,
-   foråret valgt). Programfilens runde 6-38 står i augusts standard-slots;
+   i forårets række). Programfilens runde 6-38 står i augusts standard-slots;
    synken retter dem mod kilden. **Brug ALDRIG `seedKickoffs` for foråret** —
    den skriver programfilens forkerte standard-tider tilbage. Første kamp er
    1/1 2027 kl. 21.00 dansk tid; synken skal være kørt før.
@@ -155,33 +158,66 @@ bindende:
    Spil-tidsplan det under status-vælgeren: **sæt spillet tilbage til I
    gang** (så opdateres tabellen igen), og sæt det først til Afsluttet, når
    puljen er afregnet.
-7. **Ligaerne fra efteråret** (Admin → 🗓️ Spil-tidsplan, nederst i
-   forårets række — eller Admin → 🧑‍🤝‍🧑 Liga-medlemmer, foråret valgt →
-   **🔁 Kopiér ligaerne — vis hvad der sker**; det er samme kort). Tryk **én gang lige
-   efter, at functions med liga-kopien er udrullet** — den bagfylder alle,
-   der meldte sig til foråret, før triggeren fandtes. Tør-kørslen er
-   standard og skriver intet; den viser pr. liga ejer, status og navnene på
-   dem, der meldes ind. Skriv-knappen («Opret N og meld M ind») findes først
-   efter en tør-kørsel med noget at gøre, og klikket er en
-   produktionsskrivning: **ejerens ja først**.
-   - Hvad den gør: hver efterårsliga, hvis **ejer er med i foråret**, får en
-     kopi i foråret med samme navn, ejer og invitationskode; medlemmerne er
-     dem fra efterårsligaen, der **selv** har meldt sig til foråret (forladte
-     og afviste kommer ikke med). Ingen meldes ind i spillet, ingen mails.
-   - Derefter sker det af sig selv: melder en spiller sig til foråret,
-     kommer hun med i kopierne af sine efterårsligaer, og er hun ejer af en
-     efterårsliga, oprettes kopien. En spiller, der vender tilbage efter at
-     have forladt foråret, meldes **ikke** ind igen (hun valgte at gå).
+7. **Ligaerne fra efteråret: vælg dem, og kopiér** (Admin → 🗓️
+   Spil-tidsplan, nederst i forårets række — eller Admin → 🧑‍🤝‍🧑
+   Liga-medlemmer, foråret valgt → **🔁 Kopiér ligaerne — vis hvad der
+   sker**; det er samme kort). **Gør det lige efter, at functions med valget
+   af ligaer er udrullet, før invitationen sendes og før forårets første
+   deadline.** Fra udrulningen kopieres INGEN liga, før du har valgt den, også
+   ikke når ejeren melder sig til. Jo længere ligaerne venter, jo længere står
+   spillernes Ligaer-fane tom, mens vennerne melder sig til. Så opretter
+   grupperne nye ligaer, og når du bagefter vælger den gamle, har gruppen to.
+   - **Første tryk** (tør, skriver intet) viser alle ligaer, der ikke er
+     kopieret, som **Ikke valgt**. Kopier, triggeren oprettede FØR valget
+     fandtes, står som valgte (med flueben). Kolonnen **Fra ligaen, tilmeldt
+     foråret** viser, hvor mange af ligaens medlemmer der er med i foråret.
+     Ved 0 er ligaen sandsynligvis død. Står der «Ejeren har allerede oprettet
+     «X»», findes der allerede en ny liga for gruppen.
+   - **Sæt flueben** ved dem, der skal med, og tryk **vis hvad der sker**
+     igen. Tabellen viser så, hvad netop det valg gør. Skrive-knappen («Gem
+     valget, opret N og meld M ind» / «Gem valget» / «Opret N og meld M ind»)
+     findes kun, når tabellen er regnet på de flueben, der står. Klikket er en
+     produktionsskrivning: **ejerens ja først**. Et gem afgør alle viste
+     ligaer: dem med flueben er valgt, resten er fravalgt («kopieres aldrig»,
+     kan vælges til igen).
+   - **Valget står i `games/pl2627-foraar/ligaKopiValg/{efterårsligaens id}`**
+     `{valgt, af, aendretAt}`. Den er server-only, ligesom markøren, og
+     hvert gem logges i Cloud Logging som «Liga-kopi: valg TIL/FRA … af=uid».
+     Findes der intet dokument, men en markør, gælder ligaen som valgt.
+   - **En fravalgt liga, der allerede er kopieret, slettes ikke.** Kopien
+     lever videre med de medlemmer, den har, og med sin kode. Ingen flere
+     meldes ind af sig selv, heller ikke en efterårsven, der melder sig sent
+     til. Hun kan bruge den gamle ligakode, eller du kan bruge «Meld ind».
+     Skal kopien helt væk, skal ligaens ejer slette den. Admin kan ikke slette
+     en liga.
+   - **Kapløb ved fravalg:** melder et medlem sig til i præcis det sekund, du
+     fravælger hendes liga, kan triggeren nå at melde hende ind. Det er
+     harmløst. Næste tør-kørsel viser kopiens medlemstal i rækken.
+   - Hvad den gør for en **valgt** liga: hver valgt efterårsliga, hvis **ejer
+     er med i foråret**, får en kopi i foråret med samme navn, ejer og
+     invitationskode. Medlemmerne er dem fra efterårsligaen, der **selv** har
+     meldt sig til foråret (forladte og afviste kommer ikke med). Ingen meldes
+     ind i spillet, og der sendes ingen mails.
+   - Derefter sker det af sig selv, **for de valgte ligaer**: melder en
+     spiller sig til foråret, kommer hun med i kopierne af sine valgte
+     efterårsligaer, og er hun ejer af en valgt efterårsliga, oprettes kopien.
+     En liga, der ikke er valgt eller er fravalgt, giver ingen alarm. En
+     spiller, der vender tilbage efter at have forladt foråret, meldes
+     **ikke** ind igen (hun valgte at gå).
    - **Fejler den automatiske indmelding**, står alarmen «En ny spiller kom
      ikke med i sine ligaer» på 🩺 Driftstatus (og i alarm-mailen). Tryk så
      knappen igen: tør-kørslen viser, hvem der mangler, og en våd kørsel uden
      fejl lukker alarmen. Mangler der intet længere, hedder skriv-knappen
-     **Luk N alarmer — intet mangler**; den lukker dem.
+     **Luk N alarmer — intet mangler**; den lukker dem. Står en liga som
+     **Ikke valgt**, findes den knap ikke: sæt fluebenene, tryk igen, og gem
+     — gemmet lukker alarmerne.
    - Status i tabellen: **Oprettes**, **Nye medlemmer**, **Venter på
      ejeren** (ejeren er ikke med endnu — kopien kommer, når han melder sig
      til), **Slettet af ejeren — genskabes ikke** (markøren i
-     `games/pl2627-foraar/ligaKopier` husker, at den var kopieret), og
-     **Allerede kopieret**.
+     `games/pl2627-foraar/ligaKopier` husker, at den var kopieret),
+     **Allerede kopieret**, **Ikke valgt** (venter på dit valg) og
+     **Fravalgt** (med «kopien findes (N medlemmer) og slettes ikke», hvis
+     den er kopieret).
    - Knappen kan trykkes igen når som helst; anden kørsel skriver intet, hvis
      der intet mangler. Den melder **aldrig** en ind igen, som har forladt
      en kopi eller er fjernet fra den — uanset om hun kom ind med kopien,
