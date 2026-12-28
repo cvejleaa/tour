@@ -18,6 +18,8 @@ import { harKickoffSynk, harResultatSynk, harKampdetaljer, harDagskvote, harKort
 import { erKampspil, forventerFaseKampe, uenigTekst } from '../../lib/facit';
 import ManuelFacit from './ManuelFacit';
 import FaseKampe from './FaseKampe';
+import { LigaKopiKort } from './GameLeagueMembersTab';
+import { harLigaKopi } from '../../lib/ligaKopi';
 import { formatKickoff, formatDateRange } from '../../lib/daDate';
 import {
   rundeEtiket, rundeFlertal, rundeOrd, rundeOrdene, harFaseKalender, faseKalenderAdvarsel, placeringsKampeFejl,
@@ -190,7 +192,7 @@ function GrupperKampAdvarsel({ game }) {
   );
 }
 
-function GameRow({ game }) {
+function GameRow({ game, kildeNavn }) {
   const [startAt, setStartAt] = useState('');
   // Startrunden. Kamplisten hentes FØRST når ejeren beder om at vælge en —
   // se useGameRounds.
@@ -1079,6 +1081,17 @@ function GameRow({ game }) {
           </span>
         )}
       </div>
+
+      {/* 🔁 Kopiér ligaerne — OGSÅ her, ikke kun under 🧑‍🤝‍🧑 Liga-medlemmer:
+          ejeren ledte efter den her, hvor resten af sæsonstarten bor (synk,
+          ompris, vis spillet). Genfindelighed vinder over intern konsistens
+          (CLAUDE.md trin 0b). Samme kort og samme gate (harLigaKopi — evnen,
+          spillets forgænger) som på Liga-medlemmer. */}
+      {harLigaKopi(game) && (
+        <div style={{ marginTop: '0.8rem' }}>
+          <LigaKopiKort game={game} kildeNavn={kildeNavn || game.forgaenger} onSkrevet={async () => {}} />
+        </div>
+      )}
     </div>
   );
 }
@@ -1096,7 +1109,9 @@ export default function GameScheduleTab() {
         uafhængig af kamp-programmet — så du kan holde bonus-tippet åbent efter runde 1, indtil flere
         spillere er kommet med.
       </p>
-      {games.map((g) => <GameRow key={g.id} game={g} />)}
+      {games.map((g) => (
+        <GameRow key={g.id} game={g} kildeNavn={games.find((x) => x.id === g.forgaenger)?.name} />
+      ))}
     </div>
   );
 }

@@ -32,6 +32,7 @@ const mockSyncKickoffs = vi.fn();
 const mockSyncResults = vi.fn();
 const mockSyncDetaljer = vi.fn();
 const mockAfregn = vi.fn();
+const mockKopier = vi.fn();
 const mockBackfill = vi.fn().mockResolvedValue({ ok: true, data: {} });
 vi.mock('./adminActions', () => ({
   callRecomputeGameScores: vi.fn().mockResolvedValue({ ok: true, data: {} }),
@@ -46,6 +47,7 @@ vi.mock('./adminActions', () => ({
   callOpretFaseKampe: vi.fn().mockResolvedValue({ ok: true, data: { status: { linjer: [], aabneDage: [], faser: [] }, nye: [], fejl: [], advarsler: [] } }),
   callRetFaseKampKickoff: vi.fn(),
   callHentFaseKampe: vi.fn(),
+  callKopierLigaer: (...a) => mockKopier(...a),
 }));
 
 // Kamplisten til rundevælgeren hentes med getDocs — den hentes FØRST når
@@ -2154,5 +2156,50 @@ describe('Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-
       // Kilden har ingen tabel: ingen «Tabellen: 0 hold».
       expect(linje.textContent).not.toMatch(/Tabellen/);
     } finally { bekraeft.mockRestore(); }
+  });
+});
+
+// «🔁 Kopiér ligaerne» står OGSÅ i Spil-tidsplan: ejeren ledte efter den her
+// (28/12 2026) og fandt den ikke — den lå kun under 🧑‍🤝‍🧑 Liga-medlemmer.
+// Gaten er evnen (harLigaKopi — spillets forgænger), og kortet skal vises for
+// PRÆCIS forårets række og ikke for efteråret eller andre spil.
+describe('Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger', () => {
+  beforeEach(() => { cleanup(); mockKopier.mockReset(); });
+
+  it('vises ÉN gang, i forårets række, med efterårets navn — ikke for efteråret', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    const efteraar = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    mockGames.mockReturnValue({ games: [efteraar, foraar], loading: false });
+    render(<GameScheduleTab />);
+    const kort = screen.getAllByTestId('liga-kopi');
+    expect(kort).toHaveLength(1);
+    expect(kort[0].textContent).toContain('🔁 Ligaerne fra Premier League 2026/27 — efterår');
+    expect(screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' })).toBeInTheDocument();
+  });
+
+  it('intet kort, når intet spil har en forgænger', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    mockGames.mockReturnValue({ games: GAMES.filter((g) => !g.forgaenger), loading: false });
+    render(<GameScheduleTab />);
+    expect(screen.queryByTestId('liga-kopi')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Kopiér ligaerne/ })).toBeNull();
+  });
+
+  it('tør-kørslen kaldes for FORÅRET — og skriver intet', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = GAMES.find((g) => g.id === 'pl2627-foraar');
+    const efteraar = GAMES.find((g) => g.id === 'pl2627-efteraar');
+    mockGames.mockReturnValue({ games: [efteraar, foraar], loading: false });
+    mockKopier.mockResolvedValueOnce({
+      ok: true,
+      data: { dryRun: true, kilde: { navn: efteraar.name }, ligaer: [], opretter: 0, melderInd: 0, aabneAlarmer: 0 },
+    });
+    render(<GameScheduleTab />);
+    fireEvent.click(screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' }));
+    await waitFor(() => expect(screen.getByTestId('liga-kopi-besked').textContent)
+      .toBe(`Der er ingen ligaer i ${efteraar.name}.`));
+    expect(mockKopier).toHaveBeenCalledTimes(1);
+    expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: true });
   });
 });

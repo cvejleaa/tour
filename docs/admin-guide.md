@@ -309,7 +309,9 @@ vilje: afvisningen skal kunne følges op af en oprydning.
 ### 🔁 Kopiér ligaerne (kun spil med et forrige spil — PL-foråret)
 
 Vælger du **PL-foråret**, står kortet **🔁 Ligaerne fra Premier League
-2026/27 — efterår** øverst. Det vises kun for et spil, der har et forrige spil
+2026/27 — efterår** øverst. Samme kort står også nederst i forårets række
+under **🗓️ Spil-tidsplan**, ved siden af de andre sæsonstart-knapper — det er
+det samme kort, så brug det sted, du står. Det vises kun for et spil, der har et forrige spil
 (`forgaenger` i spillets opsætning) — for alle andre spil er det der ikke.
 
 - **🔁 Kopiér ligaerne — vis hvad der sker** er en tør-kørsel: den skriver
