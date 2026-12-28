@@ -393,12 +393,15 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
  * direkte, og hvad hun skal gøre — «tryk Deltag ved {spil}» er sandt ad
  * begge veje: Deltag-kortet på spillets side, og spiloversigten efter login.
  * Intet «ét klik», intet «opretter dig», ingen liga (QC + Spilfører 28/12).
- * Med liga-kopien (ligaTekst) en sand, betinget opfordring: en valgt liga
- * venter kun på, at dens ejer er med.
+ * Med liga-kopien (ligaTekst) en sand, betinget opfordring. Den er sand for
+ * BEGGE slags valgte ligaer: én, hvis kopi allerede findes (ejeren er med —
+ * så kommer hun med ved tilmeldingen), og én, hvis ejer endnu mangler (så
+ * dukker den ikke op). Før stod der «venter kun på ejeren», hvilket bad
+ * modtagerne rykke en ejer, der allerede var med (QC på 5a2deb9).
  */
 function gulSpilTekst({ emoji, spilNavn, ligaTekst }) {
   const rusk = ligaTekst
-    ? ' Er din liga fra efter&aring;ret valgt, venter den kun p&aring;, at ligaens ejer ogs&aring; melder sig til &mdash; s&aring; rusk i ejeren.'
+    ? ' Er din liga fra efter&aring;ret valgt, kommer du med i den, n&aring;r du melder dig til. Dukker den ikke op, mangler ligaens ejer endnu &mdash; s&aring; rusk i ejeren.'
     : '';
   return `<div style="font-family:${FONT};font-size:22px;font-weight:bold;color:#12211b;">Din plads venter &mdash; tryk Deltag ${emoji}</div>
     <div style="font-family:${FONT};font-size:15px;line-height:22px;color:#3a3200;font-weight:bold;padding:8px 0 18px 0;">Det er et nyt spil, s&aring; du er f&oslash;rst med, n&aring;r du selv melder dig til. Knappen &aring;bner tip.vejleaa.dk: log ind, hvis du bliver bedt om det, og tryk <b>Deltag</b> ved <b>${esc(spilNavn)}</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden.${rusk}</div>`;

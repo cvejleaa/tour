@@ -581,14 +581,14 @@ describe('invitationsHtml — SPIL-link: den gule blok lover kun, hvad linket g�
 
   it('siger direkte, at modtageren IKKE er med af sig selv — og hvad hun skal gøre', () => {
     expect(gul).toContain('>Din plads venter &mdash; tryk Deltag &#9917;</div>');
-    expect(gul).toContain('>Det er et nyt spil, s&aring; du er f&oslash;rst med, n&aring;r du selv melder dig til. Knappen &aring;bner tip.vejleaa.dk: log ind, hvis du bliver bedt om det, og tryk <b>Deltag</b> ved <b>Premier League 2026/27 — forår</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden. Er din liga fra efter&aring;ret valgt, venter den kun p&aring;, at ligaens ejer ogs&aring; melder sig til &mdash; s&aring; rusk i ejeren.</div>');
+    expect(gul).toContain('>Det er et nyt spil, s&aring; du er f&oslash;rst med, n&aring;r du selv melder dig til. Knappen &aring;bner tip.vejleaa.dk: log ind, hvis du bliver bedt om det, og tryk <b>Deltag</b> ved <b>Premier League 2026/27 — forår</b>. Har du glemt din adgangskode, kan du f&aring; en ny p&aring; login-siden. Er din liga fra efter&aring;ret valgt, kommer du med i den, n&aring;r du melder dig til. Dukker den ikke op, mangler ligaens ejer endnu &mdash; s&aring; rusk i ejeren.</div>');
     expect(gul).toContain(`href="${SPIL_LINK}"`);
     expect(gul).toContain('>&Aring;bn spillet &rarr;</a>');
     expect(gul).toContain(`Kopi&eacute;r linket: ${SPIL_LINK}`);
   });
 
   it('det, der IKKE må stå: ét klik, opretter/godkender/melder ind, liganavnet', () => {
-    for (const ikke of ['&Eacute;t klik', 'opretter dig', 'godkender dig', 'melder dig ind i', 'Liga uden navn', 'vores liga', 'V&aelig;r med nu', 'automatisk']) {
+    for (const ikke of ['&Eacute;t klik', 'opretter dig', 'godkender dig', 'melder dig ind i', 'Liga uden navn', 'vores liga', 'V&aelig;r med nu', 'automatisk', 'venter den kun']) {
       expect(gul).not.toContain(ikke);
     }
     expect(html).not.toContain('Liga uden navn');
