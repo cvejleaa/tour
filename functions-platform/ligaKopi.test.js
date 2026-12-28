@@ -24,7 +24,7 @@ const require = createRequire(import.meta.url);
 const server = require('./ligaKopi');
 const {
   ligaKopiPlan, kopierLigaerCore, ligaKopiVedTilmeldingCore, udfoerLigaKopiPlan, KOPI_STATUS, LEAGUE_ERR, taelLigaKopiAlarmer,
-  huskKopiAfgangCore, redeemLeagueCodeCore, saetLigaMedlemCore,
+  huskKopiAfgangCore, redeemLeagueCodeCore, saetLigaMedlemCore, valgFraKald,
 } = require('./gameLeagues');
 const { forladSpilCore } = require('./forladSpil');
 const { membershipDelta } = require('./playerLeagues');
@@ -66,8 +66,15 @@ describe('harLigaKopi — spejling mod src/lib', () => {
 const liga = (id, ownerUid, memberUids, extra = {}) => ({ id, data: { name: `Liga ${id}`, ownerUid, memberUids, code: `KODE${id}`, ...extra } });
 /** En markør i planens form: kopiens (tilfældige) id og hvem der har forladt kopien. */
 const mk = (kopiId, udmeldte = []) => ({ kopiId, udmeldte: new Set(udmeldte) });
+/**
+ * FIXTUREN VÆLGER EKSPLICIT: uden andet angivet er hver kildeliga VALGT (et
+ * valg-dokument med valgt:true) — så de gamle tests handler om resten af
+ * planen. Standarden i ligaKopiPlan selv er «intet valg»; den bindes af
+ * describe-blokken «valget» med `valg: new Map()`.
+ */
 const grundlag = (o = {}) => ({
-  kildeLigaer: [], markoerer: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set(), ...o,
+  kildeLigaer: [], markoerer: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set(),
+  valg: new Map((o.kildeLigaer || []).map((l) => [l.id, true])), ...o,
 });
 
 describe('ligaKopiPlan — medlemmerne', () => {
@@ -169,8 +176,73 @@ describe('ligaKopiPlan — medlemmerne', () => {
     expect(p[1].navn).toHaveLength(80);
   });
 
-  it('statusserne er præcis de fem, fladen kender', () => {
-    expect(KOPI_STATUS).toEqual(['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', 'uaendret']);
+  // VENDT BEVIDST (valget af ligaer, 28/12): her stod «præcis de fem». De to
+  // nye er admins valg — fladen kender dem (KOPI_STATUS_TEKST, testet dér).
+  it('statusserne er præcis de syv, fladen kender', () => {
+    expect(KOPI_STATUS).toEqual(['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', 'uaendret', 'ikke-valgt', 'fravalgt']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// VALGET (ejeren 28/12: «Til kopiering vil jeg kunne vælge hvilke ligaer der
+// skal kopieres»). Fravalgt = «Aldrig kopieres» — også for automatikken.
+// Intet valg = «Venter på dit valg». Markør uden valg-dokument = valgt.
+// ---------------------------------------------------------------------------
+describe('ligaKopiPlan — valget', () => {
+  const A = liga('A', 'e', ['e', 'm1', 'm2']);
+  it('INTET valg og ingen markør: «ikke-valgt» — også når ejeren er aktiv. Standarden er aldrig «valgt»', () => {
+    const g = grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg: new Map() });
+    const p = ligaKopiPlan(g)[0];
+    expect(p).toMatchObject({ status: 'ikke-valgt', valgt: null, medlemmer: [], tilfoej: [], kopiFindes: false, kopiMedlemmer: 0 });
+    // Uden valg-parameteren overhovedet: det samme.
+    const { valg, ...udenValg } = g;
+    expect(valg.size).toBe(0);
+    expect(ligaKopiPlan(udenValg)[0].status).toBe('ikke-valgt');
+  });
+
+  it('markør + kopi UDEN valg-dokument (oprettet før valget fandtes): gælder som valgt — de manglende tilføjes', () => {
+    const p = ligaKopiPlan(grundlag({
+      kildeLigaer: [A], aktive: new Set(['e', 'm1', 'm2']), valg: new Map(),
+      markoerer: new Map([['A', mk('X')]]), kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e', 'm1'] }]]),
+    }))[0];
+    expect(p).toMatchObject({ status: 'tilfoej', valgt: true, tilfoej: ['m2'], kopiFindes: true, kopiMedlemmer: 2 });
+  });
+
+  it('FRAVALGT: ingen opret og ingen tilføjelse — en kopi, der findes, står som «fravalgt» med sit medlemstal', () => {
+    const fra = new Map([['A', false]]);
+    const uden = ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg: fra }))[0];
+    expect(uden).toMatchObject({ status: 'fravalgt', valgt: false, medlemmer: [], tilfoej: [], kopiFindes: false });
+    const med = ligaKopiPlan(grundlag({
+      kildeLigaer: [A], aktive: new Set(['e', 'm1', 'm2']), valg: fra,
+      markoerer: new Map([['A', mk('X')]]), kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e', 'm1', 'kode'] }]]),
+    }))[0];
+    expect(med).toMatchObject({ status: 'fravalgt', valgt: false, tilfoej: [], kopiFindes: true, kopiMedlemmer: 3 });
+  });
+
+  it('markør uden kopi: «slettet-af-ejer» har forrang — valgt, fravalgt eller intet valg', () => {
+    for (const valg of [new Map([['A', true]]), new Map([['A', false]]), new Map()]) {
+      const p = ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg, markoerer: new Map([['A', mk('X')]]) }))[0];
+      expect(p.status).toBe('slettet-af-ejer');
+      expect(p.kopiFindes).toBe(false);
+    }
+  });
+
+  it('medIForaaret: kildens medlemmer, der er aktive og ikke afviste — et tal, uanset valget', () => {
+    for (const valg of [new Map([['A', true]]), new Map([['A', false]]), new Map()]) {
+      const p = ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1', 'm2', 'x']), afviste: new Set(['m2']), valg }))[0];
+      expect(p.medIForaaret).toBe(2);
+    }
+  });
+
+  it('triggeren (kunUid): ejer af en ikke-valgt eller fravalgt liga opretter intet; medlem af en fravalgt kopi meldes ikke ind', () => {
+    for (const valg of [new Map(), new Map([['A', false]])]) {
+      expect(ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg, kunUid: 'e' }))).toEqual([]);
+    }
+    const kopi = { markoerer: new Map([['A', mk('X')]]), kopier: new Map([['X', { ownerUid: 'e', memberUids: ['e'] }]]) };
+    expect(ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg: new Map([['A', false]]), ...kopi, kunUid: 'm1' }))).toEqual([]);
+    // Kontrol: samme kopi uden valg-dokument → valgt → m1 meldes ind.
+    expect(ligaKopiPlan(grundlag({ kildeLigaer: [A], aktive: new Set(['e', 'm1']), valg: new Map(), ...kopi, kunUid: 'm1' }))
+      .map((x) => [x.status, x.tilfoej])).toEqual([['tilfoej', ['m1']]]);
   });
 });
 
@@ -271,6 +343,7 @@ function fakeDb(seed = {}) {
           const d = data.get(k);
           if (op === 'array-contains') return (d[felt] || []).includes(v);
           if (op === '==') return v === null ? d[felt] == null : d[felt] === v;
+          if (op === 'in') return v.includes(d[felt]);
           throw new Error(`faken kender ikke ${op}`);
         })).slice(0, loft).map(snap);
         return { docs, empty: docs.length === 0, size: docs.length };
@@ -293,13 +366,14 @@ function fakeDb(seed = {}) {
       return {
         create: (r, f) => ops.push({ op: 'create', path: r.path, f }),
         update: (r, f) => ops.push({ op: 'update', path: r.path, f }),
+        set: (r, f) => ops.push({ op: 'set', path: r.path, f }),
         commit: async () => {
           if (ops.some((o) => o.op === 'create' && data.has(o.path))) throw Object.assign(new Error('6 ALREADY_EXISTS: Document already exists'), { code: 6 });
           if (ops.some((o) => o.op === 'update' && !data.has(o.path))) throw Object.assign(new Error('5 NOT_FOUND: No document to update'), { code: 5 });
           const foerAlle = ops.map((o) => foer(o.path));
           for (const o of ops) {
             log.skriv.push({ op: o.op, path: o.path, f: o.f });
-            if (o.op === 'create') data.set(o.path, structuredClone(o.f)); else anvend(o.path, o.f);
+            if (o.op === 'create' || o.op === 'set') data.set(o.path, structuredClone(o.f)); else anvend(o.path, o.f);
           }
           for (let i = 0; i < ops.length; i += 1) await meld(ops[i].path, foerAlle[i]);
         },
@@ -330,6 +404,10 @@ function verden(ekstra = {}) {
     'games/foraar/players/m1': { uid: 'm1' },
     'games/foraar/players/afv': { uid: 'afv' },
     'games/foraar/players/fl': { uid: 'fl', forladt: true },
+    // Admin har VALGT begge ligaer (valg-dokumenterne). Uden dem kopieres
+    // intet — det bindes i «valget» nedenfor, der fjerner dem eksplicit.
+    'games/foraar/ligaKopiValg/A': { valgt: true, af: 'adm' },
+    'games/foraar/ligaKopiValg/B': { valgt: true, af: 'adm' },
     ...ekstra,
   };
 }
@@ -366,13 +444,20 @@ describe('kopierLigaerCore — knappen', () => {
     expect(loes).not.toHaveBeenCalled();
     expect(svar.dryRun).toBe(true);
     expect(svar.kilde).toEqual({ id: 'efteraar', navn: 'PL efterår' });
+    // medIForaaret: B = m1 (e2 er ikke med); A = e1 + m1 (m2 ikke med, afv
+    // afvist, fl forladt).
+    const fælles = { valgt: true, kopiFindes: false, kopiMedlemmer: 0, ejerensLigaer: [] };
     expect(svar.ligaer).toEqual([
-      { kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Ejer To' }, status: 'venter-paa-ejer', meldesInd: 0, nye: [] },
-      { kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Ejer Et' }, status: 'opret', meldesInd: 1, nye: ['Mads'] },
+      { kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Ejer To' }, status: 'venter-paa-ejer', meldesInd: 0, nye: [], medIForaaret: 1, ...fælles },
+      { kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Ejer Et' }, status: 'opret', meldesInd: 1, nye: ['Mads'], medIForaaret: 2, ...fælles },
     ]);
     expect(svar.opretter).toBe(1);
     expect(svar.melderInd).toBe(1);
     expect(svar.aabneAlarmer).toBe(2);
+    // Intet valg sendt: valgBrugt er null (kontraktvagten), intet ændres.
+    expect(svar.valgBrugt).toBeNull();
+    expect(svar.venterPaaValg).toBe(0);
+    expect(svar.valgAendres).toBe(0);
     const tekst = JSON.stringify(svar);
     expect(tekst).not.toContain('HEMMELIG');
     expect(tekst).not.toMatch(/"code"/);
@@ -612,6 +697,174 @@ describe('kopierLigaerCore — knappen', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Knappen med valget (fluebenene)
+// ---------------------------------------------------------------------------
+describe('kopierLigaerCore — valget', () => {
+  /** Verden UDEN valg-dokumenter: ingen liga er valgt endnu. */
+  const udenValg = (ekstra = {}) => {
+    const v = verden(ekstra);
+    delete v['games/foraar/ligaKopiValg/A'];
+    delete v['games/foraar/ligaKopiValg/B'];
+    return v;
+  };
+  const valgDok = (db, id) => db._data.get(`games/foraar/ligaKopiValg/${id}`);
+
+  it('INTET valg: alt står som «ikke-valgt», intet oprettes — og en våd kørsel uden valg skriver 0 gange', async () => {
+    const db = fakeDb(udenValg({ 'games/foraar/players/e2': { uid: 'e2' } }));
+    const toer = await kald(db, { dryRun: true });
+    expect(toer.ligaer.map((l) => [l.kildeId, l.status, l.valgt])).toEqual([['B', 'ikke-valgt', null], ['A', 'ikke-valgt', null]]);
+    expect(toer.venterPaaValg).toBe(2);
+    expect(toer.opretter + toer.melderInd).toBe(0);
+    const vaad = await kald(db, { dryRun: false });
+    expect(vaad.skrevet).toEqual({ oprettet: 0, meldtInd: 0, fejl: [] });
+    expect(vaad.valgGemt).toBe(0);
+    expect(db.log.skriv).toEqual([]);
+  });
+
+  it('TØR med valg: planen regnes på valget (A → opret), svaret bærer valgBrugt — og INTET skrives', async () => {
+    const db = fakeDb(udenValg());
+    const svar = await kald(db, { dryRun: true, valg: { A: true } });
+    expect(svar.ligaer.map((l) => [l.kildeId, l.status, l.valgt])).toEqual([['B', 'ikke-valgt', null], ['A', 'opret', true]]);
+    expect(svar.valgBrugt).toEqual({ A: true });
+    expect(svar.valgAendres).toBe(1);
+    expect(svar.venterPaaValg).toBe(1);
+    expect(db.log.skriv).toEqual([]);
+    expect(valgDok(db, 'A')).toBeUndefined();
+  });
+
+  it('VÅD med valg: valget gemmes FØRST (set pr. ændret liga, med hvem), derefter kopien — kun af den valgte', async () => {
+    const db = fakeDb(udenValg({ 'games/foraar/players/e2': { uid: 'e2' } }));
+    const svar = await kald(db, { dryRun: false, valg: { A: true, B: false } });
+    expect(svar.valgGemt).toBe(2);
+    const id = kopiAf(db, 'A');
+    expect(db.log.skriv.map((w) => `${w.op} ${w.path}`)).toEqual([
+      'set games/foraar/ligaKopiValg/A',
+      'set games/foraar/ligaKopiValg/B',
+      'create games/foraar/ligaKopier/A',
+      `create games/foraar/leagues/${id}`,
+    ]);
+    expect(valgDok(db, 'A')).toEqual({ valgt: true, af: 'adm', aendretAt: '@ts' });
+    expect(valgDok(db, 'B')).toEqual({ valgt: false, af: 'adm', aendretAt: '@ts' });
+    // B's ejer er med, men B er fravalgt: ingen kopi.
+    expect(db._data.has('games/foraar/ligaKopier/B')).toBe(false);
+    // Gentaget med samme valg: 0 skrivninger.
+    const n = db.log.skriv.length;
+    const igen = await kald(db, { dryRun: false, valg: { A: true, B: false } });
+    expect(igen.valgAendres).toBe(0);
+    expect(igen.valgGemt).toBe(0);
+    expect(db.log.skriv.length).toBe(n);
+  });
+
+  it('FRAVALG af en kopi, der findes: præcis ÉN skrivning (valget) — kopien er uændret, og ingen meldes ind', async () => {
+    const db = fakeDb(verden());
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    const kopiFoer = structuredClone(db._data.get(`games/foraar/leagues/${id}`));
+    db._data.set('games/foraar/players/m2', { uid: 'm2' }); // ville ellers være «tilfoej»
+    const n = db.log.skriv.length;
+    const svar = await kald(db, { dryRun: false, valg: { A: false, B: true } });
+    expect(db.log.skriv.slice(n)).toEqual([
+      { op: 'set', path: 'games/foraar/ligaKopiValg/A', f: { valgt: false, af: 'adm', aendretAt: '@ts' } },
+    ]);
+    expect(db._data.get(`games/foraar/leagues/${id}`)).toEqual(kopiFoer);
+    expect(svar.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({
+      status: 'fravalgt', valgt: false, kopiFindes: true, kopiMedlemmer: 2, meldesInd: 0, nye: [],
+    });
+    // … heller ikke af triggeren, når m2 melder sig til.
+    await ligaKopiVedTilmeldingCore(db, FieldValue, { gameId: 'foraar', uid: 'm2', meld: vi.fn() });
+    expect(db._data.get(`games/foraar/leagues/${id}`)).toEqual(kopiFoer);
+  });
+
+  it('fravalg → tilvalg: tilføjelsen genoptages — og den, der har forladt kopien, meldes stadig ikke ind', async () => {
+    const db = medSync(fakeDb(verden({ 'games/efteraar/leagues/A': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1', 'm1', 'm2', 'b'], code: 'K' } })));
+    db._data.set('games/foraar/players/b', { uid: 'b' });
+    await kald(db, { dryRun: false });
+    const id = kopiAf(db, 'A');
+    await kopiRef(db, id).update({ memberUids: FieldValue.arrayRemove('b') }); // b forlader kopien
+    await kald(db, { dryRun: false, valg: { A: false } });
+    db._data.set('games/foraar/players/m2', { uid: 'm2' });
+    expect((await kald(db, { dryRun: true })).ligaer.find((l) => l.kildeId === 'A').status).toBe('fravalgt');
+    const til = await kald(db, { dryRun: false, valg: { A: true } });
+    expect(til.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'tilfoej', nye: ['Mia'] });
+    expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1', 'm2']);
+  });
+
+  it('en kopi uden valg-dokument (oprettet af triggeren før valget) står som valgt; et eksplicit «til» skrives én gang', async () => {
+    const db = fakeDb(udenValg({
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
+      'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
+    }));
+    const toer = await kald(db, { dryRun: true });
+    expect(toer.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'tilfoej', valgt: true, nye: ['Mads'] });
+    const vaad = await kald(db, { dryRun: false, valg: { A: true, B: false } });
+    expect(vaad.valgGemt).toBe(2);
+    expect(db._data.get('games/foraar/leagues/X').memberUids).toEqual(['e1', 'm1']);
+  });
+
+  it('en slettet kopi har intet at vælge: valget gemmes ikke for den', async () => {
+    const db = fakeDb(udenValg({ 'games/foraar/ligaKopier/A': { kopiId: 'X' } }));
+    const svar = await kald(db, { dryRun: false, valg: { A: false, B: false } });
+    expect(svar.ligaer.find((l) => l.kildeId === 'A').status).toBe('slettet-af-ejer');
+    expect(svar.valgGemt).toBe(1);
+    expect(valgDok(db, 'A')).toBeUndefined();
+    expect(valgDok(db, 'B')).toMatchObject({ valgt: false });
+  });
+
+  it('et ugyldigt valg afvises med bad-valg — før noget skrives', async () => {
+    const for_mange = Object.fromEntries(Array.from({ length: 401 }, (_, i) => [`L${i}`, true]));
+    for (const valg of [null, [], ['A'], 'A', 7, { A: 'ja' }, { A: 1 }, { A: null }, { '': true }, { 'a/b': true },
+      { ['x'.repeat(129)]: true }, for_mange, { Z: true }, { A: true, Z: false }]) {
+      const db = fakeDb(udenValg());
+      await expect(kald(db, { dryRun: false, valg }), JSON.stringify(valg)?.slice(0, 40)).rejects.toThrow('bad-valg');
+      expect(db.log.skriv).toEqual([]);
+    }
+    expect(LEAGUE_ERR['bad-valg']).toEqual(['invalid-argument', 'Valget af ligaer er ugyldigt. Tryk «vis hvad der sker» igen.']);
+    // Formen afvises i valgFraKald selv — ikke kun fordi nøglen ikke er en
+    // kildeliga (det ville skjule et hul, den dag en liga-id indeholdt «/»).
+    for (const raw of [{ 'a/b': true }, { ['x'.repeat(129)]: true }, for_mange, [], null, { A: 'ja' }]) {
+      expect(() => valgFraKald(raw), JSON.stringify(raw)?.slice(0, 30)).toThrow('bad-valg');
+    }
+    // Grænserne selv er gyldige: 128 tegn og 400 ligaer (her kun A og B findes).
+    expect(valgFraKald({ ['x'.repeat(128)]: true }).size).toBe(1);
+    expect(valgFraKald(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`L${i}`, false]))).size).toBe(400);
+    expect(valgFraKald(undefined)).toBeNull();
+  });
+
+  // QC: ejeren af en liga, der venter på valg, kan have oprettet en ny liga i
+  // mellemtiden — vælger admin den gamle, får gruppen to.
+  it('ejerensLigaer: ligaer, kildens ejer selv har oprettet i spillet — ikke kopierne, og kun når kopien ikke findes', async () => {
+    const db = fakeDb(udenValg({
+      'games/foraar/players/e2': { uid: 'e2' },
+      'games/foraar/leagues/egen': { name: 'Kollegerne 2', ownerUid: 'e2', memberUids: ['e2'] },
+      'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
+      'games/foraar/leagues/egen1': { name: 'Andet', ownerUid: 'e1', memberUids: ['e1'] },
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
+      // e1 ejer også C, der IKKE er kopieret — så e1 slås op.
+      'games/efteraar/leagues/C': { name: 'Tredje', ownerUid: 'e1', memberUids: ['e1'] },
+    }));
+    const svar = await kald(db, { dryRun: true });
+    expect(svar.ligaer.find((l) => l.kildeId === 'B').ejerensLigaer).toEqual(['Kollegerne 2']);
+    // C: e1's egen liga — men IKKE kopien X (den er ikke en ny liga, ejeren oprettede).
+    expect(svar.ligaer.find((l) => l.kildeId === 'C').ejerensLigaer).toEqual(['Andet']);
+    // A er kopieret (X): ingen advarsel — heller ikke om e1's anden liga.
+    expect(svar.ligaer.find((l) => l.kildeId === 'A').ejerensLigaer).toEqual([]);
+    // Et fejlet opslag vælter ikke tør-kørslen.
+    const fejl = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const leagues = db.collection('games').doc('foraar').collection('leagues');
+    const orig = db.collection;
+    db.collection = (n) => {
+      const c = orig(n);
+      if (n !== 'games') return c;
+      return { ...c, doc: (id) => { const d = c.doc(id); return { ...d, collection: (sub) => (id === 'foraar' && sub === 'leagues' ? { ...leagues, where: () => ({ get: async () => { throw new Error('nede'); } }) } : d.collection(sub)) }; } };
+    };
+    const igen = await kald(db, { dryRun: true });
+    expect(igen.ligaer.find((l) => l.kildeId === 'B').ejerensLigaer).toEqual([]);
+    expect(fejl).toHaveBeenCalled();
+    fejl.mockRestore();
+  });
+});
+
 describe('udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS)', () => {
   const plan = [{ kildeId: 'A', kopiId: null, navn: 'Vennerne', ejerUid: 'e1', status: 'opret', medlemmer: ['e1', 'm1', 'm2', 'b'], tilfoej: [] }];
   const kilde = [{ id: 'A', data: { code: 'K' } }];
@@ -757,6 +1010,56 @@ describe('ligaKopiVedTilmeldingCore — triggeren', () => {
     await expect(trig(db, 'm2', { meld: async () => { throw new Error('nede'); } })).resolves.toMatchObject({ fejl: [expect.any(String)] });
   });
 
+  it('VALGET: ejeren af en IKKE-VALGT liga melder sig til — 0 skrivninger og ingen alarm', async () => {
+    const v = verden({ 'games/foraar/players/e2': { uid: 'e2' } });
+    delete v['games/foraar/ligaKopiValg/B'];
+    const db = fakeDb(v);
+    const meld = vi.fn(async () => {});
+    expect(await trig(db, 'e2', { meld })).toEqual({ oprettet: 0, meldtInd: 0, fejl: [] });
+    expect(db.log.skriv).toEqual([]);
+    expect(meld).not.toHaveBeenCalled();
+  });
+
+  it('VALGET: ejeren af en FRAVALGT liga melder sig til — 0 skrivninger og ingen alarm', async () => {
+    const db = fakeDb(verden({ 'games/foraar/players/e2': { uid: 'e2' }, 'games/foraar/ligaKopiValg/B': { valgt: false } }));
+    const meld = vi.fn(async () => {});
+    expect(await trig(db, 'e2', { meld })).toEqual({ oprettet: 0, meldtInd: 0, fejl: [] });
+    expect(db.log.skriv).toEqual([]);
+    expect(meld).not.toHaveBeenCalled();
+  });
+
+  it('VALGET: et ugyldigt valg-dokument (valgt:\'ja\'/1/\'true\') er INTET valg — ejerens tilmelding opretter ingen kopi', async () => {
+    for (const valgt of ['ja', 1, 'true']) {
+      const db = fakeDb(verden({ 'games/foraar/players/e2': { uid: 'e2' }, 'games/foraar/ligaKopiValg/B': { valgt } }));
+      expect(await trig(db, 'e2'), String(valgt)).toEqual({ oprettet: 0, meldtInd: 0, fejl: [] });
+      expect(db.log.skriv).toEqual([]);
+    }
+  });
+
+  it('VALGET: et medlem af en FRAVALGT kopi melder sig til — 0 skrivninger', async () => {
+    const db = fakeDb(verden({
+      'games/foraar/ligaKopier/A': { kopiId: 'X' },
+      'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
+      'games/foraar/ligaKopiValg/A': { valgt: false },
+      'games/foraar/players/m2': { uid: 'm2' },
+    }));
+    expect(await trig(db, 'm2')).toEqual({ oprettet: 0, meldtInd: 0, fejl: [] });
+    expect(db.log.skriv).toEqual([]);
+  });
+
+  it('VALGET: et medlem af en kopi UDEN valg-dokument (fra før valget) meldes ind — et ugyldigt valg tæller som fravær', async () => {
+    for (const valgDok of [undefined, { valgt: 'ja' }]) {
+      const v = verden({
+        'games/foraar/ligaKopier/A': { kopiId: 'X' },
+        'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
+        'games/foraar/players/m2': { uid: 'm2' },
+      });
+      if (valgDok) v['games/foraar/ligaKopiValg/A'] = valgDok; else delete v['games/foraar/ligaKopiValg/A'];
+      const db = fakeDb(v);
+      expect(await trig(db, 'm2')).toEqual({ oprettet: 0, meldtInd: 1, fejl: [] });
+    }
+  });
+
   it('kan navnet ikke slås op, meldes alarmen alligevel — som «En ny spiller»', async () => {
     const db = fakeDb(verden({ 'games/foraar/players/m2': { uid: 'm2' } }));
     // Grundlaget fejler (første getAll), og navneopslaget (næste) fejler også.
@@ -877,11 +1180,13 @@ describe('index.js — rørføringen', () => {
     expect(udsnit.match(/\bdelta\s*=/g)).toHaveLength(1);
   });
 
-  it('callablen tørkører som standard og sender dryRun videre til kernen', () => {
+  // VENDT BEVIDST: her stod `{ uid, gameId, dryRun }` — uden valget. Et
+  // glemt `valg` ville tavst kopiere efter det GEMTE valg, ikke det viste.
+  it('callablen tørkører som standard og sender dryRun OG valget videre til kernen', () => {
     const udsnit = kilde.split('exports.kopierLigaerFraForgaenger')[1].split('exports.')[0];
     expect(udsnit).toMatch(/^ = onCall\(\{ region: REGION, timeoutSeconds: 120 \}/);
     expect(udsnit).toContain('const dryRun = dryRunFraKald(request.data);');
-    expect(udsnit).toContain('kopierLigaerCore(getFirestore(), FieldValue, { uid, gameId, dryRun })');
+    expect(udsnit).toContain('kopierLigaerCore(getFirestore(), FieldValue, { uid, gameId, dryRun, valg: request.data?.valg })');
     expect(udsnit).toContain('LEAGUE_ERR[err.message]');
   });
 });

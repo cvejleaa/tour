@@ -670,7 +670,7 @@ function GameRow({ game, kildeNavn }) {
   }
 
   return (
-    <div className="card mb-2">
+    <div className="card mb-2" data-testid={`spil-raekke-${game.id}`}>
       <div className="flex items-center justify-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         <strong style={{ fontSize: '1rem' }}>
           {game.emoji && <span aria-hidden="true" style={{ marginRight: '0.35rem' }}>{game.emoji}</span>}
@@ -1086,10 +1086,12 @@ function GameRow({ game, kildeNavn }) {
           ejeren ledte efter den her, hvor resten af sæsonstarten bor (synk,
           ompris, vis spillet). Genfindelighed vinder over intern konsistens
           (CLAUDE.md trin 0b). Samme kort og samme gate (harLigaKopi — evnen,
-          spillets forgænger) som på Liga-medlemmer. */}
+          spillets forgænger) som på Liga-medlemmer — også fluebenene, hvor
+          admin vælger, hvilke ligaer der kopieres. Der er intet at hente igen
+          her efter en våd kørsel (onSkrevet er kortets no-op-standard). */}
       {harLigaKopi(game) && (
         <div style={{ marginTop: '0.8rem' }}>
-          <LigaKopiKort game={game} kildeNavn={kildeNavn || game.forgaenger} onSkrevet={async () => {}} />
+          <LigaKopiKort game={game} kildeNavn={kildeNavn || game.forgaenger} />
         </div>
       )}
     </div>

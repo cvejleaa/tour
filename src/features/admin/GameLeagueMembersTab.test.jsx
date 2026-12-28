@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import GameLeagueMembersTab from './GameLeagueMembersTab';
+import GameLeagueMembersTab, { KOPI_STATUS_TEKST } from './GameLeagueMembersTab';
 
 const mockGames = vi.fn();
 vi.mock('../games/useGames', () => ({ useGames: () => mockGames() }));
@@ -397,19 +397,27 @@ describe('GameLeagueMembersTab', () => {
 describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
   const EFTERAAR = { id: 'pl2627-efteraar', name: 'Premier League 2026/27 — efterår' };
   const FORAAR = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
+  // Serverens svar MED valget (valgBrugt-kontrakten): alle fire er valgt —
+  // D (slettet af ejeren) har intet at vælge, men står som valgt (markør).
+  const post = (o) => ({ valgt: true, medIForaaret: 0, kopiFindes: false, kopiMedlemmer: 0, ejerensLigaer: [], ...o });
   const TOER = {
     dryRun: true,
     kilde: { id: 'pl2627-efteraar', navn: 'Premier League 2026/27 — efterår' },
     ligaer: [
-      { kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Anne' }, status: 'opret', meldesInd: 3, nye: ['Eva', 'Finn', 'Gry'] },
-      { kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Bo' }, status: 'tilfoej', meldesInd: 2, nye: ['Hans', 'Ida'] },
-      { kildeId: 'C', navn: 'Naboerne', ejer: { uid: 'e3', navn: 'Carl' }, status: 'venter-paa-ejer', meldesInd: 0, nye: [] },
-      { kildeId: 'D', navn: 'Gamle', ejer: { uid: 'e4', navn: 'Dorte' }, status: 'slettet-af-ejer', meldesInd: 0, nye: [] },
+      post({ kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Anne' }, status: 'opret', meldesInd: 3, nye: ['Eva', 'Finn', 'Gry'], medIForaaret: 4 }),
+      post({ kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Bo' }, status: 'tilfoej', meldesInd: 2, nye: ['Hans', 'Ida'], medIForaaret: 5, kopiFindes: true, kopiMedlemmer: 3 }),
+      post({ kildeId: 'C', navn: 'Naboerne', ejer: { uid: 'e3', navn: 'Carl' }, status: 'venter-paa-ejer', meldesInd: 0, nye: [], medIForaaret: 2 }),
+      post({ kildeId: 'D', navn: 'Gamle', ejer: { uid: 'e4', navn: 'Dorte' }, status: 'slettet-af-ejer', meldesInd: 0, nye: [] }),
     ],
     opretter: 1,
     melderInd: 5,
     aabneAlarmer: 0,
+    valgBrugt: null,
+    venterPaaValg: 0,
+    valgAendres: 0,
   };
+  /** Det valg, kortet sender for TOER: alle valgbare (ikke D) som vist. */
+  const VALG = { A: true, B: true, C: true };
   const kopiKnap = () => screen.queryByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ });
 
   it('knappen vises KUN for et spil med forgænger — ikke for efteråret, ikke for et spil uden', async () => {
@@ -428,17 +436,25 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     render(<GameLeagueMembersTab />);
     const knap = await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ });
     expect(screen.getByTestId('liga-kopi').textContent).toContain('Ligaerne fra Premier League 2026/27 — efterår');
-    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Gem valget|Opret \d+ og meld)/ })).toBeNull();
     fireEvent.click(knap);
     const tabel = await screen.findByTestId('liga-kopi-tabel');
     expect(mockKopier).toHaveBeenCalledWith({ gameId: 'pl2627-foraar', dryRun: true });
     const raekker = [...tabel.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
     expect(raekker).toEqual([
-      ['Vennerne', 'Anne', 'Oprettes', 'Eva, Finn, Gry'],
-      ['Kollegerne', 'Bo', 'Nye medlemmer', 'Hans, Ida'],
-      ['Naboerne', 'Carl', 'Venter på ejeren — ejeren er ikke med i spillet endnu', '—'],
-      ['Gamle', 'Dorte', 'Slettet af ejeren — genskabes ikke', '—'],
+      ['', 'Vennerne', '4', 'Anne', 'Oprettes', 'Eva, Finn, Gry'],
+      ['', 'Kollegerne', '5', 'Bo', 'Nye medlemmer', 'Hans, Ida'],
+      ['', 'Naboerne', '2', 'Carl', 'Venter på ejeren — ejeren er ikke med i spillet endnu', '—'],
+      ['', 'Gamle', '0', 'Dorte', 'Slettet af ejeren — genskabes ikke', '—'],
     ]);
+    // Kolonnen siger, HVOR tallet kommer fra (QC: ikke «med i kopien»).
+    expect([...tabel.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
+      'Kopiér', 'Liga', 'Fra ligaen, tilmeldt Premier League 2026/27 — forår', 'Ejer', 'Status', 'Meldes ind',
+    ]);
+    // Fluebenene starter i serverens valg; den slettede kan ikke vælges.
+    expect(screen.getByRole('checkbox', { name: 'Kopiér «Vennerne»' }).checked).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'Kopiér «Gamle»' }).disabled).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'Kopiér «Naboerne»' }).disabled).toBe(false);
     // «Spærret» findes ikke længere: kopiens id er tilfældigt (Security).
     expect(tabel.textContent).not.toMatch(/Spærret|kopiens id/);
     expect(screen.getByTestId('liga-kopi-besked').textContent)
@@ -452,7 +468,7 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     render(<GameLeagueMembersTab />);
     fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
     expect((await screen.findByTestId('liga-kopi-besked')).textContent).toBe('Tør-kørsel: intet at gøre lige nu.');
-    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Gem valget|Opret \d+ og meld)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Luk \d+ alarm/ })).toBeNull();
   });
 
@@ -467,9 +483,9 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Kopiér ligaerne — vis hvad der sker/ }));
     expect((await screen.findByTestId('liga-kopi-besked')).textContent)
       .toBe('Tør-kørsel: intet mangler i ligaerne, men 2 alarmer om ligaerne står åbne i 🩺 Drift. Luk dem her.');
-    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Gem valget|Opret \d+ og meld)/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Luk 2 alarmer — intet mangler' }));
-    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false }));
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false, valg: { C: true } }));
     const tekst = window.confirm.mock.calls.at(-1)[0];
     expect(tekst).toBe('Intet mangler i ligaerne lige nu. Luk 2 alarmer om ligaerne i 🩺 Drift?\n\n'
       + 'Kørslen regner planen igen på serveren og skriver kun, hvis der er kommet noget til siden tør-kørslen.');
@@ -508,10 +524,12 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     const skriv = await screen.findByRole('button', { name: 'Opret 1 og meld 5 ind' });
     const hentFoer = mockHent.mock.calls.length;
     fireEvent.click(skriv);
-    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false }));
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false, valg: VALG }));
     const tekst = window.confirm.mock.calls.at(-1)[0];
     expect(tekst).toBe(
       'Kopiér ligaerne fra Premier League 2026/27 — efterår til Premier League 2026/27 — forår?\n\n'
+      + 'Dit valg gemmes: 3 ligaer kopieres, 0 ligaer kopieres ikke (de kan vælges til senere). '
+      + 'En liga uden flueben kopieres ikke, og ingen meldes ind i den af sig selv — heller ikke når ejeren eller medlemmerne melder sig til.\n\n'
       + '1 liga oprettes med samme navn, samme ejer og samme invitationskode som i Premier League 2026/27 — efterår, '
       + 'og 5 spillere meldes ind i ligaerne. '
       + 'Kun spillere, der selv har meldt sig til Premier League 2026/27 — forår, og som stod i ligaen i Premier League 2026/27 — efterår, kommer med.\n\n'
@@ -524,10 +542,14 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     expect(tekst).not.toMatch(/ny (invitations)?kode/i);
     expect(tekst).not.toMatch(/alle (spillets )?deltagere/i);
     expect(tekst).not.toMatch(/sendes en mail|får en mail/i);
+    // QC: en liga uden valg VENTER — den er ikke «aldrig» (ejerens eget svar).
+    expect(tekst).not.toMatch(/aldrig kopieres/i);
+    // Ingen fravalgt kopi her: afsnittet om, at kopier ikke slettes, står ikke.
+    expect(tekst).not.toMatch(/slettes IKKE/);
     expect((await screen.findByText('1 liga oprettet, 5 spillere meldt ind.'))).toBeInTheDocument();
     await waitFor(() => expect(mockHent.mock.calls.length).toBeGreaterThan(hentFoer));
     // Planen er brugt: skriv-knappen er væk.
-    expect(screen.queryByRole('button', { name: /^Opret \d+ og meld/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Gem valget|Opret \d+ og meld)/ })).toBeNull();
   });
 
   it('fortryder admin, skrives intet', async () => {
@@ -557,5 +579,168 @@ describe('GameLeagueMembersTab — kopiér ligaerne fra forgængeren', () => {
     const kort = await screen.findByTestId('liga-kopi');
     expect(kort.textContent).toContain('står der en alarm om ligaerne i 🩺 Drift, så tryk her');
     expect(kort.textContent).toContain('samme navn, ejer og invitationskode');
+    // Valget står i brødteksten — og hvad et manglende flueben betyder.
+    expect(kort.textContent).toContain('Du vælger, hvilke ligaer fra Premier League 2026/27 — efterår der følger med: sæt flueben ved dem, der skal med.');
+    expect(kort.textContent).toContain('En liga uden flueben kopieres ikke, og ingen meldes ind i den af sig selv; en kopi, der allerede findes, slettes ikke.');
+    // Det ubetingede «følger med: hver liga kopieres» står ikke længere.
+    expect(kort.textContent).not.toMatch(/følger med: hver liga kopieres/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// VALGET — fluebenene (ejeren 28/12: «Til kopiering vil jeg kunne vælge hvilke
+// ligaer der skal kopieres»). Skriv-knappen findes KUN, når tabellen er regnet
+// på præcis de flueben, der står (QC). Kontraktvagten: uden valgBrugt i svaret
+// vises hverken flueben eller skriv-knap.
+// ---------------------------------------------------------------------------
+describe('GameLeagueMembersTab — valget af ligaer', () => {
+  // Paritet mod serveren (CLAUDE.md: et spejl uden vagt er den næste løgn):
+  // hver status, planen kan give, har fladens ord — og ingen ekstra.
+  it('KOPI_STATUS_TEKST har præcis serverens KOPI_STATUS (gameLeagues.js)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const kilde = readFileSync(resolve(process.cwd(), 'functions-platform/gameLeagues.js'), 'utf8');
+    const linje = kilde.match(/const KOPI_STATUS = \[([^\]]+)\];/);
+    expect(linje).not.toBeNull();
+    const server = [...linje[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect(server).toHaveLength(7);
+    expect(Object.keys(KOPI_STATUS_TEKST).sort()).toEqual([...server].sort());
+  });
+
+  const EFTERAAR = { id: 'pl2627-efteraar', name: 'Premier League 2026/27 — efterår' };
+  const FORAAR = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
+  const post = (o) => ({ valgt: null, medIForaaret: 0, kopiFindes: false, kopiMedlemmer: 0, ejerensLigaer: [], meldesInd: 0, nye: [], ...o });
+  const kilde = { id: 'pl2627-efteraar', navn: 'Premier League 2026/27 — efterår' };
+  // Første tryk, intet valgt endnu: alt venter.
+  const VENTER = {
+    dryRun: true, kilde, opretter: 0, melderInd: 0, aabneAlarmer: 0, valgBrugt: null, venterPaaValg: 2, valgAendres: 0,
+    ligaer: [
+      post({ kildeId: 'A', navn: 'Vennerne', ejer: { uid: 'e1', navn: 'Anne' }, status: 'ikke-valgt', medIForaaret: 4, ejerensLigaer: ['Vennerne 2'] }),
+      post({ kildeId: 'B', navn: 'Kollegerne', ejer: { uid: 'e2', navn: 'Bo' }, status: 'ikke-valgt', medIForaaret: 0 }),
+    ],
+  };
+  // Tør med valget {A: true, B: false}.
+  const MED_VALG = {
+    ...VENTER, valgBrugt: { A: true, B: false }, venterPaaValg: 0, valgAendres: 2, opretter: 1, melderInd: 3,
+    ligaer: [
+      post({ ...VENTER.ligaer[0], status: 'opret', valgt: true, meldesInd: 3, nye: ['Eva', 'Finn', 'Gry'] }),
+      post({ ...VENTER.ligaer[1], status: 'fravalgt', valgt: false }),
+    ],
+  };
+  const toerKnap = () => screen.getByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' });
+  const skrivKnap = () => screen.queryByRole('button', { name: /^(Gem valget|Opret \d+ og meld)/ });
+  beforeEach(() => { mockGames.mockReturnValue({ games: [FORAAR, EFTERAAR], loading: false }); });
+
+  it('intet valgt: «venter på dit valg», ingen skriv-knap; flueben → «vis igen» sender PRÆCIS fluebenene; gem sender det viste valg', async () => {
+    mockKopier.mockResolvedValueOnce({ ok: true, data: VENTER })
+      .mockResolvedValueOnce({ ok: true, data: MED_VALG })
+      .mockResolvedValueOnce({ ok: true, data: { ...MED_VALG, dryRun: false, valgGemt: 2, skrevet: { oprettet: 1, meldtInd: 3, fejl: [] } } });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    expect((await screen.findByTestId('liga-kopi-besked')).textContent).toBe(
+      'Tør-kørsel: 2 ligaer venter på dit valg. Sæt flueben ved dem, der skal med til Premier League 2026/27 — forår, og tryk «vis hvad der sker» igen. Intet er skrevet endnu.',
+    );
+    expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: true }); // første tryk: det gemte valg
+    const tabel = screen.getByTestId('liga-kopi-tabel');
+    expect(tabel.textContent).toContain('Ikke valgt — venter på dit valg; kopieres ikke, før du sætter flueben');
+    // QC: ejeren har selv oprettet en liga — dubletten vises før valget.
+    expect(screen.getByTestId('liga-kopi-dublet').textContent)
+      .toBe(' Ejeren har allerede oprettet «Vennerne 2» i Premier League 2026/27 — forår — vælges denne også, får gruppen to ligaer.');
+    expect(screen.getByRole('checkbox', { name: 'Kopiér «Vennerne»' }).checked).toBe(false);
+    expect(skrivKnap()).toBeNull();
+    expect(screen.queryByTestId('liga-kopi-aendret')).toBeNull();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kopiér «Vennerne»' }));
+    expect(screen.getByTestId('liga-kopi-aendret').textContent).toBe('Valget er ændret — tryk «vis hvad der sker» igen for at se, hvad det gør.');
+    expect(skrivKnap()).toBeNull();
+    fireEvent.click(toerKnap());
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: true, valg: { A: true, B: false } }));
+    expect((await screen.findByTestId('liga-kopi-besked')).textContent)
+      .toBe('Tør-kørsel: 1 liga oprettes, og 3 spillere meldes ind. Dit valg ændres for 2 ligaer. Intet er skrevet endnu.');
+    expect(screen.getByTestId('liga-kopi-tabel').textContent).toContain('Fravalgt — kopieres ikke');
+    const skriv = screen.getByRole('button', { name: 'Gem valget, opret 1 og meld 3 ind' });
+    expect(screen.queryByTestId('liga-kopi-aendret')).toBeNull();
+
+    fireEvent.click(skriv);
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false, valg: { A: true, B: false } }));
+    const tekst = window.confirm.mock.calls.at(-1)[0];
+    expect(tekst.split('\n\n').slice(0, 2)).toEqual([
+      'Kopiér ligaerne fra Premier League 2026/27 — efterår til Premier League 2026/27 — forår?',
+      'Dit valg gemmes: 1 liga kopieres, 1 liga kopieres ikke (de kan vælges til senere). '
+        + 'En liga uden flueben kopieres ikke, og ingen meldes ind i den af sig selv — heller ikke når ejeren eller medlemmerne melder sig til.',
+    ]);
+    expect(tekst).not.toMatch(/aldrig kopieres|slettes IKKE/i);
+    expect((await screen.findByText('Valget er gemt for 2 ligaer. 1 liga oprettet, 3 spillere meldt ind.'))).toBeInTheDocument();
+  });
+
+  it('ændres et flueben efter tør-kørslen, forsvinder skriv-knappen — og kommer igen, når det sættes tilbage', async () => {
+    mockKopier.mockResolvedValue({ ok: true, data: MED_VALG });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    // Første tryk viser det gemte valg (her samme som MED_VALG) — alt er afgjort.
+    expect(await screen.findByRole('button', { name: 'Gem valget, opret 1 og meld 3 ind' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kopiér «Kollegerne»' }));
+    expect(skrivKnap()).toBeNull();
+    expect(screen.getByTestId('liga-kopi-aendret')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kopiér «Kollegerne»' }));
+    expect(screen.getByRole('button', { name: 'Gem valget, opret 1 og meld 3 ind' })).toBeInTheDocument();
+    expect(screen.queryByTestId('liga-kopi-aendret')).toBeNull();
+  });
+
+  it('FRAVALG af en kopi, der findes: rækken og bekræftelsen siger, at kopien IKKE slettes, og hvem der kan', async () => {
+    const fra = {
+      ...MED_VALG, opretter: 0, melderInd: 0, valgAendres: 1, valgBrugt: { A: false, B: false },
+      ligaer: [post({ ...MED_VALG.ligaer[0], status: 'fravalgt', valgt: false, meldesInd: 0, nye: [], kopiFindes: true, kopiMedlemmer: 5, ejerensLigaer: [] }), MED_VALG.ligaer[1]],
+    };
+    mockKopier.mockResolvedValueOnce({ ok: true, data: fra })
+      .mockResolvedValueOnce({ ok: true, data: { ...fra, dryRun: false, valgGemt: 1, skrevet: { oprettet: 0, meldtInd: 0, fejl: [] } } });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    const raekke = (await screen.findByRole('checkbox', { name: 'Kopiér «Vennerne»' })).closest('tr');
+    expect(raekke.textContent).toContain('Fravalgt — kopien findes (5 medlemmer) og slettes ikke; ingen flere meldes ind af sig selv. Vil du have den væk, skal ligaens ejer slette den.');
+    expect(screen.getByTestId('liga-kopi-besked').textContent)
+      .toBe('Tør-kørsel: ingen ligaer oprettes, og ingen meldes ind. Dit valg ændres for 1 liga. Intet er skrevet endnu.');
+    fireEvent.click(screen.getByRole('button', { name: 'Gem valget' }));
+    await waitFor(() => expect(mockKopier).toHaveBeenLastCalledWith({ gameId: 'pl2627-foraar', dryRun: false, valg: { A: false, B: false } }));
+    const tekst = window.confirm.mock.calls.at(-1)[0];
+    expect(tekst).toContain('Dit valg gemmes: 0 ligaer kopieres, 2 ligaer kopieres ikke (de kan vælges til senere). ');
+    expect(tekst).toContain('Fravalgte ligaer, der allerede er kopieret, slettes IKKE: «Vennerne» (5 medlemmer). '
+      + 'Kopien lever videre med sine medlemmer og sin kode, men ingen flere meldes ind af sig selv. '
+      + 'Vil du have en kopi væk, skal ligaens ejer slette den.\n\n');
+    // Kollegerne er fravalgt UDEN kopi: den nævnes ikke som en kopi.
+    expect(tekst).not.toContain('«Kollegerne»');
+    expect(await screen.findByText('Valget er gemt for 1 liga. 0 ligaer oprettet, 0 spillere meldt ind.')).toBeInTheDocument();
+  });
+
+  it('KONTRAKTVAGTEN: et svar uden valgBrugt (server, der ikke kender valget) giver hverken flueben eller skriv-knap', async () => {
+    const gammel = { ...MED_VALG };
+    delete gammel.valgBrugt;
+    mockKopier.mockResolvedValue({ ok: true, data: gammel });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('Serveren kender ikke valget af ligaer endnu (functions er ikke udrullet). Intet kan skrives herfra.');
+    expect(screen.getByTestId('liga-kopi-tabel')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(skrivKnap()).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Luk \d+ alarm/ })).toBeNull();
+  });
+
+  it('serverens valgt og udkastet skal være ens: svarer serveren med et andet valg end det sendte, gemmes intet', async () => {
+    // Serveren ignorerede valget (B står stadig som ikke valgt).
+    const ignoreret = { ...MED_VALG, ligaer: [MED_VALG.ligaer[0], post({ ...VENTER.ligaer[1] })] };
+    mockKopier.mockResolvedValueOnce({ ok: true, data: VENTER }).mockResolvedValueOnce({ ok: true, data: ignoreret });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Kopiér «Vennerne»' }));
+    fireEvent.click(toerKnap());
+    await waitFor(() => expect(mockKopier).toHaveBeenCalledTimes(2));
+    await screen.findByTestId('liga-kopi-tabel');
+    expect(skrivKnap()).toBeNull();
   });
 });

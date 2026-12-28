@@ -2795,6 +2795,32 @@ describe('games/{gameId}/players — navn og avatar pr. spil', () => {
       await assertFails(deleteDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopier', 'L1')));
     }
   });
+
+  // ADMINS VALG AF LIGAER (gameLeagues.kopierLigaerCore — fluebenene):
+  // games/{g}/ligaKopiValg afgør, hvilke ligaer der kopieres, og dermed hvem
+  // der ser hvis tips. Kunne en spiller skrive den, kunne han vælge sin egen
+  // liga til eller en andens fra; kunne han læse den, ser han admins valg.
+  // Kun serveren skriver den (under dryRun-vagten, efter tjekMedlemsstyring-
+  // Adgang) — og en admin-KLIENT heller ikke: fluebenene går gennem callablen.
+  it('admins valg af ligaer (games/{g}/ligaKopiValg/*) er lukket for spiller OG admin-klient', async () => {
+    await createUser('lv', 'player', 'approved');
+    await createUser('lvAdm', 'globalAdmin', 'approved');
+    await createGame('pl2627-foraar');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('pl2627-foraar').collection('players').doc('lv')
+        .set({ uid: 'lv', joinedAt: Timestamp.now() });
+      await ctx.firestore().collection('games').doc('pl2627-foraar').collection('ligaKopiValg').doc('L1')
+        .set({ valgt: false, af: 'lvAdm' });
+    });
+    for (const uid of ['lv', 'lvAdm']) {
+      const fs = testEnv.authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopiValg', 'L1')));
+      await assertFails(getDocs(collection(fs, 'games', 'pl2627-foraar', 'ligaKopiValg')));
+      await assertFails(setDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopiValg', 'L2'), { valgt: true }));
+      await assertFails(updateDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopiValg', 'L1'), { valgt: true }));
+      await assertFails(deleteDoc(doc(fs, 'games', 'pl2627-foraar', 'ligaKopiValg', 'L1')));
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

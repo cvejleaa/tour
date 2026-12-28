@@ -263,11 +263,14 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
     // FORÅRET er en FORTSÆTTELSE (Spilfører på planen, 27/12): ikke «blanke
     // tavler» — anden halvleg, hvor alle starter på 0 igen. Nævner intet om
     // efterårets point, Juletabellen eller «18 runder».
-    // LIGAERNE FØLGER MED — men KUN når spillet har evnen (harLigaKopi, den
-    // delte helper: forgaenger på spil-dokumentet), samme gate som serveren
-    // (gameLeagues.ligaKopiVedTilmeldingCore). Løftet er præcist det,
-    // maskineriet gør: kopien kommer, når ligaens ejer er med; medlemmet,
-    // når hun selv melder sig til. Samme navn og samme kode.
+    // LIGAERNE KAN FØLGE MED — men KUN når spillet har evnen (harLigaKopi,
+    // den delte helper: forgaenger på spil-dokumentet), samme gate som
+    // serveren (gameLeagues.ligaKopiVedTilmeldingCore). Løftet er præcist
+    // det, maskineriet gør: en administrator VÆLGER, hvilke ligaer der
+    // følger med (en liga, der ikke er valgt, kopieres ikke); en valgt liga
+    // kommer, når ligaens ejer er med; medlemmet, når hun selv melder sig
+    // til. Samme navn og samme kode. Ingen ubetinget «dine ligaer følger med»:
+    // det var usandt, den dag admin fravalgte en liga (QC + Spilfører).
     if (game.saesonDel === 'foraar') {
       return {
         navn: 'Premier League',
@@ -284,7 +287,7 @@ function ligaProfil(game, nowMs = Date.now(), { foersteKickoffMs = null } = {}) 
         // aldrig hardkodet. Uden kickoff (eller passeret) står linjen ikke.
         foersteKamp: foersteKampTekst(foersteKickoffMs, nowMs),
         ligaTekst: harLigaKopi(game)
-          ? '<b>Dine ligaer fra efter&aring;ret f&oslash;lger med</b>: stod du i en liga i efter&aring;ret, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. '
+          ? '<b>Ligaerne fra efter&aring;ret kan f&oslash;lge med</b>: en administrator v&aelig;lger, hvilke der f&oslash;lger med. Er din liga valgt, kommer du med i for&aring;rets udgave af den, n&aring;r du melder dig til &mdash; s&aring; snart ligaens ejer ogs&aring; er med. Samme navn og samme kode. '
           : null,
         rundeImg: 'salgstale/runde-pl-kampkort.png',
         puljeImg: null,

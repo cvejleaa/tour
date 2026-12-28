@@ -1950,3 +1950,9 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   overlevede og slår hele «husk afgangen» (og leagueIds-oprydningen) ihjel. Et
   udkommenteret kald overlever også `toContain`. Næste gang: muter gaten FØR
   kaldet og prøv `//` foran linjen.
+
+- **Delt kort sat ind på en NY flade** (LigaKopiKort i GameRow, fd2032f): kun
+  tør-kørslen testet dér — fjernet `onSkrevet` overlevede (TypeError EFTER den
+  våde skrivning, knappen hænger). Og testnavnet «i forårets række» bandt ikke
+  til rækken: kortet flyttet under listen overlevede. Næste gang: kør våd vej
+  pr. flade, og assertér med rækkens element, ikke `screen`.

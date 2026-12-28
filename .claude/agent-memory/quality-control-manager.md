@@ -170,6 +170,17 @@ PR-teksten, ikke her.
   ALLE fremmede tegn gengiver et ikke-latinsk navn, og klient-valgte dokument-
   id'er (liga-id ved create) er fri tekst i loggen, medmindre de escapes.
 
+- **Tre tilstande i data bag en kontrol med to (flueben) er et uafklaret
+  design.** Valgt/fravalgt/«ikke taget stilling»: sig i planen, hvad et GEM
+  skriver for en række, der ikke er krydset af. Ellers kan «venter på dit valg»
+  aldrig ryddes, eller også lyver bekræftelsen («uden valg kopieres aldrig»).
+- **En kontraktvagt på et felt, som en TIDLIGERE delopgave allerede leverer,
+  beskytter ikke mod serveren fra den mellemliggende delopgave.** Vagten skal
+  sidde på noget, kun den nye kontrakt giver, fx et ekko af det input, der blev
+  brugt. Ellers bliver adminens valg tavst ignoreret.
+- **«Spørg X» i en tekst kræver, at X kan se svaret.** Ligaens ejer kan ikke
+  se et server-only admin-valg. Peg på den, der træffer beslutningen.
+
 ## Gates, evner og proxier
 
 - **Indføres en delt evne-helper for en ny variant, så grep den GAMLE

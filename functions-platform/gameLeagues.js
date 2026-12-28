@@ -49,6 +49,9 @@ const LEAGUE_ERR = {
   // Liga-kopien (PL-foråret): spillet har ingen forgænger (harLigaKopi), eller
   // forgængeren findes ikke. Kilden læses af spil-dokumentet, aldrig af kaldet.
   'no-source': ['failed-precondition', 'Spillet har intet forrige spil at kopiere ligaer fra.'],
+  // Liga-kopien: valget af ligaer (fluebenene) er ugyldigt — forkert form,
+  // for mange, eller en liga, der ikke findes i forgængeren (valgFraKald).
+  'bad-valg': ['invalid-argument', 'Valget af ligaer er ugyldigt. Tryk «vis hvad der sker» igen.'],
 };
 
 /**
@@ -423,11 +426,31 @@ async function saetLigaMedlemCore(db, FieldValue, { uid, gameId, leagueId, maalU
 //
 // To veje, ÉN kerne (ligaKopiPlan):
 //   - knappen «🔁 Kopiér ligaerne» (kopierLigaerCore, admin, tør først) —
-//     bagfyldningen for alle, der meldte sig til, før triggeren fandtes, og
-//     reparationen, hvis triggeren fejlede;
+//     hvor admin VÆLGER ligaerne (fluebenene), bagfyldningen for alle, der
+//     meldte sig til, før en liga blev valgt, og reparationen, hvis
+//     triggeren fejlede. Kortet står både under 🧑‍🤝‍🧑 Liga-medlemmer og i
+//     forårets række under 📅 Spil-tidsplan;
 //   - triggeren ligaKopiVedTilmelding (ny spiller i spillet) — melder den nye
-//     spiller ind i de kopier, der findes, og opretter kopien, når den nye
-//     spiller ER kildeligaens ejer.
+//     spiller ind i de VALGTE ligaers kopier, der findes, og opretter kopien
+//     af en VALGT liga, når den nye spiller ER kildeligaens ejer.
+//
+// ADMIN VÆLGER, HVILKE LIGAER DER KOPIERES (ejeren 28/12: «Til kopiering vil
+// jeg kunne vælge hvilke ligaer der skal kopieres»). Valget står i
+// games/{g}/ligaKopiValg/{kildeLigaId} {valgt, af, aendretAt} — server-only
+// som markøren (ingen regel matcher den). Tre tilstande:
+//   - valgt         → maskineriet herunder, uændret;
+//   - fravalgt      → «Aldrig kopieres»: hverken knappen eller triggeren
+//                     opretter kopien eller melder nogen ind i den. En kopi,
+//                     der allerede findes, slettes IKKE (kun ligaens ejer kan
+//                     slette en liga) — automatikken standser, ligaen lever
+//                     videre med sin kode;
+//   - intet valg    → «Venter på dit valg»: intet kopieres, før admin vælger.
+// UNDTAGELSEN, ÉT STED (ligaKopiPlan): findes der en markør, men intet
+// valg-dokument, gælder ligaen som VALGT — kopien findes allerede (triggeren
+// oprettede den før valget fandtes) og har medlemmer. Ingen bagfyldning.
+// Valget står IKKE på markøren: markørens eksistens betyder «kopien er
+// oprettet», og markøren er låsen (batch.create) — et valg dér ville kræve en
+// ny lås.
 //
 // MEDLEMSKAB AFGØR, HVEM DER SER HVIS TIPS. Derfor kommer kun den med, der
 // SELV har meldt sig til spillet (aktiv players-dokument), stod i kildeligaen
@@ -465,7 +488,7 @@ async function saetLigaMedlemCore(db, FieldValue, { uid, gameId, leagueId, maalU
 // ---------------------------------------------------------------------------
 
 /** Statusser i planen — samme ord som fladen viser (GameLeagueMembersTab). */
-const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', 'uaendret'];
+const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', 'uaendret', 'ikke-valgt', 'fravalgt'];
 
 /**
  * REN PLAN — ingen læsning, ingen skrivning. Alle beslutninger om liga-kopien
@@ -473,12 +496,21 @@ const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', '
  *
  * For hver kildeliga:
  *   medlemmer = kildens memberUids ∩ aktive spillere i spillet ∖ afviste
- *   - markør + kopi  → «tilfoej» (de manglende, som ALDRIG har forladt kopien
- *                      — markørens udmeldte) / «uaendret»
- *   - markør, ingen kopi → «slettet-af-ejer» (genskabes ALDRIG)
- *   - ingen markør:
- *       ejeren aktiv (og ikke afvist) → «opret» med ejeren først
- *       ellers                        → «venter-paa-ejer»
+ *   valgt     = valg-dokumentet; uden et: markør ⇒ valgt, ellers intet valg
+ *   - markør, ingen kopi → «slettet-af-ejer» (genskabes ALDRIG — har forrang
+ *                          for valget: der er intet at vælge)
+ *   - intet valg         → «ikke-valgt» (venter på admins valg)
+ *   - fravalgt           → «fravalgt» (aldrig kopieres; en kopi, der findes,
+ *                          slettes ikke, men ingen meldes ind i den)
+ *   - valgt:
+ *     - markør + kopi  → «tilfoej» (de manglende, som ALDRIG har forladt kopien
+ *                        — markørens udmeldte) / «uaendret»
+ *     - ingen markør:
+ *         ejeren aktiv (og ikke afvist) → «opret» med ejeren først
+ *         ellers                        → «venter-paa-ejer»
+ *
+ * STANDARDEN ER ALDRIG «ALT VALGT». Uden valg-kort er alt uden markør
+ * «ikke-valgt» — en glemt parameter kopierer intet.
  *
  * EJEREN SKAL VÆRE AKTIV. En liga, hvis ejer ikke selv har valgt spillet, ville
  * stå med en ejer uden players-dokument — applyMembershipDelta springer ham
@@ -486,15 +518,23 @@ const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', '
  *
  * kunUid (triggeren): kun kildeligaer, uid stod i; «tilfoej» kun af uid selv;
  * «opret» kun når uid ER ejeren. Alt andet udelades — knappens tør-kørsel er
- * stedet, hvor resten ses.
+ * stedet, hvor resten ses. «ikke-valgt» og «fravalgt» falder fra her af sig
+ * selv: triggeren handler kun på valgte ligaer og melder ingen alarm (et
+ * fravalg er en beslutning, ikke en fejl).
+ *
+ * Hver post bærer også valgt (true/false/null), medIForaaret (kildens
+ * medlemmer, der er aktive og ikke afviste — et TAL), og om en kopi findes
+ * (kopiFindes, kopiMedlemmer) — så fladen kan vise, hvad et fravalg rammer.
  *
  * @param {{kildeLigaer:Array<{id:string,data:object}>,
  *   markoerer:Map<string,{kopiId:string|null, udmeldte:Set<string>}>,
- *   kopier:Map<string,object>, aktive:Set<string>, afviste:Set<string>, kunUid?:string|null}} g
+ *   kopier:Map<string,object>, aktive:Set<string>, afviste:Set<string>,
+ *   valg?:Map<string,boolean>, kunUid?:string|null}} g
  * @returns {Array<{kildeId:string, kopiId:string|null, navn:string, ejerUid:string|null,
- *   status:string, medlemmer:string[], tilfoej:string[]}>}
+ *   status:string, medlemmer:string[], tilfoej:string[], valgt:boolean|null,
+ *   medIForaaret:number, kopiFindes:boolean, kopiMedlemmer:number}>}
  */
-function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid = null }) {
+function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, valg = new Map(), kunUid = null }) {
   const med = (u) => aktive.has(u) && !afviste.has(u);
   const ud = [];
   for (const { id, data } of kildeLigaer || []) {
@@ -505,20 +545,32 @@ function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, kunUid 
     // ikke name ved opdatering, og et objekt må ikke vælte hele kopien.
     const navn = (typeof data?.name === 'string' ? data.name : '').slice(0, 80);
     const m = markoerer.get(id);
-    const post = { kildeId: id, kopiId: m?.kopiId || null, navn, ejerUid, status: 'uaendret', medlemmer: [], tilfoej: [] };
+    // VALGET. Kun et boolean i valg-kortet er et valg; uden et gælder en
+    // liga med markør som valgt (kopien findes allerede), alt andet som
+    // «intet valg» — ALDRIG som valgt.
+    const v = valg.has(id) ? valg.get(id) : (m ? true : null);
+    const kopi = m?.kopiId ? kopier.get(m.kopiId) : undefined;
+    // En kopi med en ANDEN ejer end kildens er ikke vores: ejeren har slettet
+    // kopien, og en anden har oprettet en liga under samme id (reglerne
+    // tillader et vilkårligt liga-id). Ingen meldes ind dér (Security på
+    // 8b3e70c) — samme vagt som kapløbsgrenen i udfoerLigaKopiPlan.
+    const kopiFindes = !!m && !!kopi && kopi.ownerUid === ejerUid;
+    const post = {
+      kildeId: id, kopiId: m?.kopiId || null, navn, ejerUid, status: 'uaendret', medlemmer: [], tilfoej: [],
+      valgt: v, medIForaaret: kilde.filter(med).length,
+      kopiFindes, kopiMedlemmer: kopiFindes ? memberUidsOf(kopi).length : 0,
+    };
 
-    if (m) {
-      const kopi = m.kopiId ? kopier.get(m.kopiId) : undefined;
-      // En kopi med en ANDEN ejer end kildens er ikke vores: ejeren har slettet
-      // kopien, og en anden har oprettet en liga under samme id (reglerne
-      // tillader et vilkårligt liga-id). Ingen meldes ind dér (Security på
-      // 8b3e70c) — samme vagt som kapløbsgrenen i udfoerLigaKopiPlan.
-      if (!kopi || kopi.ownerUid !== ejerUid) post.status = 'slettet-af-ejer';
-      else {
-        const har = new Set(memberUidsOf(kopi));
-        post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.udmeldte.has(u));
-        post.status = post.tilfoej.length ? 'tilfoej' : 'uaendret';
-      }
+    if (m && !kopiFindes) {
+      post.status = 'slettet-af-ejer';
+    } else if (v === null) {
+      post.status = 'ikke-valgt';
+    } else if (v !== true) {
+      post.status = 'fravalgt';
+    } else if (m) {
+      const har = new Set(memberUidsOf(kopi));
+      post.tilfoej = kilde.filter((u) => med(u) && !har.has(u) && !m.udmeldte.has(u));
+      post.status = post.tilfoej.length ? 'tilfoej' : 'uaendret';
     } else if (ejerUid && med(ejerUid)) {
       post.status = 'opret';
       post.medlemmer = [ejerUid, ...kilde.filter((u) => u !== ejerUid && med(u))];
@@ -547,11 +599,17 @@ function markoerFra(d) {
   };
 }
 
+/** Valg-dokumentets valgt — kun et boolean er et valg; alt andet er fravær. */
+function valgFra(d) {
+  return typeof d?.valgt === 'boolean' ? d.valgt : null;
+}
+
 /**
- * Læs grundlaget for planen: kildeligaerne, markørerne, kopierne (via
- * markørens kopiId) og — for hver uid i kildeligaerne — om hun er aktiv i
- * spillet og om hun er afvist. Med kunUid kun de kildeligaer, hun står i
- * (array-contains — enkeltfelt-indekset findes, intet nyt indeks).
+ * Læs grundlaget for planen: kildeligaerne, markørerne, valgene, kopierne
+ * (via markørens kopiId) og — for hver uid i kildeligaerne — om hun er aktiv
+ * i spillet og om hun er afvist. Med kunUid kun de kildeligaer, hun står i
+ * (array-contains — enkeltfelt-indekset findes, intet nyt indeks). Markører
+ * og valg læses i SAMME getAll — triggeren ser altid det gemte valg.
  */
 async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
   const spil = db.collection('games').doc(gameId);
@@ -560,7 +618,7 @@ async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
     ? await kildeCol.where('memberUids', 'array-contains', kunUid).get()
     : await kildeCol.get();
   const kildeLigaer = kildeSnap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
-  const tom = { kildeLigaer, markoerer: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set() };
+  const tom = { kildeLigaer, markoerer: new Map(), valg: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set() };
   if (!kildeLigaer.length) return tom;
 
   const uids = new Set();
@@ -571,6 +629,7 @@ async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
   const liste = [...uids];
   const refs = [
     ...kildeLigaer.map((l) => spil.collection('ligaKopier').doc(l.id)),
+    ...kildeLigaer.map((l) => spil.collection('ligaKopiValg').doc(l.id)),
     ...liste.map((u) => spil.collection('players').doc(u)),
     ...liste.map((u) => db.collection('users').doc(u)),
   ];
@@ -578,10 +637,12 @@ async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
   const n = kildeLigaer.length;
   kildeLigaer.forEach((l, i) => {
     if (docs[i]?.exists) tom.markoerer.set(l.id, markoerFra(docs[i].data()));
+    const v = docs[n + i]?.exists ? valgFra(docs[n + i].data()) : null;
+    if (v !== null) tom.valg.set(l.id, v);
   });
   liste.forEach((u, i) => {
-    const p = docs[n + i];
-    const b = docs[n + liste.length + i];
+    const p = docs[2 * n + i];
+    const b = docs[2 * n + liste.length + i];
     if (p?.exists && p.data()?.forladt !== true) tom.aktive.add(u);
     if (b?.exists && b.data()?.status === 'rejected') tom.afviste.add(u);
   });
@@ -691,6 +752,78 @@ function kildeFor(game, gameId) {
   return game.forgaenger;
 }
 
+/** Højst så mange ligaer i ét valg — langt over et spils ligaer, langt under en batch (500). */
+const VALG_MAX = 400;
+
+/**
+ * Fluebenene fra kaldet: undefined (intet valg sendt — det gemte gælder) eller
+ * {kildeLigaId: boolean}. Alt andet — et array, null, et ikke-boolean, en tom
+ * eller for lang nøgle, en nøgle med «/», for mange — er 'bad-valg'. Om
+ * nøglerne er kildeligaer, afgør kopierLigaerCore (den kender dem).
+ * @returns {Map<string, boolean>|null}
+ */
+function valgFraKald(raw) {
+  if (raw === undefined) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('bad-valg');
+  const par = Object.entries(raw);
+  if (par.length > VALG_MAX) throw new Error('bad-valg');
+  const ud = new Map();
+  for (const [k, v] of par) {
+    if (!k || k.length > 128 || k.includes('/') || typeof v !== 'boolean') throw new Error('bad-valg');
+    ud.set(k, v);
+  }
+  return ud;
+}
+
+/**
+ * GEM VALGET — kaldes KUN efter dryRun-vagten (kopierLigaerCore). Én batch
+ * med set() pr. ÆNDRET liga; en gentaget kørsel uden ændringer skriver 0
+ * gange. Hver ændring logges med hvem (af=uid), som «Meld ind».
+ * @returns {Promise<number>} antal gemte valg
+ */
+async function gemLigaKopiValg(db, FieldValue, { gameId, kildeId, aendringer, af }) {
+  if (!aendringer.length) return 0;
+  const col = db.collection('games').doc(gameId).collection('ligaKopiValg');
+  const batch = db.batch();
+  for (const [id, valgt] of aendringer) {
+    batch.set(col.doc(id), { valgt, af, aendretAt: FieldValue.serverTimestamp() });
+  }
+  await batch.commit();
+  for (const [id, valgt] of aendringer) {
+    console.log(`Liga-kopi: valg ${valgt ? 'TIL' : 'FRA'} spil=${gameId} kilde=${kildeId}/${id} af=${af}`);
+  }
+  return aendringer.length;
+}
+
+/**
+ * Ligaer, som en kildeligas EJER allerede selv har oprettet i spillet (ikke
+ * kopierne): vælger admin den gamle liga bagefter, får gruppen to (QC).
+ * Kun navnene, pr. ejer. Rådgivende: et fejlet opslag må ikke vælte
+ * tør-kørslen — så vises intet, og fejlen logges.
+ * @returns {Promise<Map<string, string[]>>}
+ */
+async function hentEjerensLigaer(db, { gameId, ejere, kopiIds }) {
+  const ud = new Map();
+  const liste = [...new Set(ejere)].filter(Boolean);
+  try {
+    for (let i = 0; i < liste.length; i += 30) {
+      const snap = await db.collection('games').doc(gameId).collection('leagues')
+        .where('ownerUid', 'in', liste.slice(i, i + 30)).get();
+      for (const d of snap.docs) {
+        if (kopiIds.has(d.id)) continue;
+        const data = d.data() || {};
+        const navn = (typeof data.name === 'string' ? data.name : '').slice(0, 80);
+        if (!ud.has(data.ownerUid)) ud.set(data.ownerUid, []);
+        ud.get(data.ownerUid).push(navn || '(uden navn)');
+      }
+    }
+  } catch (err) {
+    console.error(`kopierLigaerCore(${gameId}): ejernes egne ligaer kunne ikke slås op:`, err?.message || err);
+    return new Map();
+  }
+  return ud;
+}
+
 /** Åbne ligaKopi-alarmer for spillet (samme forespørgsel som loesDriftAlarmer). */
 async function taelLigaKopiAlarmer(db, gameId) {
   const snap = await db.collection('driftAlarmer')
@@ -716,12 +849,20 @@ async function taelLigaKopiAlarmer(db, gameId) {
  *
  * Planen regnes på SERVEREN ved hver kørsel — klientens tør-plan stoles der
  * ikke på. Anden kørsel efter en skriv har intet at gøre (0 skrivninger).
+ *
+ * VALGET (fluebenene): `valg` lægges OVER det gemte valg, før planen regnes —
+ * så tør-kørslen viser, hvad valget gør, og den våde gemmer præcis det,
+ * admin så. Svaret bærer `valgBrugt` (valget fra kaldet, eller null): fladen
+ * viser kun flueben og skrive-knap, når den findes — en server, der ikke
+ * kender valget, kan ikke tavst tabe adminens flueben (QC-kontraktvagt). De
+ * ændrede valg gemmes under DEN ENE dryRun-vagt, før kopieringen.
  */
 async function kopierLigaerCore(db, FieldValue, {
-  uid, gameId, dryRun, loes = loesDriftAlarmer, taelAlarmer = taelLigaKopiAlarmer, nowMs = Date.now(),
+  uid, gameId, dryRun, valg, loes = loesDriftAlarmer, taelAlarmer = taelLigaKopiAlarmer, nowMs = Date.now(),
 }) {
   if (!uid) throw new Error('unauthenticated');
   if (!gameId) throw new Error('bad-code');
+  const valgKald = valgFraKald(valg);
   const brugerSnap = await db.collection('users').doc(uid).get();
   tjekMedlemsstyringAdgang(brugerSnap.exists ? brugerSnap.data() : null);
 
@@ -733,7 +874,21 @@ async function kopierLigaerCore(db, FieldValue, {
   const kildeData = kildeSnap.data() || {};
 
   const grundlag = await hentLigaKopiGrundlag(db, { gameId, kildeId });
-  const plan = ligaKopiPlan(grundlag);
+  const kildeIds = new Set(grundlag.kildeLigaer.map((l) => l.id));
+  if (valgKald && [...valgKald.keys()].some((k) => !kildeIds.has(k))) throw new Error('bad-valg');
+  const plan = ligaKopiPlan({ ...grundlag, valg: new Map([...grundlag.valg, ...(valgKald || [])]) });
+  // Det, der gemmes: valg fra kaldet, der afviger fra det GEMTE valg-dokument
+  // (en liga med markør, men uden dokument, får sit valg skrevet eksplicit).
+  // En slettet kopi har intet at vælge.
+  const aendringer = valgKald
+    ? plan.filter((p) => p.status !== 'slettet-af-ejer' && valgKald.has(p.kildeId)
+      && grundlag.valg.get(p.kildeId) !== valgKald.get(p.kildeId))
+      .map((p) => [p.kildeId, valgKald.get(p.kildeId)])
+    : [];
+  const kopiIds = new Set([...grundlag.markoerer.values()].map((m) => m.kopiId).filter(Boolean));
+  const ejerensLigaer = await hentEjerensLigaer(db, {
+    gameId, kopiIds, ejere: plan.filter((p) => !p.kopiFindes).map((p) => p.ejerUid),
+  });
   // De, der meldes ind (ejeren tæller ikke — han ejer kopien).
   const nyeFor = (p) => (p.status === 'opret' ? p.medlemmer.slice(1) : p.tilfoej);
   const visning = await hentSpilVisning(db, kildeId, [
@@ -748,6 +903,11 @@ async function kopierLigaerCore(db, FieldValue, {
     status: p.status,
     meldesInd: nyeFor(p).length,
     nye: nyeFor(p).map(navnPaa).sort((a, b) => a.localeCompare(b, 'da')),
+    valgt: p.valgt,
+    medIForaaret: p.medIForaaret,
+    kopiFindes: p.kopiFindes,
+    kopiMedlemmer: p.kopiMedlemmer,
+    ejerensLigaer: p.kopiFindes ? [] : (ejerensLigaer.get(p.ejerUid) || []).slice().sort((a, b) => a.localeCompare(b, 'da')),
   })).sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
   let aabneAlarmer = null;
   try {
@@ -762,11 +922,16 @@ async function kopierLigaerCore(db, FieldValue, {
     opretter: plan.filter((p) => p.status === 'opret').length,
     melderInd: ligaer.reduce((s, l) => s + l.meldesInd, 0),
     aabneAlarmer,
+    valgBrugt: valgKald ? Object.fromEntries(valgKald) : null,
+    venterPaaValg: plan.filter((p) => p.status === 'ikke-valgt').length,
+    valgAendres: aendringer.length,
   };
 
   // DEN ENE VAGT. Alt under denne linje skriver.
   if (dryRun) return svar;
 
+  // Valget først: en kopi oprettes aldrig af et valg, der ikke er gemt.
+  const valgGemt = await gemLigaKopiValg(db, FieldValue, { gameId, kildeId, aendringer, af: uid });
   const skrevet = await udfoerLigaKopiPlan(db, FieldValue, {
     gameId, kildeId, plan, kildeLigaer: grundlag.kildeLigaer, af: uid,
   });
@@ -783,7 +948,7 @@ async function kopierLigaerCore(db, FieldValue, {
       console.error(`kopierLigaerCore(${gameId}): ligaKopi-alarmerne kunne ikke lukkes:`, err?.message || err);
     }
   }
-  return { ...svar, skrevet, lukkedeAlarmer };
+  return { ...svar, skrevet, lukkedeAlarmer, valgGemt };
 }
 
 /**
@@ -797,7 +962,9 @@ async function kopierLigaerCore(db, FieldValue, {
  * Gaten er harLigaKopi (spil-dokumentet). En afvist bruger kommer aldrig med —
  * det afgør planen (afviste), ÉT sted. Det samme gør «udmeldte»: sletter en
  * spiller sit players-dokument og opretter det igen, meldes hun ikke ind i en
- * kopi, hun har forladt.
+ * kopi, hun har forladt. Og VALGET: en liga, admin ikke har valgt eller har
+ * fravalgt, kopieres ikke, og ingen meldes ind i dens kopi — uden alarm, for
+ * et fravalg er en beslutning, ikke en fejl (planen udelader dem).
  *
  * KAN IKKE FEJLE TAVST: en fejl melder alarmen `ligaKopi` (🩺 Drift og
  * alarm-mailen) med spillerens navn og næste skridt: knappen, hvis
@@ -896,6 +1063,6 @@ module.exports = {
   normalizeCode, redeemLeagueCodeCore, LEAGUE_ERR,
   byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang,
   tjekMedlemsstyringAdgang, hentLigaMedlemmer, saetLigaMedlemCore,
-  KOPI_STATUS, ligaKopiPlan, hentLigaKopiGrundlag, udfoerLigaKopiPlan,
+  KOPI_STATUS, ligaKopiPlan, hentLigaKopiGrundlag, udfoerLigaKopiPlan, valgFraKald,
   kopierLigaerCore, ligaKopiVedTilmeldingCore, taelLigaKopiAlarmer, huskKopiAfgangCore,
 };

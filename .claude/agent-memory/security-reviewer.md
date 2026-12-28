@@ -1307,6 +1307,15 @@
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
 
+- **LigaKopiKort også i Spil-tidsplan (fd2032f, 2026-12-28, kodesporet, ingen emulator nødvendig):**
+  ren klient-flytning; ingen rules/functions i diffen. Spil-tidsplan og Liga-medlemmer står i SAMME
+  `PLATFORM_MODE`-blok i AdminPage.jsx (~L74-85) uden ekstra rolle-gate, bag samme
+  `ProtectedRoute require="admin"` (App.jsx L72) → ingen ny kreds ser knappen. Kortet sender kun
+  `{gameId, dryRun}` (adminActions L925-928); kilden afledes server-side (`kildeFor` i
+  kopierLigaerCore L730), `kildeNavn` er kun visning. Server-porten `tjekMedlemsstyringAdgang`
+  (L726) står før al læsning. Mønster: genbrug af et admin-kort på en anden fane er kun en
+  sikkerhedssag, hvis fanerne har forskellig synligheds-gate eller kortet sender klient-afledte id'er.
+
 - **Liga-kopien, læk (PR2 15fc82b):** tør-svaret indeholder ikke `code` (regex på JSON);
   logs har kun ids (`maal=uid af=uid`) — kun alarm-teksten bærer liganavne, og postbud.js
   escaper `besked`. Invitationens `ligaTekst` er statisk HTML. Kilden læses af spil-dokumentet

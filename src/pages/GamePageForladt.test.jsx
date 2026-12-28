@@ -97,8 +97,9 @@ describe('GamePage — kortet før fanerne', () => {
     spil = { id: 'pl2627-foraar', name: 'Premier League 2026/27 — forår', type: 'football', status: 'open', forgaenger: 'pl2627-efteraar', saesonDel: 'foraar' };
     const { unmount } = renderSide('/spil/pl2627-foraar');
     expect(screen.getByTestId('liga-kopi-loefte').textContent).toBe(
-      'Dine ligaer fra efteråret følger med: stod du i en liga dér, kommer du med i den her, når du melder dig til — så snart ligaens ejer også er med. Samme navn og samme kode.',
+      'En administrator vælger, hvilke af ligaerne fra efteråret der følger med. Er din liga valgt, kommer du med i den her, når du melder dig til — så snart ligaens ejer også er med. Samme navn og samme kode.',
     );
+    expect(screen.getByTestId('liga-kopi-loefte').textContent).not.toMatch(/Dine ligaer/);
     unmount();
     for (const s of [SL, { ...spil, forgaenger: undefined }]) {
       spil = s;

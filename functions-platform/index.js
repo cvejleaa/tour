@@ -1619,13 +1619,16 @@ exports.adminSaetLigaMedlem = onCall({ region: REGION }, async (request) => {
 // kernen), ikke requireAdmin: medlemskab afgør, hvem der ser hvis tips, og
 // requireAdmin tjekker ikke status. Kilden læses af spil-dokumentet
 // (forgaenger), aldrig af kaldet. Hver tilføjelse logges med af=uid i kernen.
+// `valg` (fluebenene, {kildeLigaId: boolean}) gives råt videre: kernen
+// validerer det (valgFraKald → 'bad-valg') og gemmer det kun ved en våd
+// kørsel, under den samme ene dryRun-vagt.
 // ---------------------------------------------------------------------------
 exports.kopierLigaerFraForgaenger = onCall({ region: REGION, timeoutSeconds: 120 }, async (request) => {
   const uid = request.auth?.uid;
   const gameId = String(request.data?.gameId || '').trim();
   const dryRun = dryRunFraKald(request.data);
   try {
-    return await kopierLigaerCore(getFirestore(), FieldValue, { uid, gameId, dryRun });
+    return await kopierLigaerCore(getFirestore(), FieldValue, { uid, gameId, dryRun, valg: request.data?.valg });
   } catch (err) {
     const [httpCode, msg] = LEAGUE_ERR[err.message] || ['internal', 'Kunne ikke kopiere ligaerne.'];
     if (httpCode === 'internal') console.error('kopierLigaerFraForgaenger:', err?.message || err);
