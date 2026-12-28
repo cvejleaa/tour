@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  joinLinkFor, gameJoinLinkFor, setPendingJoinCode, getPendingJoinCode,
+  joinLinkFor, gameJoinLinkFor, gameLinkFor, setPendingJoinCode, getPendingJoinCode,
   getPendingJoinGameId, clearPendingJoinCode, CANONICAL_ORIGIN, PLATFORM_ORIGIN,
 } from './joinLink';
 
@@ -76,5 +76,16 @@ describe('pendingJoinGameId (localStorage)', () => {
     setPendingJoinCode('abc123');
     expect(getPendingJoinCode()).toBe('ABC123');
     expect(getPendingJoinGameId()).toBe('');
+  });
+});
+
+describe('gameLinkFor — link til SPILLET (uden liga og kode)', () => {
+  it('bruger platformens kanoniske adresse (matcher serverens /spil/{gameId}-krav)', () => {
+    expect(gameLinkFor('pl2627-foraar')).toBe(`${PLATFORM_ORIGIN}/spil/pl2627-foraar`);
+    expect(gameLinkFor('pl2627-foraar')).toBe('https://tip.vejleaa.dk/spil/pl2627-foraar');
+  });
+  it('URL-enkoder og trimmer spil-id\'et — ingen kode i linket', () => {
+    expect(gameLinkFor(' a/b c ', 'https://t.dk')).toBe('https://t.dk/spil/a%2Fb%20c');
+    expect(gameLinkFor('x')).not.toMatch(/kode=|tilmeld/);
   });
 });

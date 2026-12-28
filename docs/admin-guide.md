@@ -435,12 +435,26 @@ Runde-Botten og mails om spillet. Her på fanen står **begge navne** —
 
 ## Send mail (ejer)
 
-- Vælg spil og liga → tilmeldingslinket hentes automatisk.
+- **📨 Inviter deltagerne fra {forgænger} til {spil}** står øverst for et spil
+  med en forgænger (PL-foråret ← efteråret). **📝 Gør invitationen klar**
+  udfylder alt: spillet, invitations-skabelonen, et link til spillet (ingen
+  liga — ligaerne følger med via liga-kopien) og modtagerne: forgængerens
+  deltagere, der ikke allerede er med. Udeladt — med navn: dem, der allerede
+  er med, har forladt spillet, ikke er godkendt, ikke har e-mail, og (som
+  standard) dem med **Påmindelser: Fra** — **Tag dem med alligevel** tager
+  dem med. Intet sendes, før du trykker: **✉️ Send en prøve til mig**, læs
+  den, og så **📨 Send invitationen til N**. Er spillet skjult, er knappen
+  låst, indtil du trykker **Vis spillet** under 🗓️ Spil-tidsplan. Se
+  [drift.md](drift.md) (PL-foråret, trin 8).
+- Ellers: vælg spil og liga → tilmeldingslinket hentes automatisk.
 - **🏁 Tilbageblik** henter slutstillingen fra en gammel liga i Tour eller VM;
   **Indsæt top 5** skriver den ind i teksten. Kræver, at eksport-workflowet er
   kørt, se [drift.md](drift.md).
 - **📸 Brug invitations-skabelonen** pakker teksten ind i et layout med
-  skærmbilleder og en ét-kliks-tilmeldingsknap.
+  skærmbilleder og en ét-kliks-tilmeldingsknap. Er linket et link til spillet
+  (invitationen ovenfor), siger den gule blok i stedet «tryk Deltag» og nævner
+  ingen liga.
+- Svaret efter afsendelse viser «Sendt til N/M» og de fejlede adresser.
 - **Formatering og billeder i den rene mail:** når skabelonen er slået FRA
   (den rene tekstmail), står der en værktøjslinje over beskeden: **F** (fed),
   **K** (kursiv), **🔗 Link**, **H** (overskrift), **• Liste**, **🖼️ Billed-URL**

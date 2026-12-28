@@ -24,3 +24,92 @@ export function parseRecipients(text) {
   }
   return { valid, invalid };
 }
+
+/**
+ * Må brugeren få post ad «deltagerne»-vejene? Godkendt OG med en adresse.
+ * ÉT prædikat for både «🎯 Indsæt deltagerne» og invitationen til et spils
+ * forgængers deltagere, så de to knapper ikke kan drive fra hinanden: en
+ * spærret (pending/rejected) bruger får ikke post, bare fordi han står i en
+ * deltagerliste.
+ * @param {{status?:string, email?:string}|null|undefined} u
+ */
+export function godkendtMedMail(u) {
+  return u?.status === 'approved' && !!u?.email;
+}
+
+/** Navnet, admin dømmer personen på — aldrig tomt. */
+function navnAf(u, uid) {
+  return u?.displayName || u?.email || uid;
+}
+
+/**
+ * MODTAGERKREDSEN for «Inviter deltagerne fra {forgænger} til {spil}»:
+ * forgængerens AKTIVE deltagere minus dem, der allerede er med i spillet,
+ * minus dem, der har forladt spillet (hun valgte at gå — samme princip som
+ * liga-kopien), minus dem, der ikke er godkendt eller ikke har en adresse, og
+ * — som standard — minus dem, der har frabedt sig mails (`emailOptOut`).
+ *
+ * Hver udeladelse returneres med NAVN, så ejeren kan dømme personerne, ikke
+ * tællingen (QC + Spilfører). `medFravalgt` tager dem med `emailOptOut` med
+ * alligevel (ejerens klik «Tag dem med»).
+ *
+ * `klar === false` (en af kilderne indlæser endnu eller fejlede) giver INGEN
+ * modtagere: et halvt billede gætter aldrig en kreds — «0 i spillet» ville
+ * ellers invitere alle, også dem, der er med.
+ *
+ * Ren funktion — mutationstestet (BroadcastTabForgaenger.test.jsx +
+ * broadcastUtils.test.js).
+ * @returns {{ emails: string[], modtagere: Array<{uid:string,navn:string,email:string}>,
+ *   udeladt: { alleredeMed: Array, forladtSpillet: Array, ukendt: Array, ikkeGodkendt: Array, udenMail: Array, fravalgtMail: Array } }}
+ */
+export function forgaengerModtagere({
+  forgaengerUids = [], spilUids = [], spilForladteUids = [], users = [], klar = false, medFravalgt = false,
+} = {}) {
+  const udeladt = { alleredeMed: [], forladtSpillet: [], ukendt: [], ikkeGodkendt: [], udenMail: [], fravalgtMail: [] };
+  const tom = { emails: [], modtagere: [], udeladt };
+  if (klar !== true) return tom;
+  const iSpillet = new Set(spilUids);
+  const forladt = new Set(spilForladteUids);
+  const brugere = new Map(users.map((u) => [u.id, u]));
+  const modtagere = [];
+  const set = new Set();
+  for (const uid of forgaengerUids) {
+    if (set.has(uid)) continue;
+    set.add(uid);
+    const u = brugere.get(uid);
+    const person = { uid, navn: navnAf(u, uid) };
+    if (iSpillet.has(uid)) udeladt.alleredeMed.push(person);
+    else if (forladt.has(uid)) udeladt.forladtSpillet.push(person);
+    else if (!u) udeladt.ukendt.push(person);
+    else if (!godkendtMedMail(u)) (u.status !== 'approved' ? udeladt.ikkeGodkendt : udeladt.udenMail).push(person);
+    else if (u.emailOptOut === true && !medFravalgt) udeladt.fravalgtMail.push({ ...person, email: u.email });
+    else modtagere.push({ ...person, email: u.email });
+  }
+  return { emails: modtagere.map((m) => m.email), modtagere, udeladt };
+}
+
+/** «PL forår» (shortName) eller det fulde navn. */
+function kortNavn(g) {
+  return (typeof g?.shortName === 'string' && g.shortName) || g?.name || 'spillet';
+}
+
+/**
+ * Standard-EMNE for invitationen til et spils forgængers deltagere — kun
+ * udfyldt, når feltet er tomt. Ingen dato: heroen henter selv «Første kamp»
+ * af kampene, og en dato her ville være et spejl, der kan lyve.
+ */
+export function invitationsEmne(spil) {
+  return `${spil?.emoji ? `${spil.emoji} ` : ''}${kortNavn(spil)} er åbent — meld dig til igen`;
+}
+
+/**
+ * Standard-INTRO (kun når feltet er tomt). Siger det, modtageren skal vide:
+ * det er et NYT spil, alle starter på 0, og hun skal selv melde sig til —
+ * liga-kopien melder ingen ind i spillet. «er spillet færdigt» kun, når
+ * forgængeren faktisk ER afsluttet (status), ellers «er snart»: invitationen
+ * går typisk ud, før forgængerens sidste runde er afgjort.
+ */
+export function invitationsIntro(spil, forgaenger) {
+  const faerdig = forgaenger?.status === 'finished' ? 'er spillet færdigt' : 'er snart spillet færdigt';
+  return `${kortNavn(forgaenger)} ${faerdig}. ${kortNavn(spil)} er et nyt spil, hvor alle starter på 0, og du skal melde dig til igen for at være med.`;
+}

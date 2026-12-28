@@ -13,13 +13,18 @@ import { COL } from '../../lib/constants';
 
 /**
  * Returnerer live-opdateret liste over alle brugere (med e-mail flettet ind).
- * @returns {{ users: Array, loading: boolean, error: string }}
+ * `contactsLoading`/`contactsError` siger, om e-mailene er nået frem: en
+ * forbruger, der VÆLGER modtagere ud fra `u.email` (invitationen i Send
+ * mail), må ikke tolke «kontakterne kunne ikke læses» som «ingen har mail».
+ * @returns {{ users: Array, loading: boolean, error: string, contactsLoading: boolean, contactsError: string }}
  */
 export function useUsers() {
   const [users, setUsers] = useState([]);
   const [contacts, setContacts] = useState({}); // uid -> email
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [contactsLoading, setContactsLoading] = useState(true);
+  const [contactsError, setContactsError] = useState('');
 
   useEffect(() => {
     const q = query(collection(db, COL.USERS), orderBy('createdAt', 'asc'));
@@ -50,8 +55,13 @@ export function useUsers() {
           if (email) map[d.id] = email;
         });
         setContacts(map);
+        setContactsLoading(false);
       },
-      (err) => { console.error('useUsers (kontakter) fejl:', err); },
+      (err) => {
+        console.error('useUsers (kontakter) fejl:', err);
+        setContactsError('Kunne ikke hente brugernes e-mails.');
+        setContactsLoading(false);
+      },
     );
     return unsub;
   }, []);
@@ -61,5 +71,5 @@ export function useUsers() {
     return email ? { ...u, email } : u;
   });
 
-  return { users: merged, loading, error };
+  return { users: merged, loading, error, contactsLoading, contactsError };
 }
