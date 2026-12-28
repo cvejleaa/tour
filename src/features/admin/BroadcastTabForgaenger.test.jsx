@@ -327,6 +327,56 @@ describe('afsendelse: samme handleSend, bekræftelsen siger hvad der sendes', ()
     expect(screen.getByTestId('forgaenger-send')).toBeInTheDocument();
   });
 
+  it('udfaldet overlever et spilskift: tilbage og «Gør klar» spørger stadig (TM på 3af89dc)', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BroadcastTab />);
+    forbered();
+    fireEvent.click(screen.getByTestId('forgaenger-send'));
+    await screen.findByTestId('forgaenger-msg');
+    fireEvent.change(screen.getByTestId('broadcast-game'), { target: { value: 'superliga2627' } });
+    // Kortet står stadig med udfaldet — også mens et andet spil er valgt —
+    // men formularens besked om spilskiftet hører ikke til i kortet.
+    expect(screen.getByTestId('forgaenger-status').textContent).toBe('Invitationen er sendt til 2/2.');
+    expect(screen.queryByTestId('forgaenger-msg')).toBeNull();
+    confirm.mockReset().mockReturnValue(false);
+    forbered();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0]).toContain('er allerede sendt herfra');
+    // Nej rørte intet: spillet er stadig Superligaen.
+    expect(screen.getByTestId('broadcast-game').value).toBe('superliga2627');
+  });
+
+  it('et regelbrev sendt til kredsen er IKKE en afsendt invitation (QC på 3af89dc)', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BroadcastTab />);
+    forbered();
+    fireEvent.click(screen.getByTestId('broadcast-template'));
+    fireEvent.click(screen.getByTestId('broadcast-send'));
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+    expect(mockSend.mock.calls[0][0].template).toBeUndefined();
+    await screen.findByText('✓ Sendt til 2/2.');
+    fireEvent.click(screen.getByTestId('broadcast-template'));
+    expect(screen.getByTestId('forgaenger-status').textContent).not.toContain('Invitationen er sendt');
+    expect(screen.getByTestId('forgaenger-send')).toBeInTheDocument();
+    confirm.mockClear();
+    forbered();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('formularens egen send-knap efter kortets afsendelse siger, at invitationen allerede er sendt (QC på 3af89dc)', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BroadcastTab />);
+    forbered();
+    fireEvent.click(screen.getByTestId('forgaenger-send'));
+    await screen.findByTestId('forgaenger-msg');
+    confirm.mockReset().mockReturnValue(false);
+    fireEvent.click(screen.getByTestId('broadcast-send'));
+    expect(confirm.mock.calls[0][0]).toMatch(
+      /^Invitationen til Premier League 2026\/27 — forår er allerede sendt herfra — se ✉️ Mail-log\.\n\nSend invitationen til/,
+    );
+    expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
   it('uden afsendelse spørger «Gør klar» IKKE (kun efter et udfald)', () => {
     const confirm = vi.spyOn(window, 'confirm');
     render(<BroadcastTab />);

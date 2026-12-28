@@ -203,6 +203,9 @@ PR-teksten, ikke her.
   aktiv send-knap blev stående over «Sendt til N/N» (og over en timeout, hvor
   en del VAR sendt). Gå klikket helt igennem: succes, delvis fejl, timeout.
   `res.ok` er ikke «sendt» — serveren samler fejl pr. modtager i `failed`.
+  Husk udfaldet på det, der FAKTISK blev sendt (payloadens template/modtagere),
+  ikke på formularens udfyldning: et regelbrev fra samme formular meldte sig
+  som «Invitationen er sendt». Og tjek den generiske send-knap ved siden af.
 - **En fast mailsætning om en modtagers liga skal være sand for den ALLEREDE
   kopierede liga** (ejerens egne er det fra gemmet), ikke kun den ventende.
 

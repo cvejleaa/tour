@@ -280,7 +280,11 @@ bindende:
    - **Et nyt klik i morgen** rammer kun dem, der stadig ikke er med — det er
      en påmindelse, ikke en dublet. Intet husker, hvem der fik den første;
      ✉️ Mail-log viser det. Send højst én påmindelse. Er invitationen allerede
-     sendt i samme visning, spørger knappen først.
+     sendt, mens fanen har været åben (også hvis du har skiftet spil i
+     mellemtiden), spørger knappen først, og kortet bliver ved med at vise
+     udfaldet. En genindlæsning glemmer det — så er ✉️ Mail-log den eneste
+     hukommelse. Kun invitationen tæller: et regelbrev sendt til samme kreds
+     gør ikke kortet «sendt».
 
 ### Spil-link i invitationen (`/spil/{id}`)
 

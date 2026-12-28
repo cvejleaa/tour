@@ -129,6 +129,11 @@ export default function BroadcastTab() {
   // spil): så et nyt klik kan erstatte sin egen liste uden at spørge, men
   // aldrig tavst overskrive noget, admin selv har skrevet.
   const [udfyldt, setUdfyldt] = useState(null);
+  // Udfaldet af en afsendt invitation, pr. SPIL — adskilt fra udfyldningen,
+  // så et spilskift (der rydder udfyldningen) ikke glemmer, at invitationen
+  // allerede er sendt (TM på 3af89dc). Varer kun så længe fanen er åben;
+  // ✉️ Mail-log er den varige hukommelse.
+  const [udfaldPrSpil, setUdfaldPrSpil] = useState({});
 
   // Deltagerne i det valgte spil, oversat til mails via brugerlisten.
   // Spil-dokumenterne bærer kun uid'er; e-mail bor i userContacts og flettes
@@ -230,8 +235,9 @@ export default function BroadcastTab() {
     const tekst = kreds.emails.join('\n');
     // Er invitationen allerede sendt (eller forsøgt) herfra, kan et nyt klik
     // ramme de samme igen: de er inviteret, men ikke med i spillet endnu.
-    if (udfyldt?.spilId === spil.id && udfyldt.udfald && !window.confirm(
-      `Invitationen til ${spil.name} er allerede ${udfyldt.udfald.art === 'fejl' ? 'forsøgt sendt' : 'sendt'} herfra. `
+    const tidligere = udfaldPrSpil[spil.id];
+    if (tidligere && !window.confirm(
+      `Invitationen til ${spil.name} er allerede ${tidligere.art === 'fejl' ? 'forsøgt sendt' : 'sendt'} herfra. `
       + 'De, der ikke har meldt sig til endnu, får den igen. Se ✉️ Mail-log først. Gør den klar igen?',
     )) return;
     const egenListe = recipientsText.trim() && recipientsText !== udfyldt?.tekst;
@@ -244,9 +250,9 @@ export default function BroadcastTab() {
     if (!subject.trim()) setSubject(invitationsEmne(spil));
     if (!body.trim()) setBody(invitationsIntro(spil, forgaenger));
     setRecipientsText(tekst);
-    setUdfyldt({
-      spilId: spil.id, spilNavn: spil.name, tekst, alleredeMed: kreds.udeladt.alleredeMed.length, udfald: null,
-    });
+    setUdfyldt({ spilId: spil.id, spilNavn: spil.name, tekst, alleredeMed: kreds.udeladt.alleredeMed.length });
+    // Et bevidst nyt forsøg (ja ovenfor): kortet starter forfra.
+    setUdfaldPrSpil((m) => { const rest = { ...m }; delete rest[spil.id]; return rest; });
     setMsg('');
   }
 
@@ -368,21 +374,27 @@ export default function BroadcastTab() {
     const n = `${valid.length} modtager${valid.length === 1 ? '' : 'e'}`;
     if (!(spilLink && useTemplate)) return `Send beskeden til ${n}?`;
     const navn = valgtSpil?.name ?? gameId;
+    // Formularens egen send-knap er stadig aktiv efter kortets afsendelse —
+    // bekræftelsen må ikke lyde som første gang (QC på 3af89dc).
+    const allerede = udfaldPrSpil[gameId] ? `Invitationen til ${navn} er allerede sendt herfra — se ✉️ Mail-log.\n\n` : '';
     const med = udfyldt?.spilId === gameId && udfyldt.alleredeMed > 0
       ? `\n${udfyldt.alleredeMed} er allerede med i ${navn} og får ingen mail.`
       : '';
-    return `Send invitationen til ${navn} til ${n}?\n\nKnappen i mailen åbner ${joinLink}.${med}\nEn mail kan ikke kaldes tilbage.`;
+    return `${allerede}Send invitationen til ${navn} til ${n}?\n\nKnappen i mailen åbner ${joinLink}.${med}\nEn mail kan ikke kaldes tilbage.`;
   }
 
   async function handleSend() {
     if (!canSend) return;
     if (!window.confirm(bekraeftelse())) return;
-    // Udfaldet huskes på kortets udfyldning, så kortet aldrig siger «Intet er
-    // sendt endnu» over en afsendt mail (QC på 20cda8b). Også når der blev
-    // sendt fra formularen (fx med en liga valgt bagefter): kredsen har fået
-    // en mail, og et nyt «Gør klar» skal spørge først. Uden udfyldning (eller
-    // efter et spilskift, der rydder den) huskes intet.
-    const huskUdfald = (udfald) => setUdfyldt((u) => (u ? { ...u, udfald } : u));
+    // Udfaldet huskes pr. spil, så kortet aldrig siger «Intet er sendt endnu»
+    // over en afsendt mail (QC på 20cda8b). Også når der blev sendt fra
+    // formularen (fx med en liga valgt bagefter): kredsen har fået en mail,
+    // og et nyt «Gør klar» skal spørge først. Men KUN når det, der gik, var
+    // invitationen: kortets udfyldning (et spilskift rydder den), med
+    // skabelonen slået til — et regelbrev til samme kreds er ikke en
+    // invitation (QC på 3af89dc).
+    const invSpil = udfyldt && useTemplate ? udfyldt.spilId : null;
+    const huskUdfald = (udfald) => { if (invSpil) setUdfaldPrSpil((m) => ({ ...m, [invSpil]: udfald })); };
     setBusy(true); setMsg('');
     const res = await callSendBroadcastEmail(byggePayload(valid, subject));
     setBusy(false);
@@ -457,7 +469,7 @@ export default function BroadcastTab() {
             brugereKlar={!usersLoading && !contactsLoading}
             brugereFejl={usersError || contactsError}
             aktiv={kortAktiv && gameId === spil.id}
-            udfald={udfyldt?.spilId === spil.id ? udfyldt.udfald : null}
+            udfald={udfaldPrSpil[spil.id] ?? null}
             antal={valid.length}
             kanSende={!!canSend}
             kanProeve={kanProeve}

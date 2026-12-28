@@ -173,7 +173,9 @@ export default function ForgaengerInvitation({
         </button>
       </div>
 
-      {aktiv && (
+      {/* Et udfald vises, også når formularen er skiftet til et andet spil:
+          kortet må ikke ligne «ikke sendt» efter et spilskift (TM på 3af89dc). */}
+      {(aktiv || udfald) && (
         <div
           style={{ borderTop: '1px solid var(--c-border)', paddingTop: '0.5rem', display: 'grid', gap: '0.45rem' }}
           data-testid="forgaenger-afslut"
@@ -221,7 +223,7 @@ export default function ForgaengerInvitation({
               </div>
             </>
           )}
-          {msg && (
+          {aktiv && msg && (
             <div
               style={{ fontSize: '0.88rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : msg.startsWith('⚠') ? 'var(--c-warn)' : 'var(--c-ok)' }}
               data-testid="forgaenger-msg"

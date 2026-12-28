@@ -1081,6 +1081,11 @@
   oppustede tal. Fix: `EMAIL_RE.test(u.email)` på HELE strengen i `godkendtMedMail` (og brug den
   i `approvedEmails`); varigt: regex + størrelse på `userContacts.email` i rules. FORMODET
   nabo: `emailByUidMap` sender råstrengen som `to:` i påmindelser — nodemailer splitter kommalister.
+  **DELVIST LUKKET 3af89dc (klient):** `godkendtMedMail` = `typeof string && EMAIL_RE.test(hele)`,
+  også for `approvedEmails`. Vite-node (sec-inv/pred.mjs, 15 former inkl. \t, NBSP, U+2028, BOM,
+  ZWSP): maks ÉN gyldig adresse pr. kontakt efter split. Rest: EMAIL_RE tillader `,`/`;` i
+  lokaldel/domæne, så `offer@y.dk;x.dk` → én ANDEN adresse — ingen forstærkning (svarer til at
+  skrive offer@y.dk direkte). ÅBENT stadig: rules-validering + `emailByUidMap` (separat PR).
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
