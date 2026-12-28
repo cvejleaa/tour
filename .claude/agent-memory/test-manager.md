@@ -1964,3 +1964,14 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   kald, samme payload) kunne aldrig vises. Opdag: for hver gate på en
   skrivning, list ALLE knapper der kalder den, og kræv et fixture pr. knap,
   hvor den ville vises uden gaten.
+
+## «A minus B»-modtagerkreds: fejl/indlæsning skal testes pr. kilde (20cda8b, 28/12)
+
+- `ForgaengerInvitation.jsx`: `til.error` (spillets deltagere kan ikke læses) kunne
+  fjernes af `fejl` med 163 grønne — så var B tom og ALLE i A blev inviteret.
+  Kun A's fejl var testet, med `uids: []` (n=0 låser alligevel knappen: tom test).
+  Samme for `fra.loading`. Næste gang: fejl/loading-test for HVER kilde, især den
+  der TRÆKKES FRA, og med data i den anden, så knappen ellers ville være åben.
+- Et ét-kliks «udfyld formularen» skal testes fra en SNAVSET formular:
+  `setLeagueId('')` kunne fjernes grønt, fordi alle tests klikkede på en tom
+  formular — med forvalgt liga ville mailen få liga-linket.

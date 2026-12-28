@@ -258,19 +258,29 @@ bindende:
      sendt** — det står i kortet.
    - **Modtagerne** er efterårets aktive deltagere MINUS dem, der allerede er
      med i foråret, dem, der har forladt foråret, dem, der ikke er godkendt,
-     og dem uden e-mail. Dem med **Påmindelser: Fra** (`emailOptOut`) er
+     og dem uden en gyldig e-mail (en kontakt med flere adresser i ét felt
+     tæller som ugyldig — ellers blev én person til flere modtagere). Dem med **Påmindelser: Fra** (`emailOptOut`) er
      også ude som standard — kortet viser dem med navn, og **Tag dem med
      alligevel** tager dem med. Alle udeladelser står med navn.
    - **✉️ Send en prøve til mig** sender præcis samme mail til din egen
      adresse (emnet får «[Prøve]»). Læs den — især den gule blok — FØR du
      trykker **📨 Send invitationen til N**. Bekræftelsen nævner spillet,
      antallet, linket og hvor mange der allerede er med. En mail kan ikke
-     kaldes tilbage.
-   - Svaret viser «Sendt til N/M» og de **fejlede adresser** ved navn. Hver
-     mail står i ✉️ Mail-log (type Besked) med status.
+     kaldes tilbage. Prøven til dig selv åbner spillet og ikke «Deltag», hvis
+     du selv er med i foråret — det er rigtigt. Fejler prøven hos SMTP, står
+     der «Fejl:», ikke ✓.
+   - Svaret viser «Sendt til N/M» og de **fejlede adresser** ved navn (✓ kun,
+     når alle gik igennem; ⚠ ved nogle fejlede; «Fejl:» ved 0 sendt). Hver
+     mail står i ✉️ Mail-log (type Besked) med status. Kortets statuslinje
+     skifter til «Invitationen er sendt til N/M», og send-knappen forsvinder.
+     Fejlede selve kaldet (fx en timeout), siger kortet, at nogle kan have
+     fået mailen — se ✉️ Mail-log, før du sender igen.
+   - Slår du skabelonen fra efter klikket, forsvinder kortets send-knap: uden
+     skabelon er der intet link i mailen.
    - **Et nyt klik i morgen** rammer kun dem, der stadig ikke er med — det er
      en påmindelse, ikke en dublet. Intet husker, hvem der fik den første;
-     ✉️ Mail-log viser det. Send højst én påmindelse.
+     ✉️ Mail-log viser det. Send højst én påmindelse. Er invitationen allerede
+     sendt i samme visning, spørger knappen først.
 
 ### Spil-link i invitationen (`/spil/{id}`)
 

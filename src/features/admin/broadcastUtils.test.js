@@ -39,6 +39,15 @@ describe('godkendtMedMail — ét prædikat for begge deltager-knapper', () => {
     expect(godkendtMedMail({ status: 'rejected', email: 'a@x.dk' })).toBe(false);
     expect(godkendtMedMail(null)).toBe(false);
   });
+
+  it('HELE feltet skal være ÉN gyldig adresse — en forgiftet kontakt bliver ikke til flere modtagere (Security)', () => {
+    // userContacts-reglerne validerer ikke e-mailen: en spiller kan skrive
+    // flere adresser i sit eget felt, og parseRecipients splitter dem igen.
+    for (const gift of ['mig@x.dk offer1@y.dk', 'mig@x.dk,offer@y.dk', 'mig@x.dk;offer@y.dk', 'mig@x.dk\noffer@y.dk', 'ikke-en-adresse', ' a@x.dk']) {
+      expect(godkendtMedMail({ status: 'approved', email: gift })).toBe(false);
+    }
+    expect(godkendtMedMail({ status: 'approved', email: { toString: () => 'a@x.dk' } })).toBe(false);
+  });
 });
 
 describe('forgaengerModtagere', () => {

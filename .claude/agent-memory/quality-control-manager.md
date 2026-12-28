@@ -199,6 +199,13 @@ PR-teksten, ikke her.
   kickoff) og regne udrulnings-cyklerne baglæns fra den; to sekventielle PR'er
   à fire roller er dage, ikke timer.
 
+- **Et send-trin skal have en EFTER-tilstand.** «Intet er sendt endnu» +
+  aktiv send-knap blev stående over «Sendt til N/N» (og over en timeout, hvor
+  en del VAR sendt). Gå klikket helt igennem: succes, delvis fejl, timeout.
+  `res.ok` er ikke «sendt» — serveren samler fejl pr. modtager i `failed`.
+- **En fast mailsætning om en modtagers liga skal være sand for den ALLEREDE
+  kopierede liga** (ejerens egne er det fra gemmet), ikke kun den ventende.
+
 ## Gates, evner og proxier
 
 - **Indføres en delt evne-helper for en ny variant, så grep den GAMLE

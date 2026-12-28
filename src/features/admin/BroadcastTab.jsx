@@ -104,8 +104,10 @@ export default function BroadcastTab() {
   const {
     users, loading: usersLoading, error: usersError, contactsLoading, contactsError,
   } = useUsers();
+  // Samme prædikat som deltager-knapperne: godkendt OG én gyldig adresse
+  // (en kontakt med flere adresser i ét felt må ikke blive til flere modtagere).
   const approvedEmails = useMemo(
-    () => users.filter((u) => u.status === 'approved' && u.email).map((u) => u.email),
+    () => users.filter(godkendtMedMail).map((u) => u.email),
     [users],
   );
 
@@ -211,6 +213,11 @@ export default function BroadcastTab() {
   // knappen findes kun i kortets afslutningstrin, dvs. med spil-linket sat
   // (og serveren afviser en skabelon uden link — den er autoriteten).
   const kanProeve = !!(subject.trim() && body.trim() && !busy);
+  // Kortets afslutningstrin gælder KUN invitationen, kortet selv har udfyldt:
+  // spil-link, samme spil — og skabelonen SLÅET TIL. Uden skabelonen ville
+  // «📨 Send invitationen» sende en ren tekstmail uden noget link (introen
+  // alene), fx efter «Indsæt regelbrevet» (QC + TM på 20cda8b).
+  const kortAktiv = spilLink && useTemplate && gameId === udfyldt?.spilId;
 
   /**
    * Invitations-kortet: udfyld HELE formularen for «deltagerne fra
@@ -221,6 +228,12 @@ export default function BroadcastTab() {
    */
   function forberedForgaengerInvitation({ spil, forgaenger, kreds }) {
     const tekst = kreds.emails.join('\n');
+    // Er invitationen allerede sendt (eller forsøgt) herfra, kan et nyt klik
+    // ramme de samme igen: de er inviteret, men ikke med i spillet endnu.
+    if (udfyldt?.spilId === spil.id && udfyldt.udfald && !window.confirm(
+      `Invitationen til ${spil.name} er allerede ${udfyldt.udfald.art === 'fejl' ? 'forsøgt sendt' : 'sendt'} herfra. `
+      + 'De, der ikke har meldt sig til endnu, får den igen. Se ✉️ Mail-log først. Gør den klar igen?',
+    )) return;
     const egenListe = recipientsText.trim() && recipientsText !== udfyldt?.tekst;
     const egne = parseRecipients(recipientsText).valid.length;
     if (egenListe && !window.confirm(
@@ -231,7 +244,9 @@ export default function BroadcastTab() {
     if (!subject.trim()) setSubject(invitationsEmne(spil));
     if (!body.trim()) setBody(invitationsIntro(spil, forgaenger));
     setRecipientsText(tekst);
-    setUdfyldt({ spilId: spil.id, spilNavn: spil.name, tekst, alleredeMed: kreds.udeladt.alleredeMed.length });
+    setUdfyldt({
+      spilId: spil.id, spilNavn: spil.name, tekst, alleredeMed: kreds.udeladt.alleredeMed.length, udfald: null,
+    });
     setMsg('');
   }
 
@@ -362,16 +377,32 @@ export default function BroadcastTab() {
   async function handleSend() {
     if (!canSend) return;
     if (!window.confirm(bekraeftelse())) return;
+    // Udfaldet huskes på kortets udfyldning, så kortet aldrig siger «Intet er
+    // sendt endnu» over en afsendt mail (QC på 20cda8b). Også når der blev
+    // sendt fra formularen (fx med en liga valgt bagefter): kredsen har fået
+    // en mail, og et nyt «Gør klar» skal spørge først. Uden udfyldning (eller
+    // efter et spilskift, der rydder den) huskes intet.
+    const huskUdfald = (udfald) => setUdfyldt((u) => (u ? { ...u, udfald } : u));
     setBusy(true); setMsg('');
     const res = await callSendBroadcastEmail(byggePayload(valid, subject));
     setBusy(false);
-    if (!res.ok) { setMsg('Fejl: ' + res.error); return; }
+    if (!res.ok) {
+      setMsg('Fejl: ' + res.error);
+      huskUdfald({ art: 'fejl' });
+      return;
+    }
     const d = res.data || {};
     // total fra serveren; en gammel platform-server sendte det ikke («34/undefined»).
     const total = Number.isFinite(d.total) ? d.total : valid.length;
+    const sendt = Number.isFinite(d.sent) ? d.sent : 0;
+    const failed = Array.isArray(d.failed) ? d.failed : [];
     // De FEJLEDE ADRESSER, ikke kun antallet — så ejeren kan sende til netop dem.
-    const failTxt = d.failed?.length ? ` · ${d.failed.length} fejlede: ${d.failed.join(', ')}` : '';
-    setMsg(`✓ Sendt til ${d.sent}/${total}${failTxt}.`);
+    const failTxt = failed.length ? ` · ${failed.length} fejlede: ${failed.join(', ')}` : '';
+    // ✓ kun, når ALT gik igennem: serveren fanger SMTP-fejl pr. modtager og
+    // svarer success med sent:0 — «✓ Sendt til 0/34» ville være en løgn.
+    const maerke = sendt === 0 ? 'Fejl: ' : failed.length ? '⚠ ' : '✓ ';
+    setMsg(`${maerke}Sendt til ${sendt}/${total}${failTxt}.`);
+    huskUdfald({ art: sendt === 0 ? 'fejl' : 'sendt', sendt, total, fejlede: failed.length });
   }
 
   /** Prøve til mig selv: præcis samme mail (skabelon, link, intro), én modtager. */
@@ -381,6 +412,13 @@ export default function BroadcastTab() {
     const res = await callSendBroadcastEmail(byggePayload([email], `[Prøve] ${subject}`));
     setBusy(false);
     if (!res.ok) { setMsg('Fejl: ' + res.error); return; }
+    // Serveren svarer success, også når SMTP afviste adressen (sent:0,
+    // failed:[adressen]) — så ville ejeren vente på en prøve, der aldrig kommer.
+    const d = res.data || {};
+    if (d.sent !== 1) {
+      setMsg(`Fejl: Prøven kunne ikke sendes til ${email}. Se ✉️ Mail-log og serverens log.`);
+      return;
+    }
     setMsg(`✓ Prøven er sendt til ${email}. Læs den, før du sender til ${valid.length}.`);
   }
 
@@ -418,7 +456,8 @@ export default function BroadcastTab() {
             users={users}
             brugereKlar={!usersLoading && !contactsLoading}
             brugereFejl={usersError || contactsError}
-            aktiv={spilLink && gameId === spil.id && udfyldt?.spilId === spil.id}
+            aktiv={kortAktiv && gameId === spil.id}
+            udfald={udfyldt?.spilId === spil.id ? udfyldt.udfald : null}
             antal={valid.length}
             kanSende={!!canSend}
             kanProeve={kanProeve}
@@ -488,9 +527,11 @@ export default function BroadcastTab() {
         )}
 
         <label style={{ fontSize: '0.8rem', color: 'var(--c-muted)' }}>
-          {useTemplate
-            ? 'Invitér til liga (den gule knap i mailen bliver ligaens tilmeldingslink)'
-            : 'Invitér til liga ([LINK] i teksten bliver til ligaens tilmeldingslink)'}
+          {spilLink
+            ? `Invitér til liga — ingen valgt: ${useTemplate ? 'den gule knap i mailen' : '[LINK] i teksten'} åbner spillet (vælg en liga for et liga-link)`
+            : useTemplate
+              ? 'Invitér til liga (den gule knap i mailen bliver ligaens tilmeldingslink)'
+              : 'Invitér til liga ([LINK] i teksten bliver til ligaens tilmeldingslink)'}
           <select
             value={leagueId}
             onChange={(e) => { setLeagueId(e.target.value); if (e.target.value) setLinkMode('liga'); }}
@@ -662,7 +703,7 @@ export default function BroadcastTab() {
             {busy ? 'Sender…' : `Send til ${valid.length}`}
           </button>
           {msg && (
-            <span style={{ fontSize: '0.9rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : 'var(--c-ok)' }}>
+            <span style={{ fontSize: '0.9rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : msg.startsWith('⚠') ? 'var(--c-warn)' : 'var(--c-ok)' }}>
               {msg}
             </span>
           )}

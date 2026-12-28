@@ -26,15 +26,23 @@ export function parseRecipients(text) {
 }
 
 /**
- * Må brugeren få post ad «deltagerne»-vejene? Godkendt OG med en adresse.
- * ÉT prædikat for både «🎯 Indsæt deltagerne» og invitationen til et spils
- * forgængers deltagere, så de to knapper ikke kan drive fra hinanden: en
- * spærret (pending/rejected) bruger får ikke post, bare fordi han står i en
- * deltagerliste.
+ * Må brugeren få post ad «deltagerne»-vejene? Godkendt OG med ÉN gyldig
+ * adresse. ÉT prædikat for «🎯 Indsæt deltagerne», «➕ Indsæt ALLE
+ * godkendte» og invitationen til et spils forgængers deltagere, så knapperne
+ * ikke kan drive fra hinanden: en spærret (pending/rejected) bruger får ikke
+ * post, bare fordi han står i en deltagerliste.
+ *
+ * HELE strengen skal være én adresse (Security på 20cda8b, bekræftet i
+ * emulatoren): reglerne for userContacts validerer ikke e-mailen, så en
+ * spiller kan skrive «mig@x.dk offer1@y.dk, offer2@z.dk» på sin egen kontakt.
+ * Listen samles med linjeskift i modtagerfeltet, og parseRecipients splitter
+ * igen på mellemrum/komma/semikolon — én person blev til tre modtagere af
+ * platformens mail. En ugyldig adresse står i stedet under «ingen gyldig
+ * e-mail» med navn.
  * @param {{status?:string, email?:string}|null|undefined} u
  */
 export function godkendtMedMail(u) {
-  return u?.status === 'approved' && !!u?.email;
+  return u?.status === 'approved' && typeof u?.email === 'string' && EMAIL_RE.test(u.email);
 }
 
 /** Navnet, admin dømmer personen på — aldrig tomt. */

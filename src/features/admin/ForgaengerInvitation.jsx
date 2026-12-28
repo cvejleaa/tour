@@ -13,7 +13,8 @@
 // modtagere, emne/intro hvis tomme) og har SIT EGET afslutningstrin: prøve
 // til mig selv → «Send til N» (samme handleSend og samme bekræftelse som
 // formularen). Knappen hedder «Gør … klar», og kortet siger «Intet er sendt
-// endnu», så ingen tror, at et udfyldt felt er en afsendt mail (QC-fund).
+// endnu», så ingen tror, at et udfyldt felt er en afsendt mail (QC-fund) — og
+// EFTER afsendelsen siger det udfaldet og har ingen send-knap (udfald).
 //
 // GATEN ER EVNEN: harLigaKopi (forgaenger på spil-dokumentet — den delte
 // helper), aldrig et spil-id eller saesonDel (CLAUDE.md: en gate skal teste
@@ -35,7 +36,7 @@ const UDELADT_TEKST = [
   ['forladtSpillet', (n, spil) => `${n} har forladt ${spil}`],
   ['fravalgtMail', (n) => `${n} har frabedt sig påmindelser`],
   ['ikkeGodkendt', (n) => `${n} er ikke godkendt`],
-  ['udenMail', (n) => `${n} har ingen e-mail`],
+  ['udenMail', (n) => `${n} har ingen gyldig e-mail`],
   ['ukendt', (n) => `${n} findes ikke som bruger`],
 ];
 
@@ -46,7 +47,9 @@ const UDELADT_TEKST = [
  * @param {Array}  p.users        useUsers().users
  * @param {boolean} p.brugereKlar  brugere OG kontakter er hentet uden fejl
  * @param {string} p.brugereFejl  fejl fra useUsers (brugere eller kontakter)
- * @param {boolean} p.aktiv       formularen er udfyldt af DETTE kort
+ * @param {boolean} p.aktiv       formularen er udfyldt af DETTE kort (spil-link + skabelon)
+ * @param {{art:'sendt'|'fejl', sendt?:number, total?:number, fejlede?:number}|null} p.udfald
+ *                                 afsendelsens udfald for kortets udfyldning (null = ikke sendt)
  * @param {number} p.antal        gyldige modtagere i formularen (valid.length)
  * @param {boolean} p.kanSende    formularens canSend
  * @param {boolean} p.kanProeve   emne+intro+link er udfyldt, og der sendes ikke
@@ -57,7 +60,7 @@ const UDELADT_TEKST = [
  * @param {(email:string) => void} p.onSendProeve
  */
 export default function ForgaengerInvitation({
-  spil, forgaenger, users, brugereKlar, brugereFejl, aktiv, antal, kanSende, kanProeve, busy, msg,
+  spil, forgaenger, users, brugereKlar, brugereFejl, aktiv, udfald = null, antal, kanSende, kanProeve, busy, msg,
   onForbered, onSend, onSendProeve,
 }) {
   const { user } = useAuth();
@@ -80,6 +83,9 @@ export default function ForgaengerInvitation({
   const n = kreds.emails.length;
   const fravalgte = kreds.udeladt.fravalgtMail;
   const minEmail = user?.email || '';
+  // Prøven går til admin selv — er han allerede med i spillet, viser knappen i
+  // mailen spillet og ikke «Deltag». Det er rigtigt, ikke en fejl (QC).
+  const jegErMed = !!user?.uid && til.uids.includes(user.uid);
 
   function forbered(med = medFravalgt) {
     const k = med === medFravalgt ? kreds : forgaengerModtagere({
@@ -172,34 +178,52 @@ export default function ForgaengerInvitation({
           style={{ borderTop: '1px solid var(--c-border)', paddingTop: '0.5rem', display: 'grid', gap: '0.45rem' }}
           data-testid="forgaenger-afslut"
         >
+          {/* STATUSLINJEN FØLGER UDFALDET (QC på 20cda8b): efter afsendelsen
+              stod «Intet er sendt endnu» over «✓ Sendt til 2/2», og send-
+              knappen var stadig aktiv — en invitation til dobbeltafsendelse.
+              Efter ethvert udfald er kortets send- og prøveknap væk; et nyt
+              forsøg går over «Gør invitationen klar» (der spørger først). */}
           <div style={{ fontSize: '0.88rem', fontWeight: 600 }} data-testid="forgaenger-status">
-            Udfyldt: {antal} modtager{antal === 1 ? '' : 'e'}. Intet er sendt endnu.
+            {!udfald && `Udfyldt: ${antal} modtager${antal === 1 ? '' : 'e'}. Intet er sendt endnu.`}
+            {udfald?.art === 'sendt' && (
+              `Invitationen er sendt til ${udfald.sendt}/${udfald.total}.`
+              + (udfald.fejlede ? ` ${udfald.fejlede} fejlede — adresserne står nedenfor og i ✉️ Mail-log.` : '')
+            )}
+            {udfald?.art === 'fejl' && (
+              'Afsendelsen gik ikke igennem — men nogle kan have fået mailen alligevel. '
+              + 'Se ✉️ Mail-log, før du sender igen.'
+            )}
           </div>
-          <div style={lille}>
-            Emne, intro og modtagere står i formularen nedenfor og kan rettes. Send en prøve
-            til dig selv og læs den — en mail kan ikke kaldes tilbage.
-          </div>
-          <div className="flex" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button" className="btn btn--ghost btn--sm"
-              disabled={!kanProeve || !minEmail}
-              onClick={() => onSendProeve(minEmail)}
-              data-testid="forgaenger-proeve"
-            >
-              ✉️ Send en prøve til mig ({minEmail || 'ingen e-mail på din bruger'})
-            </button>
-            <button
-              type="button" className="btn btn--sm"
-              disabled={!kanSende}
-              onClick={onSend}
-              data-testid="forgaenger-send"
-            >
-              {busy ? 'Sender…' : `📨 Send invitationen til ${antal}`}
-            </button>
-          </div>
+          {!udfald && (
+            <>
+              <div style={lille}>
+                Emne, intro og modtagere står i formularen nedenfor og kan rettes. Send en prøve
+                til dig selv og læs den — en mail kan ikke kaldes tilbage.
+                {jegErMed && ` Du er selv med i ${spil.name}, så knappen i din prøve åbner spillet — modtagerne ser «Deltag».`}
+              </div>
+              <div className="flex" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button" className="btn btn--ghost btn--sm"
+                  disabled={!kanProeve || !minEmail}
+                  onClick={() => onSendProeve(minEmail)}
+                  data-testid="forgaenger-proeve"
+                >
+                  ✉️ Send en prøve til mig ({minEmail || 'ingen e-mail på din bruger'})
+                </button>
+                <button
+                  type="button" className="btn btn--sm"
+                  disabled={!kanSende}
+                  onClick={onSend}
+                  data-testid="forgaenger-send"
+                >
+                  {busy ? 'Sender…' : `📨 Send invitationen til ${antal}`}
+                </button>
+              </div>
+            </>
+          )}
           {msg && (
             <div
-              style={{ fontSize: '0.88rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : 'var(--c-ok)' }}
+              style={{ fontSize: '0.88rem', color: msg.startsWith('Fejl') ? 'var(--c-err)' : msg.startsWith('⚠') ? 'var(--c-warn)' : 'var(--c-ok)' }}
               data-testid="forgaenger-msg"
             >
               {msg}
