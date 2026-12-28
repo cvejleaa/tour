@@ -155,8 +155,9 @@ bindende:
    Spil-tidsplan det under status-vælgeren: **sæt spillet tilbage til I
    gang** (så opdateres tabellen igen), og sæt det først til Afsluttet, når
    puljen er afregnet.
-7. **Ligaerne fra efteråret** (Admin → 🧑‍🤝‍🧑 Liga-medlemmer, foråret
-   valgt → **🔁 Kopiér ligaerne — vis hvad der sker**). Tryk **én gang lige
+7. **Ligaerne fra efteråret** (Admin → 🗓️ Spil-tidsplan, nederst i
+   forårets række — eller Admin → 🧑‍🤝‍🧑 Liga-medlemmer, foråret valgt →
+   **🔁 Kopiér ligaerne — vis hvad der sker**; det er samme kort). Tryk **én gang lige
    efter, at functions med liga-kopien er udrullet** — den bagfylder alle,
    der meldte sig til foråret, før triggeren fandtes. Tør-kørslen er
    standard og skriver intet; den viser pr. liga ejer, status og navnene på

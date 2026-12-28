@@ -79,7 +79,7 @@ export function lukBekraeftelse({ aabneAlarmer }) {
  * tør-kørsel med noget at gøre — eller med åbne ligaKopi-alarmer, som kun den
  * våde kørsel lukker; bagefter hentes listen igen.
  */
-function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
+export function LigaKopiKort({ game, kildeNavn, onSkrevet }) {
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
   const [msg, setMsg] = useState(null); // { kind, text }
