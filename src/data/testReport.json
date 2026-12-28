@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-21T12:29:20.057Z",
+  "generatedAt": "2026-12-28T13:49:35.431Z",
   "totals": {
-    "files": 338,
-    "tests": 7344,
-    "passed": 7344,
+    "files": 347,
+    "tests": 7847,
+    "passed": 7847,
     "failed": 0
   },
   "suites": [
@@ -254,7 +254,7 @@
     {
       "file": "scripts/games.test.mjs",
       "area": "frontend",
-      "passed": 40,
+      "passed": 43,
       "failed": 0,
       "tests": [
         {
@@ -279,6 +279,10 @@
         },
         {
           "name": "spil-listen › opretter Premier League skjult, så det kan gennemgås før afsløringen",
+          "status": "passed"
+        },
+        {
+          "name": "spil-listen › opretter PL-foråret skjult, åbent, som fortsættelsen af efteråret",
           "status": "passed"
         },
         {
@@ -314,7 +318,15 @@
           "status": "passed"
         },
         {
-          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › findes på Superligaen, PL-efteråret, Håndbold-VM og dame-EM — og ingen andre",
+          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › findes på Superligaen, begge PL-spil, Håndbold-VM og dame-EM — og ingen andre",
+          "status": "passed"
+        },
+        {
+          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › PL-foråret: 🏁 Sluttabellen — den LITERALE form",
+          "status": "passed"
+        },
+        {
+          "name": "pulje — sæson-spørgsmålene pr. spil (#8) › officielKampe står kun på PL-foråret",
           "status": "passed"
         },
         {
@@ -414,7 +426,7 @@
           "status": "passed"
         },
         {
-          "name": "runde-puljer på spillene › Superligaen og Premier League har hverken maksStartRunde eller facitFase",
+          "name": "runde-puljer på spillene › Superligaen og PL-efteråret har hverken maksStartRunde eller facitFase",
           "status": "passed"
         }
       ]
@@ -827,6 +839,38 @@
         },
         {
           "name": "kildeKaede › følger fiber.return-kæden og springer led uden kilde over",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/lib/foraarElo.test.mjs",
+      "area": "frontend",
+      "passed": 6,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "foraarElo — kernen › matchId er halen af dokument-id'et",
+          "status": "passed"
+        },
+        {
+          "name": "foraarElo — kernen › kun FullTime med to tal er færdig",
+          "status": "passed"
+        },
+        {
+          "name": "foraarElo — kernen › kampeTilRunde: programmets navne og runde, kildens mål og kickoff (London → UTC)",
+          "status": "passed"
+        },
+        {
+          "name": "foraarElo — kernen › højeste fulde runde: 1 (runde 2 mangler én kamp) — og 0 uden noget",
+          "status": "passed"
+        },
+        {
+          "name": "foraarElo — kernen › eloEfter er serverens levendeElo, afrundet — og et tab flytter rating den rigtige vej",
+          "status": "passed"
+        },
+        {
+          "name": "foraarElo — kernen › erstatEloBlok skriver tallene og kommandoen/datoen/runden mellem markørerne — intet andet",
           "status": "passed"
         }
       ]
@@ -2334,7 +2378,7 @@
     {
       "file": "scripts/lib/seedGames.test.mjs",
       "area": "frontend",
-      "passed": 21,
+      "passed": 22,
       "failed": 0,
       "tests": [
         {
@@ -2363,6 +2407,10 @@
         },
         {
           "name": "koerSeedGames — pulje-vagten afviser hele kørslen › før der læses eller skrives noget (skriv: true)",
+          "status": "passed"
+        },
+        {
+          "name": "koerSeedGames — pulje-vagten afviser hele kørslen › et spil med puljeLockRound uden for seed-filens runder afvises — og intet skrives",
           "status": "passed"
         },
         {
@@ -2478,9 +2526,21 @@
     {
       "file": "scripts/lib/teamsOnly.test.mjs",
       "area": "frontend",
-      "passed": 23,
+      "passed": 26,
       "failed": 0,
       "tests": [
+        {
+          "name": "koerTeamsOnly — elo før spillets første kickoff (PL-foråret) › SKRIVER en ændret elo, når ingen kamp er sparket i gang — og beder om Ompris",
+          "status": "passed"
+        },
+        {
+          "name": "koerTeamsOnly — elo før spillets første kickoff (PL-foråret) › KASTER og skriver INTET, når én kamp er sparket i gang",
+          "status": "passed"
+        },
+        {
+          "name": "koerTeamsOnly — elo før spillets første kickoff (PL-foråret) › læser kun kampene, når elo faktisk ændres (en farveændring koster ingen læsning)",
+          "status": "passed"
+        },
         {
           "name": "koerTeamsOnly › SKRIVER IKKE i en tør-kørsel, selv når ændringen er lovlig",
           "status": "passed"
@@ -3460,13 +3520,265 @@
       ]
     },
     {
+      "file": "scripts/scan-navne.korsel.test.mjs",
+      "area": "frontend",
+      "passed": 14,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › et sundt datasæt: exit 0, kun de fire læsninger, og ingen e-mail i loggen",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › en forudtagelse (f): exit 2, og fundet står med spil, begge uid'er og ligaen — uden navne og uden e-mail",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › --med-navne lokalt: samme fund med navne og liga-navn (fra games/{g}/leagues/{l}, ikke fra en anden sti) — uden e-mail",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › --med-navne i GitHub Actions: exit 1, besked på stderr, og intet læses eller printes",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › et ukendt argument: exit 1, og intet læses",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › et fjendtligt createdAt (1e300) kan ikke slå scannen ihjel, før rapporten er printet",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › uid'et tages fra stien, også når users- og players-dokumentet har et andet uid-felt",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › players i et spil uden games-dokument tælles stadig med — ellers tabes (e)/(f) tavst",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › players uden for games/{g}/players/{uid} tælles ikke",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › en dublet blandt aktive (d) giver exit 2; et afvist par alene giver exit 0",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › advarer, når der er læst 0 users — og ellers ikke",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs — selve scriptet, kørt i en rigtig node-proces mod en stubbet firebase-admin › uden SA: exit 1, besked på stderr, og intet læses",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs er LÆS-ONLY › importerer kun fs (readFileSync), firebase-admin/app, firebase-admin/firestore (getFirestore) og den rene scan — ingen dynamisk import",
+          "status": "passed"
+        },
+        {
+          "name": "scan-navne.mjs er LÆS-ONLY › workflowet kører kun spil-89af9 med dens egen secret, contents: read, firebase-admin fra lockfilen (npm ci), uden navne, og exit 2 bliver rød",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "scripts/scan-navne.test.mjs",
+      "area": "frontend",
+      "passed": 42,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "(a) optælling › users pr. status, spil, players pr. spil og læsning pr. global scan — en slettet spillers kaldenavn tæller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › «Bo Thomsen» fejler IKKE den kommende validering: den står under «frigives af S2», uden for (b)",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › et navn, pr.-ord-reglen afviser, står i (b) med grunden «reserveret» og IKKE under «frigives»",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › pr.-ord-reglen: et ord bot/botten, eller både runde… og bot… — og ikke «Bo T.» eller «Abbott»",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › længde (2-40), hvidliste, bogstav, nøgle og «(» er hver sin grund",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › hvidlisten ses tegn for tegn — også efter tegn 24, og også et løst kombinerende tegn",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › de fremmede tegn står som U+XXXX, så ens-udseende navne kan skelnes",
+          "status": "passed"
+        },
+        {
+          "name": "(b) fælles navne, der fejler den kommende validering (S2) › gyldige navne står ikke i (b)",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › kyrillisk «Sørеn» (е = U+0435) ligner «Søren»: mulig forfalskning, exit 2",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › o + kombinerende skråstreg ligner ø, og et homoglyf-fælles navn ligner et kaldenavn i et fælles spil",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › S1 = globalt: et kaldenavn i et spil, forfalskeren IKKE er med i, tæller også",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › ingen mistanke: fremmede tegn, der ikke ligner nogen; ens EGET kaldenavn; en slettet spillers kaldenavn; et ugyldigt kaldenavn",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › tabellen dækker hver blok: kyrillisk/græsk små og store, græsk med accent, armensk, små kapitæler, ı, skråstreg, NFKC og Hangul-fyld",
+          "status": "passed"
+        },
+        {
+          "name": "(b') homoglyf-mistanke — kun med den udvidede fold › den udvidede fold rører ikke navneNoegle",
+          "status": "passed"
+        },
+        {
+          "name": "(c) users uden fælles navn, pr. status › manglende, tomt og ikke-streng navn tælles; et navn tælles ikke",
+          "status": "passed"
+        },
+        {
+          "name": "(d) samme navnenøgle — afviste for sig › to aktive med samme nøgle er en gruppe med «bruger siden» og spil, og giver exit 2",
+          "status": "passed"
+        },
+        {
+          "name": "(d) samme navnenøgle — afviste for sig › et afvist par står under medAfviste, ikke under grupper, og giver ikke exit 2",
+          "status": "passed"
+        },
+        {
+          "name": "(d) samme navnenøgle — afviste for sig › to aktive og en afvist: gruppen står med de to aktive, og hele trioen under medAfviste",
+          "status": "passed"
+        },
+        {
+          "name": "(e) kaldenavn = en anden spillers fælles navn i samme spil › visningen (symmetrisk C), plus kaldenavnSatAt, ligaer og forladt — ingen række står ren",
+          "status": "passed"
+        },
+        {
+          "name": "(e) kaldenavn = en anden spillers fælles navn i samme spil › kaldenavn og fælles navn sammenlignes på NØGLEN: «TIPKONGEN» og «Tlpkongen» er samme navn",
+          "status": "passed"
+        },
+        {
+          "name": "(e) kaldenavn = en anden spillers fælles navn i samme spil › fundet findes også i spil nr. 2 — og en forladt spiller er markeret",
+          "status": "passed"
+        },
+        {
+          "name": "(e) kaldenavn = en anden spillers fælles navn i samme spil › en slettet spiller tæller ikke med i spillet",
+          "status": "passed"
+        },
+        {
+          "name": "(e) kaldenavn = en anden spillers fælles navn i samme spil › et kaldenavn lig ens EGET fælles navn er ingen kollision",
+          "status": "passed"
+        },
+        {
+          "name": "REGLERNE GENTAGES IKKE — scannen bruger spilNavn.js (PR-B) › reservationen, loftet og markøren ER spilNavn.js's — ikke kopier",
+          "status": "passed"
+        },
+        {
+          "name": "REGLERNE GENTAGES IKKE — scannen bruger spilNavn.js (PR-B) › kilden har ingen lokal reservation eller dublet-visning tilbage",
+          "status": "passed"
+        },
+        {
+          "name": "REGLERNE GENTAGES IKKE — scannen bruger spilNavn.js (PR-B) › apostrof-folden (§11): «Mads’» står IKKE i (b); emoji gør, som «hvidliste» med kodepunktet",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › fundet viser spil, begge personer med status og «bruger siden», kaldenavnSatAt og spillerens ligaer",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › et klient-valgt liga-id med linjeskift og workflow-kommando printes ikke rå i den offentlige log",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › fundet findes også i spil nr. 2",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › en afvist udenforstående står for sig og giver IKKE exit 2 (afviste holder ikke navne)",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › en, der ER med i spillet, er ikke en forudtagelse (den står under e)",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › et ugyldigt kaldenavn vises ikke og er derfor ingen forudtagelse; en slettet spillers kaldenavn heller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "(f) forudtagelse: kaldenavn = fælles navn hos en, der IKKE er med i spillet › spilleren uden liga får besked om, at knappen ikke findes for hende",
+          "status": "passed"
+        },
+        {
+          "name": "fjendtlige felter: intet felt kan få scannen til at dø, før rapporten er printet › somMs læser tal, Timestamp, Date og serialiserede sekunder — og afviser alt uden for Date-rækken",
+          "status": "passed"
+        },
+        {
+          "name": "fjendtlige felter: intet felt kan få scannen til at dø, før rapporten er printet › createdAt, kaldenavnSatAt, leagueIds, status og navne af forkert type kaster ikke — i nogen af de to formater",
+          "status": "passed"
+        },
+        {
+          "name": "formatering — uden navne (standard: Actions-loggen er offentlig) › ingen navn, kaldenavn, liga-navn eller navnenøgle står i teksten — men uid'erne gør",
+          "status": "passed"
+        },
+        {
+          "name": "formatering — uden navne (standard: Actions-loggen er offentlig) › hver kategori printer selve fundet — uid, status, grunde, tidspunkter og ligaer",
+          "status": "passed"
+        },
+        {
+          "name": "formatering — med navne (kun lokalt) › hver kategori printer selve fundet med navnene",
+          "status": "passed"
+        },
+        {
+          "name": "exit-kode, escaping og e-mails › et sundt datasæt: exit 0",
+          "status": "passed"
+        },
+        {
+          "name": "exit-kode, escaping og e-mails › rapporten bærer ingen e-mail i nogen af formaterne, heller ikke for rækker i (b), (b') og (d)",
+          "status": "passed"
+        },
+        {
+          "name": "exit-kode, escaping og e-mails › navne og spil-navne kan ikke bryde ud af linjen: linjeskift, C1-tegn og U+2028/2029 escapes",
+          "status": "passed"
+        },
+        {
+          "name": "exit-kode, escaping og e-mails › spilVisning afgør, hvad et kaldenavn er — scannen gentager ikke reglen",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "scripts/seed-filer.test.mjs",
       "area": "frontend",
-      "passed": 28,
+      "passed": 37,
       "failed": 0,
       "tests": [
         {
           "name": "SEED_FILER — opslaget › Superligaen og PL seedes fra præcis de filer, workflowet brugte før",
+          "status": "passed"
+        },
+        {
+          "name": "SEED_FILER — opslaget › PL-foråret: forårets holdliste, samme program, runde 19-38 — 200 kampe",
+          "status": "passed"
+        },
+        {
+          "name": "SEED_FILER — opslaget › spil på samme kampprogram har DISJUNKTE intervaller, der tilsammen dækker hele programmet",
+          "status": "passed"
+        },
+        {
+          "name": "SEED_FILER — opslaget › forårets holdliste: præcis én eksport, efterårets hold og farver, Elo fra foraar-elo.mjs",
           "status": "passed"
         },
         {
@@ -3487,6 +3799,30 @@
         },
         {
           "name": "SEED_FILER — opslaget › hver post peger på filer, der findes, med en læselig holdliste og et læseligt program",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › kampe inden for intervallet: null",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › én kamp uden for: en sætning med antal, interval og runderne — begge grænser",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › spil uden interval (Superligaen) eller uden post: ingen vagt",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › en kamp uden runde er uden for",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › et ulæseligt interval i opslaget siges højt",
+          "status": "passed"
+        },
+        {
+          "name": "seedIntervalFejl › seed-football.mjs spørger vagten og AFVISER ved --skriv (ét sted, ikke i to grene)",
           "status": "passed"
         },
         {
@@ -3658,7 +3994,7 @@
           "status": "passed"
         },
         {
-          "name": "toerkoersel-offline › tom database: alle seks spil oprettes — stadig 0 skrivninger",
+          "name": "toerkoersel-offline › tom database: alle syv spil oprettes — stadig 0 skrivninger",
           "status": "passed"
         },
         {
@@ -4476,6 +4812,26 @@
       ]
     },
     {
+      "file": "src/data/avatarSet.test.js",
+      "area": "frontend",
+      "passed": 3,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "spilAvatar — reglens hvidliste følger NEUTRAL_AVATAR_SET › samme emojis, i samme rækkefølge, byte for byte",
+          "status": "passed"
+        },
+        {
+          "name": "spilAvatar — reglens hvidliste følger NEUTRAL_AVATAR_SET › læserens liste (spilVisning) er samme sæt — byte for byte",
+          "status": "passed"
+        },
+        {
+          "name": "spilAvatar — reglens hvidliste følger NEUTRAL_AVATAR_SET › robotten er IKKE i sættet — den er Runde-Bottens",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "src/data/haandboldEm2026DamerHold.test.js",
       "area": "frontend",
       "passed": 11,
@@ -5174,7 +5530,7 @@
     {
       "file": "src/features/admin/adminActions.test.js",
       "area": "frontend",
-      "passed": 83,
+      "passed": 88,
       "failed": 0,
       "tests": [
         {
@@ -5287,6 +5643,14 @@
         },
         {
           "name": "adminActions › callOpretFaseKampe og callRetFaseKampKickoff › navnene og timeouten findes som exports i functions-platform/index.js",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callNulstilSpilNavn › kalder adminNulstilSpilNavn med spil og spiller",
+          "status": "passed"
+        },
+        {
+          "name": "adminActions › callNulstilSpilNavn › ikke udrullet ≠ spilleren findes ikke — begge er functions/not-found (TM-fund)",
           "status": "passed"
         },
         {
@@ -5507,6 +5871,18 @@
         },
         {
           "name": "callDeleteUser — broen mellem serverens kanForceres og «Slet alligevel?» › ved succes returneres serverens data",
+          "status": "passed"
+        },
+        {
+          "name": "callKopierLigaer › kalder kopierLigaerFraForgaenger med 120 s timeout og tørkører som standard",
+          "status": "passed"
+        },
+        {
+          "name": "callKopierLigaer › fejl: serverens besked — og «ikke udrullet» kun for SDK'ets egen not-found",
+          "status": "passed"
+        },
+        {
+          "name": "callKopierLigaer › navnet og timeouten findes som export i functions-platform/index.js",
           "status": "passed"
         }
       ]
@@ -6242,9 +6618,49 @@
     {
       "file": "src/features/admin/GameLeagueMembersTab.test.jsx",
       "area": "frontend",
-      "passed": 16,
+      "passed": 35,
       "failed": 0,
       "tests": [
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › viser begge navne og markerer dubletten — og advarer øverst",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › et ukendt tidspunkt står som «ukendt» — ikke som «Invalid Date» eller 1970",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › to med samme FÆLLES navn (intet kaldenavn): advarslen peger IKKE på en knap, der ikke findes (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › grænsetilfældet — spil-navn lig ens EGET fælles navn, ingen parentes: rådet om parenteser vises IKKE (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › et skelt par OG et rent par i samme spil: begge råd vises, og tidslinjen viser kun det skelte par",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › «Nulstil spil-navn» står KUN ud for en spiller med kaldenavn",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › nulstiller efter en dialog, der siger konsekvensen — og henter listen igen",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › en AFVIST nulstilling viser serverens fejl — og ingen succesbesked (TM-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › fortryder man dialogen, sker der intet",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — navne pr. spil › uden dubletter: ingen advarsel og ingen markør",
+          "status": "passed"
+        },
         {
           "name": "GameLeagueMembersTab › henter for det valgte spil og viser medlemmerne",
           "status": "passed"
@@ -6307,6 +6723,42 @@
         },
         {
           "name": "GameLeagueMembersTab › siger det, når intet blev ændret — frem for at melde succes",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › knappen vises KUN for et spil med forgænger — ikke for efteråret, ikke for et spil uden",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › tør-kørsel: tabellen med liga, ejer, status og NAVNENE på dem, der meldes ind — og INGEN skriv-knap før",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › tør-kørsel uden noget at gøre og uden åbne alarmer: ingen skriv-knap",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › intet at gøre, men åbne alarmer: «Luk N alarmer — intet mangler» kører den våde kørsel",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › delvis fejl vises som ALERT med liganavn, besked og «Tryk «vis hvad der sker» igen» — ikke grønt",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › skriv: bekræftelsen siger præcist hvad der sker (og ikke sker); bagefter hentes listen igen",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › fortryder admin, skrives intet",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › svarer serveren ikke med dryRun:false på skriv, siges det — ikke «oprettet»",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagueMembersTab — kopiér ligaerne fra forgængeren › kortet peger på 🩺 Drift, hvor en fejlet automatisk indmelding står",
           "status": "passed"
         }
       ]
@@ -6450,7 +6902,7 @@
     {
       "file": "src/features/admin/GameScheduleTab.test.jsx",
       "area": "frontend",
-      "passed": 136,
+      "passed": 142,
       "failed": 0,
       "tests": [
         {
@@ -6475,6 +6927,14 @@
         },
         {
           "name": "GameScheduleTab — status › forklarer hvad Afsluttet betyder, før der gemmes",
+          "status": "passed"
+        },
+        {
+          "name": "GameScheduleTab — status › PL-foråret: advarer ved Afsluttet, før puljen er afregnet — ikke bagefter, ikke for efteråret",
+          "status": "passed"
+        },
+        {
+          "name": "GameScheduleTab — status › PL-foråret ALLEREDE Afsluttet uden afregning: «sæt spillet tilbage til I gang» — ikke «vent»",
           "status": "passed"
         },
         {
@@ -6866,6 +7326,10 @@
           "status": "passed"
         },
         {
+          "name": "pulje i en turnering › knappen findes for PL-foråret (spillets egen post i games.mjs)",
+          "status": "passed"
+        },
+        {
           "name": "pulje i en turnering › tør → skriv: tør-kørslen viser facit, tip og point; først DEREFTER kan der afregnes",
           "status": "passed"
         },
@@ -6995,6 +7459,18 @@
         },
         {
           "name": "Dame-EM 2026, som seedGames opretter det — med resultat- og kickoff-synk fra EHF › «Intet manglede» nævner de tre døgn og den uafgjorte knockoutkamp — de to grunde, kun denne kilde har",
+          "status": "passed"
+        },
+        {
+          "name": "Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger › vises ÉN gang, i forårets række, med efterårets navn — ikke for efteråret",
+          "status": "passed"
+        },
+        {
+          "name": "Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger › intet kort, når intet spil har en forgænger",
+          "status": "passed"
+        },
+        {
+          "name": "Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger › tør-kørslen kaldes for FORÅRET — og skriver intet",
           "status": "passed"
         }
       ]
@@ -7306,7 +7782,7 @@
     {
       "file": "src/features/admin/quiz.test.js",
       "area": "frontend",
-      "passed": 18,
+      "passed": 22,
       "failed": 0,
       "tests": [
         {
@@ -7380,13 +7856,29 @@
         {
           "name": "lavQuiz › to runder",
           "status": "passed"
+        },
+        {
+          "name": "aktivtSpil — det levende spil i serien › begge PL-spil åbne: efteråret (laveste order) — uanset listens rækkefølge",
+          "status": "passed"
+        },
+        {
+          "name": "aktivtSpil — det levende spil i serien › efteråret afsluttet: foråret",
+          "status": "passed"
+        },
+        {
+          "name": "aktivtSpil — det levende spil i serien › alt afsluttet eller intet med præfikset: null — og Superligaen findes af sit eget præfiks",
+          "status": "passed"
+        },
+        {
+          "name": "aktivtSpil — det levende spil i serien › uden order (testdata): id-orden som sidste udvej",
+          "status": "passed"
         }
       ]
     },
     {
       "file": "src/features/admin/QuizTab.test.jsx",
       "area": "frontend",
-      "passed": 11,
+      "passed": 12,
       "failed": 0,
       "tests": [
         {
@@ -7403,6 +7895,10 @@
         },
         {
           "name": "QuizTab › navne, der lander efter pointene, når frem til quizzen",
+          "status": "passed"
+        },
+        {
+          "name": "QuizTab › bruger det fælles navn — ikke spil-navnet — fra stillingen",
           "status": "passed"
         },
         {
@@ -9414,7 +9910,7 @@
     {
       "file": "src/features/games/football/FootballHelp.test.jsx",
       "area": "frontend",
-      "passed": 46,
+      "passed": 52,
       "failed": 0,
       "tests": [
         {
@@ -9582,6 +10078,10 @@
           "status": "passed"
         },
         {
+          "name": "guiden forklarer navn pr. spil › lover præcis det, fladen og serveren holder",
+          "status": "passed"
+        },
+        {
           "name": "guiden forklarer «stadig med» — kun for runde-puljen › Håndbold-VM: sætningen står med «hovedrunden» fra kalenderen og siger, at det ikke er point",
           "status": "passed"
         },
@@ -9599,6 +10099,26 @@
         },
         {
           "name": "guiden forklarer chance-mærket i Mine tips › eksemplerne er dem, historikken faktisk tegner",
+          "status": "passed"
+        },
+        {
+          "name": "guiden for PL-foråret › Elo: starter på efterårets slutrating — ikke «sidste 3 års resultater»",
+          "status": "passed"
+        },
+        {
+          "name": "guiden for PL-foråret › formen: den spejlede forårs-sætning — og ikke efterårets",
+          "status": "passed"
+        },
+        {
+          "name": "guiden for PL-foråret › puljen: «🏁 Sluttabellen»-ordene, top 4 OG de 3 i bunden, afgjort på den officielle tabel efter 38 runder",
+          "status": "passed"
+        },
+        {
+          "name": "guiden for PL-foråret › ligaens startrunde: «tippet før runde 20», ikke «før sæsonen»",
+          "status": "passed"
+        },
+        {
+          "name": "guiden for PL-foråret › efteråret: ingen af forårets sætninger",
           "status": "passed"
         }
       ]
@@ -10022,7 +10542,7 @@
     {
       "file": "src/features/games/football/FootballTip.test.jsx",
       "area": "frontend",
-      "passed": 207,
+      "passed": 209,
       "failed": 0,
       "tests": [
         {
@@ -10095,6 +10615,10 @@
         },
         {
           "name": "FootballTip — Elo på kampkortene › sender spillerens ligaer med til panelet — uden dem hentes intet",
+          "status": "passed"
+        },
+        {
+          "name": "FootballTip — Elo på kampkortene › sender stillingens navne I SPILLET med til panelet",
           "status": "passed"
         },
         {
@@ -10852,6 +11376,10 @@
         {
           "name": "FootballTip — gruppemærket › kampen om 5. pladsen: mærket «Kampen om 5. pladsen» KUN på den mærkede kamp",
           "status": "passed"
+        },
+        {
+          "name": "FootballTip — PL-foråret (runde 19-38) › første runde er 19: «Runde 19 af 38», ingen ← — og → peger på runde 20",
+          "status": "passed"
         }
       ]
     },
@@ -11038,7 +11566,7 @@
     {
       "file": "src/features/games/football/holdIndgange.test.jsx",
       "area": "frontend",
-      "passed": 7,
+      "passed": 9,
       "failed": 0,
       "tests": [
         {
@@ -11067,6 +11595,14 @@
         },
         {
           "name": "indgange til holdsiden › et hold UDEN kortkode får ingen link — aldrig en URL af et holdnavn",
+          "status": "passed"
+        },
+        {
+          "name": "Elo-fanens forklaring pr. halvdel af sæsonen › foråret: efterårets slutrating — ikke de kalibrerede startværdier",
+          "status": "passed"
+        },
+        {
+          "name": "Elo-fanens forklaring pr. halvdel af sæsonen › efteråret og uden felt: som før",
           "status": "passed"
         }
       ]
@@ -11538,7 +12074,7 @@
     {
       "file": "src/features/games/football/kampdetaljeWiring.test.jsx",
       "area": "frontend",
-      "passed": 6,
+      "passed": 7,
       "failed": 0,
       "tests": [
         {
@@ -11547,6 +12083,10 @@
         },
         {
           "name": "guidens kampdetalje-afsnit › står der også for Premier League",
+          "status": "passed"
+        },
+        {
+          "name": "guidens kampdetalje-afsnit › står der også for PL-foråret",
           "status": "passed"
         },
         {
@@ -11874,11 +12414,15 @@
     {
       "file": "src/features/games/football/LeagueBets.test.jsx",
       "area": "frontend",
-      "passed": 39,
+      "passed": 40,
       "failed": 0,
       "tests": [
         {
           "name": "LeagueBets — altid fremme efter kickoff › henter med det samme — der er ingen fold-knap at trykke på",
+          "status": "passed"
+        },
+        {
+          "name": "LeagueBets — altid fremme efter kickoff › giver stillingens navne-kort videre til hooken — navnene I SPILLET",
           "status": "passed"
         },
         {
@@ -12382,7 +12926,7 @@
     {
       "file": "src/features/games/football/PuljeAfsloering.test.jsx",
       "area": "frontend",
-      "passed": 34,
+      "passed": 36,
       "failed": 0,
       "tests": [
         {
@@ -12458,6 +13002,14 @@
           "status": "passed"
         },
         {
+          "name": "PuljeAfsloering — halvsæson: facit kendt, ikke afregnet › fodnoten er afregnings-sætningen, pokalen er «Facit» — intet «lige nu»",
+          "status": "passed"
+        },
+        {
+          "name": "PuljeAfsloering — halvsæson: facit kendt, ikke afregnet › Superligaens liga-pulje (officiel UDEN officielKampe) er uændret: «Lige nu …»",
+          "status": "passed"
+        },
+        {
           "name": "PuljeAfsloering — sæsonslut, én kilde til tallet › bruger SERVERENS tal og kårer vinderen — med perfekt-bonus",
           "status": "passed"
         },
@@ -12526,7 +13078,7 @@
     {
       "file": "src/features/games/football/PuljeTip.test.jsx",
       "area": "frontend",
-      "passed": 59,
+      "passed": 63,
       "failed": 0,
       "tests": [
         {
@@ -12763,6 +13315,22 @@
         },
         {
           "name": "puljeLigaForbehold — grænsen er et argument › standarden er den gamle (3); en anden grænse flytter den",
+          "status": "passed"
+        },
+        {
+          "name": "PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel › lige nu (tabel 20 spillet): 🏆 til H1-H4 fra TABELLEN — IKKE til egne kampes vindere",
+          "status": "passed"
+        },
+        {
+          "name": "PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel › facit først, når ALLE 20 har spillet 38 — ellers intet facit-kort, heller ikke af egne kampe",
+          "status": "passed"
+        },
+        {
+          "name": "PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel › komplet tabel, ikke afregnet: endelige tal «på vej» for top OG bund — aldrig «0/4 · +0»",
+          "status": "passed"
+        },
+        {
+          "name": "PuljeTip — PL-foråret: «lige nu» og facit af den officielle tabel › afregnet: de grønne server-tal — intet «på vej»",
           "status": "passed"
         }
       ]
@@ -13382,7 +13950,7 @@
     {
       "file": "src/features/games/football/useMatchLeagueBets.test.js",
       "area": "frontend",
-      "passed": 18,
+      "passed": 21,
       "failed": 0,
       "tests": [
         {
@@ -13434,7 +14002,19 @@
           "status": "passed"
         },
         {
-          "name": "navnecachen › MÅLT: ti låste kort med de samme fem navne giver 11 forespørgsler — ikke 20",
+          "name": "navnecachen › MÅLT: ti låste kort, hvor stillingen har navnene, giver 10 forespørgsler — ingen navne-opslag",
+          "status": "passed"
+        },
+        {
+          "name": "navnecachen › kun de uid'er, stillingen IKKE har, slås op — med det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "navnecachen › navnene sættes på VED RENDER: en stilling, der lander sent, omdøber OG omsorterer",
+          "status": "passed"
+        },
+        {
+          "name": "navnecachen › MÅLT (fallback): ti låste kort UDEN stillingens navne giver 11 forespørgsler — ikke 20",
           "status": "passed"
         },
         {
@@ -13854,7 +14434,7 @@
     {
       "file": "src/features/games/gameActions.test.js",
       "area": "frontend",
-      "passed": 42,
+      "passed": 47,
       "failed": 0,
       "tests": [
         {
@@ -13887,6 +14467,22 @@
         },
         {
           "name": "joinGame › returnerer fallback-fejl ved ukendt fejl uden besked",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavn — navnet i ét spil går gennem serveren › kalder callablen med spil og navn — tom streng rydder",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavn — navnet i ét spil går gennem serveren › serverens danske besked vises uændret (optaget, reserveret)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavn — navnet i ét spil går gennem serveren › serverens besked går igennem for ALLE functions-koder — også adgang og pause",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavn — navnet i ét spil går gennem serveren › uden spil-id: ingen kald",
           "status": "passed"
         },
         {
@@ -14007,6 +14603,10 @@
         },
         {
           "name": "setPlayerFavoriteTeam › rydder holdet når værdien er tom",
+          "status": "passed"
+        },
+        {
+          "name": "setPlayerFavoriteTeam › gemmer spil-avataren med, når den er givet — null rydder, udeladt rører ikke",
           "status": "passed"
         },
         {
@@ -14190,7 +14790,7 @@
     {
       "file": "src/features/games/GameLeagues.test.jsx",
       "area": "frontend",
-      "passed": 13,
+      "passed": 18,
       "failed": 0,
       "tests": [
         {
@@ -14244,6 +14844,26 @@
         {
           "name": "GameLeagues — liga-væggen og bottens navn › en forfalsket besked (uden system) får hverken dokumentets navn ELLER dokumentets emoji på avataren",
           "status": "passed"
+        },
+        {
+          "name": "GameLeagues — navne pr. spil › liga-tabellen: spil-navnet med det fælles navn under — kun for den med spil-navn",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagues — navne pr. spil › væggen navngiver et medlem med navnet I SPILLET",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagues — tom-tilstand og liga-kopien › med forgænger: løftet ordret under «ikke med i nogen ligaer»",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagues — tom-tilstand og liga-kopien › uden forgænger (eller uden spil): intet løfte",
+          "status": "passed"
+        },
+        {
+          "name": "GameLeagues — tom-tilstand og liga-kopien › med ligaer vises løftet ikke (tom-tilstanden er væk)",
+          "status": "passed"
         }
       ]
     },
@@ -14284,9 +14904,69 @@
       ]
     },
     {
+      "file": "src/features/games/GameProfileNavn.test.jsx",
+      "area": "frontend",
+      "passed": 13,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "navn i spillet › feltet viser det gemte kaldenavn, og teksten siger, hvad der vises uden",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › et nyt navn går gennem serveren (normaliseret) — og «Gemt ✓» vises",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › OPTAGET: serverens fulde tekst står ved feltet — og IKKE «Gemt ✓»",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › et ugyldigt navn afvises FØR serveren — med samme tekst som serveren ville give",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › uændret navn: intet serverkald — kun holdet/avataren gemmes",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › uden Runde-Botten (aiRecaps: false) lover teksten ingen opsamling",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › fejler KUN navnet, siges det, at hold og avatar er gemt — uden «Gemt ✓» (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › fejler holdet, vises holdets fejl — ikke «delvist gemt»",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › `me` lander EFTER mount: feltet og avataren følger med — og «Gem» rydder dem ikke (TM-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "navn i spillet › et tømt felt RYDDER navnet (tom streng til serveren)",
+          "status": "passed"
+        },
+        {
+          "name": "avatar i spillet › den gemte spil-avatar vises på kortet og sendes med ved Gem",
+          "status": "passed"
+        },
+        {
+          "name": "avatar i spillet › «Brug min profil-avatar» rydder valget (null) — profilens avatar vises igen",
+          "status": "passed"
+        },
+        {
+          "name": "avatar i spillet › vælgeren tilbyder det neutrale sæt — samme liste som reglens hvidliste",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "src/features/games/gameStandings.test.js",
       "area": "frontend",
-      "passed": 25,
+      "passed": 31,
       "failed": 0,
       "tests": [
         {
@@ -14342,6 +15022,30 @@
           "status": "passed"
         },
         {
+          "name": "rankStandings › kaldenavn og spil-avatar (players-doc) går forud for profilen — fælles navn følger med",
+          "status": "passed"
+        },
+        {
+          "name": "rankStandings › uden kaldenavn: det fælles navn og profilens avatar",
+          "status": "passed"
+        },
+        {
+          "name": "rankStandings › kaldenavn/spilAvatar, der ikke er strenge, falder tilbage — de må ikke kaste i fladen",
+          "status": "passed"
+        },
+        {
+          "name": "rankStandings › displayName/avatarEmoji PÅ spiller-dokumentet læses aldrig",
+          "status": "passed"
+        },
+        {
+          "name": "rankStandings › to viste rækker med samme navn skelnes SYMMETRISK: kaldenavnet får det fælles navn, den anden markøren (QC B2)",
+          "status": "passed"
+        },
+        {
+          "name": "rankStandings › ens point sorteres på det VISTE navn — kaldenavnet",
+          "status": "passed"
+        },
+        {
           "name": "subsetRanking (liga-stilling) › filtrerer til medlemmer og gen-tildeler placering",
           "status": "passed"
         },
@@ -14394,7 +15098,7 @@
     {
       "file": "src/features/games/GameStandings.test.jsx",
       "area": "frontend",
-      "passed": 73,
+      "passed": 78,
       "failed": 0,
       "tests": [
         {
@@ -14687,6 +15391,26 @@
         },
         {
           "name": "GameStandings — pokaler › siger det med ord, når ingen runde er spillet færdig",
+          "status": "passed"
+        },
+        {
+          "name": "GameStandings — fælles navn under spil-navnet › listen viser det fælles navn under spil-navnet — kun for dem med et spil-navn",
+          "status": "passed"
+        },
+        {
+          "name": "GameStandings — fælles navn under spil-navnet › podiet viser også det fælles navn under spil-navnet",
+          "status": "passed"
+        },
+        {
+          "name": "GameStandings — fælles navn under spil-navnet › regnskabet («Hvor kommer pointene fra?») viser også det fælles navn — det erstatter listen (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "GameStandings — fælles navn under spil-navnet › et spil-navn, der ER det fælles navn (samme nøgle), får ingen undertekst — ellers stod navnet to gange (TM-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "GameStandings — fælles navn under spil-navnet › uden spil-navne: ingen undertekst nogen steder",
           "status": "passed"
         }
       ]
@@ -15128,6 +15852,34 @@
       ]
     },
     {
+      "file": "src/features/games/ligaKopiTekst.test.js",
+      "area": "frontend",
+      "passed": 5,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "ligaKopiTekst › Deltag-kortet: ordret — med ejer-betingelsen",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiTekst › tom-tilstanden: ordret — og rådet mod dubletter",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiTekst › uden evnen: ingen tekst — også når saesonDel er forår (gaten er forgaenger, ikke sæsonen)",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiTekst › et andet spil med forgænger siger ikke «efteråret»",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiTekst › det, der IKKE må loves: ny kode, alle, automatisk tilmelding til spillet",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "src/features/games/ligaOpdeling.test.js",
       "area": "frontend",
       "passed": 17,
@@ -15206,7 +15958,7 @@
     {
       "file": "src/features/games/ligaStartRunde.test.jsx",
       "area": "frontend",
-      "passed": 22,
+      "passed": 24,
       "failed": 0,
       "tests": [
         {
@@ -15274,7 +16026,15 @@
           "status": "passed"
         },
         {
+          "name": "fasekalender: liga-kortet og stillingen siger «dag» › liga-kortet MED pulje: «dag», og tippet «før turneringen» (ingen deadline-runde)",
+          "status": "passed"
+        },
+        {
           "name": "fasekalender: liga-kortet og stillingen siger «dag» › liga-kortet UDEN kalender: «runde» som før",
+          "status": "passed"
+        },
+        {
+          "name": "fasekalender: liga-kortet og stillingen siger «dag» › PL-foråret: «Starter ligaen efter runde 20 … tippet før runde 20» — ikke «før sæsonen»",
           "status": "passed"
         },
         {
@@ -16174,7 +16934,7 @@
     {
       "file": "src/features/games/useGamesHook.test.js",
       "area": "frontend",
-      "passed": 2,
+      "passed": 5,
       "failed": 0,
       "tests": [
         {
@@ -16183,6 +16943,18 @@
         },
         {
           "name": "useGames — medlemskab og point fra players/{uid} › uden dokument: ikke medlem, 0 point — og uden totalPoints-felt: 0",
+          "status": "passed"
+        },
+        {
+          "name": "useGames — medlemskab og point fra players/{uid} › mine navne og avatarer pr. spil læses fra samme snapshot",
+          "status": "passed"
+        },
+        {
+          "name": "useGames — medlemskab og point fra players/{uid} › et navn/en avatar, spillet ikke ville vise (skrevet før reglen), vises heller ikke her",
+          "status": "passed"
+        },
+        {
+          "name": "useGames — medlemskab og point fra players/{uid} › logger man ud, nulstilles navnene — den næste på enheden ser ikke de forriges (TM-fund)",
           "status": "passed"
         }
       ]
@@ -18510,7 +19282,7 @@
     {
       "file": "src/lib/faser.test.js",
       "area": "frontend",
-      "passed": 63,
+      "passed": 65,
       "failed": 0,
       "tests": [
         {
@@ -18763,6 +19535,14 @@
         },
         {
           "name": "sidsteDato: én runde over flere datoer › ventelinjen efter hovedrunden peger på tirsdagen",
+          "status": "passed"
+        },
+        {
+          "name": "puljeTippetFoer › med en deadline-runde efter den første: «runde N» / «dag N»",
+          "status": "passed"
+        },
+        {
+          "name": "puljeTippetFoer › uden (eller runde 1, eller ugyldig): hele forløbet som før",
           "status": "passed"
         }
       ]
@@ -19534,7 +20314,7 @@
     {
       "file": "src/lib/puljeFacit.test.js",
       "area": "frontend",
-      "passed": 40,
+      "passed": 64,
       "failed": 0,
       "tests": [
         {
@@ -19696,6 +20476,102 @@
         {
           "name": "puljeSeedFejl — seedets vagt › puljens egne fejl og pladsernes fejl står ved siden af hinanden",
           "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › foråret ER et halvsæson-spil, og knappen-gaten følger evnen",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › komplet tabel (alle 20 har spillet 38): top 4 og BUNDEN 3 af tabellen — ikke af egne kampe",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › INGEN tilbagefald: ét hold med 37 kampe → intet facit, heller ikke af egne kampe",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › played skal være PRÆCIS 38 — også 39 (kildefejl) afvises",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › NAVNEVAGTEN: et holdnavn, spillet ikke kender, giver intet facit",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › præcis spillets hold, hver én gang: 19 rækker, 21 rækker og en dublet afvises",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — halvsæson (pulje.officielKampe) › en tabel med forkerte rang-numre (hul i toppen) giver intet facit frem for et halvt",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — Superligaen er UÆNDRET (officiel uden officielKampe) › top 6 af tabellen, når played passer med kampene; ingen bund",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — Superligaen er UÆNDRET (officiel uden officielKampe) › null, når tabellen ikke passer med kampene (forbrugeren falder så tilbage som før)",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — Superligaen er UÆNDRET (officiel uden officielKampe) › navnevagten gælder IKKE Superligaen — dens adfærd er byte for byte den gamle",
+          "status": "passed"
+        },
+        {
+          "name": "officielFacit — Superligaen er UÆNDRET (officiel uden officielKampe) › Juletabellen (egneKampe) får aldrig et officielt facit",
+          "status": "passed"
+        },
+        {
+          "name": "puljeLigeNu — samme kilde som facit › halvsæson: «lige nu» læser den officielle TABEL, ikke forårets egne kampe",
+          "status": "passed"
+        },
+        {
+          "name": "puljeLigeNu — samme kilde som facit › Juletabellen: «lige nu» er stadig tabellen af spillets egne kampe",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › alle kampe har facit, men tabellen er ikke komplet EFTER fristen → fejl",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › INDEN fristen: ingen fejl (kilden er bare forsinket) — grænsen er fristen",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › en kamp uden facit: sæsonen er ikke slut → ingen fejl, uanset tid",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › tabellen mangler helt: fejlen siger det",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › komplet tabel med et fremmed navn → fejl MED DET SAMME, med navnet",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › komplet tabel med en dublet → fejl",
+          "status": "passed"
+        },
+        {
+          "name": "officielTabelFejl — alarmen for et halvsæson-spil › facit findes, eller spillet er ikke et halvsæson-spil → null",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — officielKampe og puljeLockRound › alle spil i scripts/games.mjs består (med deres seed-interval)",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — officielKampe og puljeLockRound › officielKampe: positivt heltal og KUN med officiel facit",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — officielKampe og puljeLockRound › puljeLockRound må ikke ligge efter maksStartRunde",
+          "status": "passed"
+        },
+        {
+          "name": "puljeSeedFejl — officielKampe og puljeLockRound › puljeLockRound skal være en af spillets egne runder (seed-intervallet)",
+          "status": "passed"
         }
       ]
     },
@@ -19774,7 +20650,7 @@
     {
       "file": "src/lib/seedFootball.test.js",
       "area": "frontend",
-      "passed": 90,
+      "passed": 99,
       "failed": 0,
       "tests": [
         {
@@ -20043,6 +20919,42 @@
         },
         {
           "name": "teamsPlan — dybden er ægte, ikke en delt reference › regner undefined som fravær også ét niveau NEDE",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › ingen kamp sparket i gang og ingen facit: elo må ændres — og det siges",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › én kamp sparket i gang (kickoff ≤ nu): AFVIST som altid — også på sekundet",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › én kamp med facit (result ELLER mål) — selv med kickoff i fremtiden: AFVIST",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › en kamp med et live-objekt tæller som startet — også med kickoff i fremtiden (Security-kan)",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › en kamp uden læseligt kickoff tæller som i gang (den sikre retning)",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › ukendt kampliste (null): NEJ — som før undtagelsen",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › tom kampliste: ja (der er intet at låse); kickoff som tal, Date og ISO læses",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › undtagelsen gælder KUN elo: en forsvundet kortkode eller et nyt hold afvises stadig",
+          "status": "passed"
+        },
+        {
+          "name": "teamsVagt — elo før første kickoff (eloKanAendres) › uden elo-ændring er eloTilladt false (intet at tillade)",
           "status": "passed"
         },
         {
@@ -20450,7 +21362,7 @@
     {
       "file": "src/lib/superligaScoring.test.js",
       "area": "frontend",
-      "passed": 56,
+      "passed": 57,
       "failed": 0,
       "tests": [
         {
@@ -20655,6 +21567,10 @@
         },
         {
           "name": "puljeKonfig › Premier Leagues post (games.mjs) giver præcis den gamle konfiguration",
+          "status": "passed"
+        },
+        {
+          "name": "puljeKonfig › PL-forårets post (games.mjs) får officielKampe 38 med — de andre puljer ikke",
           "status": "passed"
         },
         {
@@ -21254,7 +22170,7 @@
     {
       "file": "src/pages/GamePage.test.jsx",
       "area": "frontend",
-      "passed": 13,
+      "passed": 14,
       "failed": 0,
       "tests": [
         {
@@ -21267,6 +22183,10 @@
         },
         {
           "name": "faneVises › skjuler fodbold-faner på et cykelspil",
+          "status": "passed"
+        },
+        {
+          "name": "faneVises › PL-foråret: pulje-fanen vises, og Tabel-fanen, når stillingen findes",
           "status": "passed"
         },
         {
@@ -21314,7 +22234,7 @@
     {
       "file": "src/pages/GamePageForladt.test.jsx",
       "area": "frontend",
-      "passed": 5,
+      "passed": 6,
       "failed": 0,
       "tests": [
         {
@@ -21327,6 +22247,10 @@
         },
         {
           "name": "GamePage — kortet før fanerne › forladt: \"Vend tilbage til …\", stillingen står klar, ligaerne skal meldes ind igen — ingen faner",
+          "status": "passed"
+        },
+        {
+          "name": "GamePage — kortet før fanerne › PL-foråret: Deltag-kortet lover, at ligaerne følger med — ordret; uden forgænger: intet løfte",
           "status": "passed"
         },
         {
@@ -21458,7 +22382,7 @@
     {
       "file": "src/pages/HelpPagePlatform.test.jsx",
       "area": "frontend",
-      "passed": 14,
+      "passed": 16,
       "failed": 0,
       "tests": [
         {
@@ -21515,6 +22439,14 @@
         },
         {
           "name": "HelpPage (platform) — licensen for landeflagene › public/licenser.txt bærer pakkens LICENSE ordret",
+          "status": "passed"
+        },
+        {
+          "name": "HelpPage (platform) — profil og navn pr. spil › siger, at navn og emoji kan vælges pr. spil under «Navn og hold»",
+          "status": "passed"
+        },
+        {
+          "name": "HelpPage (platform) — PL-foråret › egen blurb: anden halvleg, alle starter på 0, Elo fra efterårets slutrating",
           "status": "passed"
         }
       ]
@@ -22078,9 +23010,13 @@
     {
       "file": "src/pages/ProfilePage.test.jsx",
       "area": "frontend",
-      "passed": 3,
+      "passed": 4,
       "failed": 0,
       "tests": [
+        {
+          "name": "ProfilePage › Tour-appen viser IKKE «Dine navne i spillene» — navne pr. spil findes kun på platformen",
+          "status": "passed"
+        },
         {
           "name": "ProfilePage › viser yndlingshold-dropdown med cykelhold (ikke landshold)",
           "status": "passed"
@@ -22098,9 +23034,17 @@
     {
       "file": "src/pages/ProfilePagePlatform.test.jsx",
       "area": "frontend",
-      "passed": 2,
+      "passed": 4,
       "failed": 0,
       "tests": [
+        {
+          "name": "ProfilePage (platform) › lister mine navne i spillene lige under Navn — med sætningen om det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "ProfilePage (platform) › linket fører til spillets «Navn og hold»-fane",
+          "status": "passed"
+        },
         {
           "name": "ProfilePage (platform) › viser ikke yndlingshold — det vælges inde i spillet",
           "status": "passed"
@@ -24582,7 +25526,7 @@
     {
       "file": "functions-platform/facitVagt.test.js",
       "area": "platform",
-      "passed": 35,
+      "passed": 41,
       "failed": 0,
       "tests": [
         {
@@ -24655,6 +25599,30 @@
         },
         {
           "name": "puljeVagt — runde-puljen i times-sweep'et › i facitVagtUdenSynk › kaster pulje-tjekket, står det på kortet — og strandede-tjekket er gjort alligevel",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › harPuljeVagt: foråret JA — Superligaen og Juletabellen NEJ",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › tabellen ufuldstændig: INGEN alarm inden for et døgn — alarm efter, med tal og remedie",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › en kamp uden facit: sæsonen er ikke slut — ingen alarm, heller ikke længe efter",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › komplet tabel: alarmen LUKKES (puljen kan afgøres)",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › i times-sweep'et: det SYNKEDE forår vogtes (alarm) — et afsluttet ikke",
+          "status": "passed"
+        },
+        {
+          "name": "puljeVagt — halvsæson-spillet (officielKampe) › komplet tabel med et fremmed navn: alarm MED DET SAMME",
           "status": "passed"
         },
         {
@@ -25350,7 +26318,7 @@
     {
       "file": "functions-platform/gameLeagues.test.js",
       "area": "platform",
-      "passed": 25,
+      "passed": 27,
       "failed": 0,
       "tests": [
         {
@@ -25430,6 +26398,10 @@
           "status": "passed"
         },
         {
+          "name": "byggSpoergsmaalStatus › mangler-listen viser navnet I SPILLET — ligaen ser samme navn som stillingen",
+          "status": "passed"
+        },
+        {
           "name": "tjekSvarStatusAdgang › afvist bruger stoppes — OGSÅ selv om hen stadig står i memberUids",
           "status": "passed"
         },
@@ -25450,6 +26422,10 @@
           "status": "passed"
         },
         {
+          "name": "hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen › mangler-listen viser spil-navnet fra games/{g}/players (TM-fund)",
+          "status": "passed"
+        },
+        {
           "name": "hentSpoergsmaalStatus — svar-data forlader ALDRIG databasen › en afvist kalder stoppes FØR spørgsmål og svar overhovedet læses",
           "status": "passed"
         }
@@ -25458,7 +26434,7 @@
     {
       "file": "functions-platform/gameRecap.test.js",
       "area": "platform",
-      "passed": 78,
+      "passed": 103,
       "failed": 0,
       "tests": [
         {
@@ -25630,6 +26606,22 @@
           "status": "passed"
         },
         {
+          "name": "Runde-Botten — sidste opslag peger på efterfølgeren › sidste runde + et spil med forgaenger == dette: fakta.efterfoelger og forklaringen i prompten",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten — sidste opslag peger på efterfølgeren › INGEN efterfølger (eller et andet spils efterfølger): som altid — samme prompt, ingen nøgle",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten — sidste opslag peger på efterfølgeren › IKKE sidste runde: efterfølgeren nævnes ikke, selv om den findes",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten — sidste opslag peger på efterfølgeren › opslaget fejler: botten skriver som altid (hellere end slet ikke)",
+          "status": "passed"
+        },
+        {
           "name": "Runde-Botten med fasekalender › nextRound kommer fra KALENDEREN — hovedrunden findes, selv om dens kampe ikke gør",
           "status": "passed"
         },
@@ -25772,13 +26764,97 @@
         {
           "name": "Runde-Botten fortæller, hvem der mistede pulje-hold › prompten: forklaringen står PRÆCIS én gang for runde-puljen — og ikke for håndbold uden pulje",
           "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › stillingen i fakta bruger kaldenavnet — ikke det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › en dublet i spillet får det fælles navn i parentes (QC B2)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › sanitizeName (renseriet før AI-fakta) fjerner hverken parentesen eller markøren — heller ikke ved et 24-tegns spil-navn",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › melder et skift siden sidste opsamling med begge navne — og skriver grænsen",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › uden skift har fakta INGEN navneskift-nøgle (samme nøgler som før)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › tør-kørslen flytter IKKE grænsen — ellers ville et skift aldrig blive meldt",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskift i en liga nævner kun ligaens medlemmer",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › en liga, der blev SPRUNGET OVER, får skiftet i sit næste opslag (QC/TM-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › ligaens grænse — ikke spillets — afgør, hvad der er nyt",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › modellen gav ingen tekst: grænsen flyttes ikke for den liga",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › prompten forklarer feltet og kræver begge navne",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › «skifter igen»: fra er det forrige kaldenavn",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › tilbage til det fælles navn: til er det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › kun skift EFTER grænsen; uden grænse tæller alle",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › frem og tilbage (samme nøgle) er intet skift",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › fra og faellesNavn renses, når forrige er det FÆLLES navn — fri klient-tekst (TM-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › et tidspunkt i FREMTIDEN meldes ikke — ellers i hver opsamling for altid (Security)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › et forrige navn, callablen ikke kunne godkende, erstattes af det fælles navn (Security)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › kaldenavnet renses — fri tekst kan ikke bære en instruktion ind",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › dublet-parentesen er intet navneskift: sammenligning og «til» på navnet UDEN parentes (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "Runde-Botten og navne pr. spil › navneskiftFakta (ren) › Timestamp-felter læses også",
+          "status": "passed"
         }
       ]
     },
     {
       "file": "functions-platform/gameScoring.test.js",
       "area": "platform",
-      "passed": 150,
+      "passed": 161,
       "failed": 0,
       "tests": [
         {
@@ -26190,15 +27266,59 @@
           "status": "passed"
         },
         {
-          "name": "officielTop › tager rank 1–6 fra den officielle stilling",
+          "name": "settlePuljeBets — halvsæson (PL-foråret, pulje.officielKampe) › komplet tabel: top 4 OG bund 3 af den officielle tabel",
           "status": "passed"
         },
         {
-          "name": "officielTop › returnerer null hvis stillingen ikke er helt spillet igennem",
+          "name": "settlePuljeBets — halvsæson (PL-foråret, pulje.officielKampe) › INGEN tilbagefald: ét hold på 37 → intet afregnes (og grunden siges)",
           "status": "passed"
         },
         {
-          "name": "officielTop › returnerer null uden en fuld 12-holds stilling",
+          "name": "settlePuljeBets — halvsæson (PL-foråret, pulje.officielKampe) › puljeTilstand: halvsæson-grenen spørger officielFacit/-TabelFejl",
+          "status": "passed"
+        },
+        {
+          "name": "afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret) › komplet tabel: pulje-pointene skrives på tip og spiller — og stemplet sættes",
+          "status": "passed"
+        },
+        {
+          "name": "afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret) › ufuldstændig tabel (ét hold på 37): intet skrives på tippene, intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "afregnVedKomplet — standard-afregneren afregner FAKTISK (PL-foråret) › combi består ved standard-afregningen (kampene føres med ind)",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › våd + komplet tabel: afregner OG stempler — det er knappens vej (afregnPuljeNu)",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › komplet tabel uden ét eneste tip: stempler (intet tilbage at afregne)",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › tør-kørsel: intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › batch.commit kaster: intet puljeAfregnetAt — udløseren prøver igen",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › recalcPlayerTotal kaster EFTER commit: intet puljeAfregnetAt",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › ufuldstændig tabel (37): intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — stempler puljeAfregnetAt ÉT sted (halvsæson) › Superligaen (officiel UDEN officielKampe) og Juletabellen (egneKampe): intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "settlePuljeBets — Superligaen er UÆNDRET › ufuldstændig officiel tabel → toppen af egne kampe (tilbagefaldet)",
           "status": "passed"
         },
         {
@@ -27538,7 +28658,7 @@
     {
       "file": "functions-platform/inviteTemplate.test.js",
       "area": "platform",
-      "passed": 42,
+      "passed": 50,
       "failed": 0,
       "tests": [
         {
@@ -27575,6 +28695,10 @@
         },
         {
           "name": "ligaProfil — profilen afledes af SPIL-DOKUMENTET › PL efterår: navn, \"hele efteråret\", 18-runder-chippen, INGEN pulje og INGEN billeder",
+          "status": "passed"
+        },
+        {
+          "name": "ligaProfil — profilen afledes af SPIL-DOKUMENTET › halvdelen er DATA (saesonDel), ikke navnet: «efterår» i navnet alene giver ikke efterårs-teksten",
           "status": "passed"
         },
         {
@@ -27707,6 +28831,34 @@
         },
         {
           "name": "invitationsHtml — turnering med runde-pulje og deadline › Superligaen og Premier League med puljeLockAt: mailen er stadig byte for byte den gamle",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › overskrift, periode og chip er forårets — af saesonDel",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › Sluttabellen: «tip top 4 og de 3, der rykker ned» + deadline — tallene af konfigurationen",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › første kamp «nytårsdag kl. 21.00» — AF KICKOFFET, ikke hardkodet",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › det, der IKKE må stå: efterårets ord, Juletabellen, efterårets point",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › LOVER, at ligaerne følger med — præcist som maskineriet gør det",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › uden evnen (ingen forgaenger) — og i efteråret — står løftet IKKE",
+          "status": "passed"
+        },
+        {
+          "name": "invitationen — PL-foråret (saesonDel) › efteråret er uberørt af forårs-grenen (samme hash som før)",
           "status": "passed"
         }
       ]
@@ -28278,7 +29430,7 @@
     {
       "file": "functions-platform/leagueQuestionRecap.test.js",
       "area": "platform",
-      "passed": 21,
+      "passed": 24,
       "failed": 0,
       "tests": [
         {
@@ -28314,6 +29466,10 @@
           "status": "passed"
         },
         {
+          "name": "byggSpoergsmaalRecapFakta › svarene står under navnet I SPILLET — kaldenavnet, ikke det fælles navn",
+          "status": "passed"
+        },
+        {
           "name": "byggSpoergsmaalRecapFakta › under 2 svar fra NUVÆRENDE medlemmer → null (eks-medlemmer tæller ikke med i vagten)",
           "status": "passed"
         },
@@ -28323,6 +29479,10 @@
         },
         {
           "name": "byggSpoergsmaalRecapFakta › ALT brugerskrevet renses — navne, svar, label og facit",
+          "status": "passed"
+        },
+        {
+          "name": "byggSpoergsmaalRecapFakta › dublet-parentesen når AI-fakta urørt — og prompten siger, at den er en del af navnet (QC)",
           "status": "passed"
         },
         {
@@ -28339,6 +29499,10 @@
         },
         {
           "name": "runLeagueQuestionRecap › fejlende BESKED-skrivning efterlader heller INGEN markør",
+          "status": "passed"
+        },
+        {
+          "name": "runLeagueQuestionRecap › facit-opslaget skriver kaldenavnet fra spillets players-dokument (TM-fund)",
           "status": "passed"
         },
         {
@@ -28436,9 +29600,213 @@
       ]
     },
     {
+      "file": "functions-platform/ligaKopi.test.js",
+      "area": "platform",
+      "passed": 49,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "harLigaKopi — spejling mod src/lib › server og klient giver SAMME svar — og det håndskrevne (symmetrisk drift)",
+          "status": "passed"
+        },
+        {
+          "name": "harLigaKopi — spejling mod src/lib › scripts/games.mjs: KUN PL-foråret har evnen, og den peger på efteråret",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › opret: kildens medlemmer ∩ aktive ∖ afviste — ejeren først; id'et vælges først ved skrivningen",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › ejeren skal være aktiv: ellers «venter-paa-ejer» — også når han er afvist",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › markør, ingen kopi: «slettet-af-ejer» — ALDRIG «opret» igen (også en markør uden kopiId)",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › markør + liga under kopiens id med en ANDEN ejer: «slettet-af-ejer», ingen meldes ind",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › markør + kopi: kopien findes under MARKØRENS id; de manglende aktive tilføjes — og kun dem",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › forladte (ikke aktive) og afviste kommer heller ikke med i en tilføjelse",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › UDMELDTE: den, der har forladt kopien, meldes IKKE ind igen — de andre manglende gør",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › navnet: typevagt og loft på 80 — et objekt vælter ikke planen",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — medlemmerne › statusserne er præcis de fem, fladen kender",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — kunUid (triggeren) › tilføj: kun den nye spiller selv — aldrig de andre manglende",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — kunUid (triggeren) › opret kun når den nye spiller ER ejeren — et medlem opretter ingen kopi",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiPlan — kunUid (triggeren) › slettet / venter / uændret / allerede udmeldt: intet for triggeren",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › tør-kørsel (dryRun:true): 0 skrivninger, statusserne pr. liga, NAVNENE på dem, der meldes ind — og ALDRIG koden",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › våd kørsel: markør + kopi i ÉN batch under et TILFÆLDIGT id, kun hvidlistede felter, kildens kode, ingen startRound",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › PLANTEDE dokumenter under det gamle forudsigelige id arves IKKE: kopien får et andet id",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › anden kørsel = 0 skrivninger; en senere tilmelding giver ÉN skrivning: arrayUnion på kopien — markøren røres ikke",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › den, KOPIEN meldte ind, og som forlader den («Forlad liga»), meldes IKKE ind igen ved et nyt tryk",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › ind via LIGAKODEN, forlad, tryk knappen: meldes IKKE ind igen",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › ind via admins «Meld ind», «Fjern», tryk knappen: meldes IKKE ind igen",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › forlad SPILLET (forladSpil) og kom tilbage: hverken knappen eller triggeren melder hende ind igen",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › en kopi, ejeren har slettet, GENOPSTÅR IKKE",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › våd kørsel med en FEJLET liga: skrevet.fejl er udfyldt, og alarmerne lukkes IKKE",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › intet at gøre, men åbne alarmer: den våde kørsel skriver intet og LUKKER dem (ellers står de for evigt)",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › kan alarmerne ikke lukkes eller tælles, kommer svaret alligevel",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › taelLigaKopiAlarmer: kun ÅBNE ligaKopi-alarmer for DETTE spil",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › ejeren slås op, også når han ikke står i kildens memberUids",
+          "status": "passed"
+        },
+        {
+          "name": "kopierLigaerCore — knappen › gaten: kun godkendt owner/globalAdmin; spillet skal have en forgænger, der findes",
+          "status": "passed"
+        },
+        {
+          "name": "udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS) › den anden kørsel nåede først: de manglende — som ikke har forladt DENS kopi — meldes ind i den",
+          "status": "passed"
+        },
+        {
+          "name": "udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS) › markøren findes, men kopien har en ANDEN ejer end kildens: 0 skrivninger og en fejl",
+          "status": "passed"
+        },
+        {
+          "name": "udfoerLigaKopiPlan — kapløb (markøren er låsen: ALREADY_EXISTS) › markøren findes, men kopien er væk: 0 skrivninger og en fejl",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › spil UDEN evnen: intet læses ud over spillet, intet skrives",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › nyt medlem, kopien findes: KUN hun meldes ind — markøren røres ikke",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › har hun forladt kopien før (sletter og genopretter sit players-dokument): meldes IKKE ind igen",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › en AFVIST bruger kommer ikke med — heller ikke som ejer",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › nyt medlem, kopien findes ikke (ejeren aktiv): triggeren opretter IKKE",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › den nye spiller ER ejeren, ingen markør: kopien oprettes (tilfældigt id) med alle aktive medlemmer",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › ejeren har slettet kopien: hans egen tilmelding genskaber den ikke",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › en fejl er IKKE tavs: alarmen ligaKopi meldes med spillerens navn og næste skridt — og triggeren kaster ikke",
+          "status": "passed"
+        },
+        {
+          "name": "ligaKopiVedTilmeldingCore — triggeren › kan navnet ikke slås op, meldes alarmen alligevel — som «En ny spiller»",
+          "status": "passed"
+        },
+        {
+          "name": "huskKopiAfgangCore — afgangen huskes › en kopi: de udmeldte lægges i SIN markør (arrayUnion) — én skrivning, intet andet",
+          "status": "passed"
+        },
+        {
+          "name": "huskKopiAfgangCore — afgangen huskes › en liga, der IKKE er en kopi, rører ingen markør — heller ikke gennem syncPlayerLeagues",
+          "status": "passed"
+        },
+        {
+          "name": "huskKopiAfgangCore — afgangen huskes › uden afgang læses intet (triggeren kører ved hver liga-skrivning) — ugyldige uids tæller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "huskKopiAfgangCore — afgangen huskes › ejeren sletter kopien: alle huskes — og kopien genopstår ikke ved næste tryk",
+          "status": "passed"
+        },
+        {
+          "name": "huskKopiAfgangCore — afgangen huskes › en fejl er IKKE tavs: logges med spil, liga og hvem — og kastes videre",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — rørføringen › triggeren er onDocumentCreated på players — IKKE onDocumentWritten — og giver event-parametrene ordret videre",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — rørføringen › syncPlayerLeagues (onDocumentWritten på leagues — også sletninger) husker afgangen ved siden af leagueIds, uafhængigt",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — rørføringen › callablen tørkører som standard og sender dryRun videre til kernen",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "functions-platform/ligaMedlem.test.js",
       "area": "platform",
-      "passed": 29,
+      "passed": 32,
       "failed": 0,
       "tests": [
         {
@@ -28515,6 +29883,18 @@
         },
         {
           "name": "hentLigaMedlemmer › giver ligaer med navne OG spillets deltagere — men ALDRIG koden",
+          "status": "passed"
+        },
+        {
+          "name": "hentLigaMedlemmer › viser begge navne, markerer kaldenavnet og en dublet",
+          "status": "passed"
+        },
+        {
+          "name": "hentLigaMedlemmer › grænsetilfældet: en dublet UDEN parentes sendes med skelt:false — fladen gater sit råd på det (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "hentLigaMedlemmer › begge navne uden dublet: «Kaldenavn (Fælles navn)»",
           "status": "passed"
         },
         {
@@ -29586,7 +30966,7 @@
           "status": "passed"
         },
         {
-          "name": "spejl-paritet med src/features/games/spilEvner.js › præcis Superligaen, PL, Håndbold-VM og dame-EM forventer påmindelser i den levende spilliste",
+          "name": "spejl-paritet med src/features/games/spilEvner.js › præcis Superligaen, begge PL-spil, Håndbold-VM og dame-EM forventer påmindelser i den levende spilliste",
           "status": "passed"
         }
       ]
@@ -30418,7 +31798,7 @@
     {
       "file": "functions-platform/puljeFacit.test.js",
       "area": "platform",
-      "passed": 17,
+      "passed": 25,
       "failed": 0,
       "tests": [
         {
@@ -30488,13 +31868,45 @@
         {
           "name": "puljeFacit: server-spejlet er src › serveren: seed-vagten kræver en eksplicit puljegrænse på en runde-pulje — kun dér",
           "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › forår komplet",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › forår 37",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › forår fremmed navn",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › forår dublet",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › forår uden tabel",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › SL",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › Juletabellen",
+          "status": "passed"
+        },
+        {
+          "name": "puljeFacit: halvsæson-facit er det samme i begge ender › matrixen rammer facit, intet facit og en fejl",
+          "status": "passed"
         }
       ]
     },
     {
       "file": "functions-platform/puljeRykMail.test.js",
       "area": "platform",
-      "passed": 8,
+      "passed": 13,
       "failed": 0,
       "tests": [
         {
@@ -30528,13 +31940,33 @@
         {
           "name": "index.js: gamePuljeStatus sender spillet, konfigurationen og deadlinen med › funktionen er index.js' — ikke en lokal kopi",
           "status": "passed"
+        },
+        {
+          "name": "index.js: gamePuljeStatus sender spillet, konfigurationen og deadlinen med › rækkerne kommer fra puljeStatusRaekker — med spillets players- og users-dokumenter",
+          "status": "passed"
+        },
+        {
+          "name": "puljeStatusRaekker — begge navne til admin, spil-navnet til mailen › name er «spil-navn (fælles navn)», spilNavn er navnet i spillet",
+          "status": "passed"
+        },
+        {
+          "name": "puljeStatusRaekker — begge navne til admin, spil-navnet til mailen › spilNavn er UDEN dublet-parentesen — mailen tiltaler modtageren selv (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "puljeStatusRaekker — begge navne til admin, spil-navnet til mailen › forladte spillere er hverken med i tipped eller missing",
+          "status": "passed"
+        },
+        {
+          "name": "puljeStatusRaekker — begge navne til admin, spil-navnet til mailen › sorteret efter det viste navn (da)",
+          "status": "passed"
         }
       ]
     },
     {
       "file": "functions-platform/reminders.test.js",
       "area": "platform",
-      "passed": 30,
+      "passed": 34,
       "failed": 0,
       "tests": [
         {
@@ -30559,6 +31991,10 @@
         },
         {
           "name": "påmindelser bruger spillets startrunde › rykker for alt, når spillet ingen startrunde har",
+          "status": "passed"
+        },
+        {
+          "name": "byggTipStatus — hvem mangler at tippe › admin ser begge navne: «Kaldenavn (Fælles navn)»",
           "status": "passed"
         },
         {
@@ -30587,6 +32023,10 @@
         },
         {
           "name": "hentTipStatus — picks findes i databasen, men aldrig i svaret › svaret indeholder hverken pick, points eller ukendte bet-felter",
+          "status": "passed"
+        },
+        {
+          "name": "hentTipStatus — picks findes i databasen, men aldrig i svaret › admin ser BEGGE navne — spil-navnet kommer fra spillets players-dokumenter (TM-fund)",
           "status": "passed"
         },
         {
@@ -30635,6 +32075,14 @@
         },
         {
           "name": "runGameTipReminders — fejlede-tælleren › tæller 0 fejlede, når afsendelsen lykkes",
+          "status": "passed"
+        },
+        {
+          "name": "runGameTipReminders — fejlede-tælleren › hilser med navnet I SPILLET — ikke det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "runGameTipReminders — fejlede-tælleren › hilser UDEN dublet-parentesen — «Hej Bo», ikke «Hej Bo (fælles navn)» (QC)",
           "status": "passed"
         },
         {
@@ -30691,6 +32139,594 @@
         },
         {
           "name": "londonTilUtcMs — BST/GMT-skiftet er hele pointen › ulæselig tid afvises højlydt",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "functions-platform/spilNavn.test.js",
+      "area": "platform",
+      "passed": 48,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "spilNavn — spejl-paritet med src/lib › functions-platform/spilNavn.js er byte-identisk med src/lib pånær export",
+          "status": "passed"
+        },
+        {
+          "name": "spilNavn — spejl-paritet med src/lib › module.exports eksporterer præcis det, src/lib eksporterer",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › store/små bogstaver, mellemrum og tegnsætning tæller ikke",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › usynlige tegn (ZWSP, retningsmarkør) fjernes — \\p{Cf}",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › fuldbredde-tegn foldes af NFKC",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › accenter fjernes — «Andérs» er «Anders»",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › forvekslinger foldes: 0→o, 1/i/|→l",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › æ, ø og å er SELVSTÆNDIGE bogstaver — foldes ikke (beslutning)",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › kolliderer IKKE, hvor navnene er forskellige",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › kyrillisk «А» er IKKE latinsk «A» i nøglen (formatet afviser det i stedet)",
+          "status": "passed"
+        },
+        {
+          "name": "navneNoegle — hvornår er to navne det samme › ikke-strenge giver tom nøgle",
+          "status": "passed"
+        },
+        {
+          "name": "normaliserKaldenavn — den form, navnet gemmes i › NFKC, uden usynlige tegn, sammenklappede mellemrum, trimmet",
+          "status": "passed"
+        },
+        {
+          "name": "normaliserKaldenavn — den form, navnet gemmes i › typografiske apostroffer (’ ‘ ʼ ＇) bliver til «'» — iPhones smart punctuation (navne-scannen, §11)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › gyldige navne giver null",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › 2-24 tegn efter normalisering",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › hvidlisten afviser forvekslinger, folden ikke fanger (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › emojis får en konkret tekst, der peger på avataren (navne-scannen fandt 🏅 og ⚽, §11)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › kræver mindst ét bogstav og en nøgle på mindst to tegn — ingen tom nøgle (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › løse kombinerende tegn afvises — homoglyf og zalgo (Security-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › reserverede navne afvises — eksakt og i forklædning",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › reservation PR. ORD (ejerens svar S2, Spilførers fixtures): bot-ord og runde+bot afvises",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › VENDT (S2): «Bo Thomsen», «Bo T.», «Robotten», «Abbott», «Botilda» og «Rundetårn» er tilladt — den gamle delstrengs-regel afviste flere af dem",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › ø og å foldes i reservationen: «Runde-Bøtten» er Runde-Botten og «Ådmin» er Admin for øjet (Security)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › «Fælles navn» er reserveret — det ville ligne dublet-markøren i en K-rækkes parentes (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "kaldenavnFejl — hvidliste, længde og reserverede › ordene deles på ALLE ikke-bogstav/tal-tegn — ikke kun mellemrum",
+          "status": "passed"
+        },
+        {
+          "name": "faellesNavnFejl — samme regler som spil-navnet, loft 40 › 2-40 tegn — et rigtigt navn på 25-40 tegn er gyldigt som fælles navn, ikke som spil-navn",
+          "status": "passed"
+        },
+        {
+          "name": "faellesNavnFejl — samme regler som spil-navnet, loft 40 › hvidliste, bogstav, nøgle og reservation er de samme",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › kaldenavn og spil-avatar går forud for profilen",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › uden kaldenavn og spil-avatar: den fælles profil",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › ikke-strenge falder tilbage — et objekt må aldrig nå React",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › fallback kan vælges (serveren siger «Spiller»)",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › valideret ved LÆSNING: et navn eller en avatar, callablen/reglen ikke kunne godkende, vises ikke (Security-fund)",
+          "status": "passed"
+        },
+        {
+          "name": "spilVisning — kaldenavn først, ellers den fælles profil › displayName/avatarEmoji PÅ spiller-dokumentet læses aldrig",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › VENDT (symmetrisk C): i en blandet gruppe står INGEN række ren — K får det fælles navn, F får markøren",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › den oprindelige omvending: angriberen uden spil-navn får markøren, offeret beholder sin parentes",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › forudtagelsen: spil-navnet taget før personen kom, står med tagerens navn — personen med en SAND markør",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › en blandet gruppe har ingen række uden «(» — uanset rækkefølge",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › K=2, F=0 bevarer parentesen; K=0, F=2 forbliver umærket, men står som dublet",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › grænsetilfældet: et spil-navn med samme nøgle som rækkens EGET fælles navn tæller som F og får markøren",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › beggeNavne på en skelt F-række: navnet uændret — ingen dobbelt parentes",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › umaerketNavn: navnet uden skelnDubletters parentes — K-, F- og grænserækken",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › dubletten findes også i forklædning (samme nøgle)",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › ingen dublet: navnene er urørte",
+          "status": "passed"
+        },
+        {
+          "name": "skelnDubletter — løftet om unikke navne holdes, hvor de vises (QC B2) › beggeNavne: «Kaldenavn (Fælles)» — men aldrig to parenteser eller «X (X)»",
+          "status": "passed"
+        },
+        {
+          "name": "alle læsere af et navn i spillet går gennem spilNavn › ingen `.displayName` i src/features/games/** og spillets admin-faner",
+          "status": "passed"
+        },
+        {
+          "name": "alle læsere af et navn i spillet går gennem spilNavn › ingen `.displayName` i serverens spil-læsere (botten, mails, ligaer, callablen)",
+          "status": "passed"
+        },
+        {
+          "name": "alle læsere af et navn i spillet går gennem spilNavn › puljens ryk-mail i index.js henter navnet fra helperen",
+          "status": "passed"
+        },
+        {
+          "name": "alle læsere af et navn i spillet går gennem spilNavn › stillingen (rankStandings) bruger spilVisning",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "functions-platform/spilProfil.test.js",
+      "area": "platform",
+      "passed": 95,
+      "failed": 0,
+      "tests": [
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › sætter kaldenavnet (normaliseret), indekset og tidspunktet",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › tom streng rydder navnet og sletter MIT indeks",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › rydning sletter IKKE en andens indeks — et forældet dokument, han har overtaget, er hans",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › skift af navn flytter indekset",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › samme navn igen er en no-op (ingen ny tidsstempel — botten melder ikke noget)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › store/små bogstaver i EGET navn kan rettes — indekset er mit, ikke optaget",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sæt og ryd › eget fælles navn er tilladt som kaldenavn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › afviser en ANDENS kaldenavn — også i forklædning",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › afviser en andens FÆLLES navn, selv når hun bærer et andet kaldenavn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › afviser et spil-navn, der er FÆLLES navn hos en, der IKKE er med i spillet (forudtagelsen)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › også en VENTENDE brugers fælles navn er optaget (pending holder navne)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › en AFVIST brugers fælles navn er ledigt — afviste holder ikke navne",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › kaldenavne i ANDRE spil tæller stadig ikke — kun de fælles navne er globale",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › en spiller, der har FORLADT spillet, beholder sit navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › en SLETTET konto frigiver navnet",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › kun spillerne i DETTE spil tæller",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — unikhed (QC B1) › reserverede og ugyldige navne afvises med fladens egen tekst",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — doven frigivelse af indekset › holderens dokument mangler → ledigt",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — doven frigivelse af indekset › holderen er slettet → ledigt",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — doven frigivelse af indekset › holderen har skiftet navn → ledigt",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — doven frigivelse af indekset › holderen bærer stadig navnet → optaget (indekset alene afgør, også uden for-tjekket)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — samtidige krav › to krav på samme navn, flettet sammen: præcis ét lykkes, det andet er optaget",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — adgang › kræver login, godkendt bruger, et spil og en aktiv deltager",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — adgang › et spil-id med «/» afvises som bad-input — ikke som en sti dybere nede (Security)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald) › et nyt skift inden for pausen afvises; lige efter pausen går det igennem",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald) › «Gem» med SAMME navn (fx for at skifte hold) bremses ikke",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald) › et tidspunkt i FREMTIDEN (klient-skrevet før reglen) låser ikke for altid",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald) › admins nulstilling bremses ikke — nødbremsen virker straks",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — pause mellem skift (Security: prisen pr. kald) › fejlkoden har en dansk besked",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — sletning mellem for-læsningen og transaktionen › en spiller, der slettes undervejs, får ikke et navn skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › admin nulstiller en andens navn: spilleren vender tilbage til sit fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › nulstillingen meldes IKKE — Runde-Botten må ikke gentage det fjernede navn (QC, blokerende)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › et senere skift fra spilleren selv regnes fra det fælles navn — ikke fra det fjernede",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › spilleren har selv ryddet navnet efter bottens opslag: admins nulstilling rydder ALLIGEVEL forrige navn (QC)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › nulstilSpilNavnCore kræver en spiller — et tomt maalUid nulstiller IKKE adminens eget navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › nulstilSpilNavnCore sender maalUid (trimmet) og et TOMT navn til kernen",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › virker også på en, der har forladt spillet",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › en menig spiller kan IKKE nulstille en andens navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › admin kan IKKE sætte et navn på en anden — kun nulstille",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — admins «Nulstil spil-navn» › owner er også admin; en spiller uden dokument giver no-target",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — navneskift til Runde-Botten › første skift: forrige er null (det fælles navn)",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — navneskift til Runde-Botten › skift EFTER botten har meldt det forrige: forrige er det meldte navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — navneskift til Runde-Botten › to skift mellem to opslag: forrige forbliver det navn, ligaen sidst KENDTE",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — navneskift til Runde-Botten › uden nogen opsamling endnu bevares forrige også",
+          "status": "passed"
+        },
+        {
+          "name": "saetSpilNavnCore — navneskift til Runde-Botten › rydning noterer det meldte navn som forrige",
+          "status": "passed"
+        },
+        {
+          "name": "SPILNAVN_ERR — hver kastet kode har en dansk besked › alle fejl, filen kaster, findes i tabellen (og omvendt)",
+          "status": "passed"
+        },
+        {
+          "name": "SPILNAVN_ERR — hver kastet kode har en dansk besked › «{spil}» udfyldes, og formatfejlen bærer kaldenavnFejls tekst",
+          "status": "passed"
+        },
+        {
+          "name": "tilHttpsFejl — kastet fejl bliver til callablens HttpsError › kode og dansk besked følger SPILNAVN_ERR — også «{spil}» og formatfejlens tekst",
+          "status": "passed"
+        },
+        {
+          "name": "tilHttpsFejl — kastet fejl bliver til callablens HttpsError › en ukendt fejl bliver internal og logges",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — de tynde callables bruger kernen › saetSpilNavn kalder saetSpilNavnCore; adminNulstilSpilNavn kalder nulstilSpilNavnCore",
+          "status": "passed"
+        },
+        {
+          "name": "visningsKort / hentSpilVisning › kaldenavn først, dubletter skelnes med det fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "visningsKort / hentSpilVisning › spillerKort tåler dokumenter uden data",
+          "status": "passed"
+        },
+        {
+          "name": "visningsKort / hentSpilVisning › hentSpilVisning læser players OG users for præcis de spurgte, i ét getAll",
+          "status": "passed"
+        },
+        {
+          "name": "navnOptaget — hvem holder et navn › en andens spil-navn → «kaldenavn»; en andens fælles navn → «faellesNavn»; ledigt → null",
+          "status": "passed"
+        },
+        {
+          "name": "navnOptaget — hvem holder et navn › undtagUid selv tæller aldrig — hverken spil-navn eller fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "navnOptaget — hvem holder et navn › slettede spillere og afviste brugere holder ikke navne — pending og en spiller, der har forladt, gør",
+          "status": "passed"
+        },
+        {
+          "name": "navnOptaget — hvem holder et navn › ikke-strenge rammer intet",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — den rå streng afvises FØR normaliseringen › saetSpilNavn: 201 tegn og en ikke-streng er bad-name — 200 tegn når videre til valideringen",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — den rå streng afvises FØR normaliseringen › før NFKC: 200 tegn U+FDFA (×18 efter NFKC) når aldrig normaliseringen, når de er for mange",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — den rå streng afvises FØR normaliseringen › saetFaellesNavn: samme loft",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › navneForsoegTilladt: første forsøg åbner et vindue; N tilladt; N+1 afvist; efter vinduet går det igen",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › skæve værdier låser ikke for altid: start i fremtiden, ikke-tal og negativt antal er «intet vindue»",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › saetSpilNavn: kald nr. N+1 i vinduet afvises med for-mange — FEJLforsøg tæller med",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › saetSpilNavn: forsøget tælles, FØR spillet læses — også et kald, der ender i not-player",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › saetSpilNavn: et FORMATugyldigt navn tæller også som forsøg (planen: både ok og fejl tæller)",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › en ikke-godkendt konto tælles ikke af saetSpilNavn — den afvises, før noget læses",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › admins nulstilling tælles ikke (den læser intet navnerum) — og bremses derfor heller ikke af loftet",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › saetFaellesNavn: samme loft, fejlforsøg tæller",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › de to callables DELER tælleren — loftet kan ikke fordobles ved at skifte callable",
+          "status": "passed"
+        },
+        {
+          "name": "C3 — forsøgsloftet pr. uid › en konto UDEN users-dokument tælles også — uden at noget oprettes i users, når navnet afvises",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › sætter det normaliserede navn og tidspunktet — skrivningen er præcis {displayName, faellesNavnSatAt}",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › kræver login",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › pending er tilladt (navnet vælges før godkendelsen); rejected afvises",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › en bruger, der afvises MELLEM læsningen og skrivningen, får ikke navnet skrevet",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › MANGLER users-dokumentet, oprettes det som pending/player med navnet",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › et manglende dokument, der opstår MELLEM læsningen og skrivningen, opdateres — role og status røres ikke",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — sæt og skriv › et EKSISTERENDE dokuments role og status overskrives aldrig",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — uændret FØR validering › et gammelt, ugyldigt navn kan «gemmes» uændret: emoji, dobbelt mellemrum, «Bo Thomsen», 45 tegn",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — uændret FØR validering › sammenligningen er på den NORMALISEREDE form — ’ og ' er det samme navn (§11)",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — uændret FØR validering › uændret springer også navnerummet over — et legacy-dublet kan gemme sin profil",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — uændret FØR validering › en navneløs bruger kan IKKE «gemme» et tomt navn som uændret",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — validering (S2) › tom streng, reserveret og emoji afvises med fladens tekst; 40 tegn går, 41 gør ikke",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — validering (S2) › «Bo Thomsen» og «Bo T.» er tilladt som fælles navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — validering (S2) › ’ foldes til ' før valideringen og gemmes sådan",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — pause › bremser kun et faktisk skift; første navn bremses ikke; et fremtidigt SatAt låser ikke",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › afviser en andens fælles navn — også i forklædning — med Spilførers tekst",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › afviser en andens spil-navn i ET HVILKET SOM HELST spil — også i fremmed nøgleform («tlpkongen»)",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › S1 globalt: også navne hos brugere, man ALDRIG deler et spil med",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › tilladt: egen gamle nøgle, eget spil-navn, et navn kun en afvist bruger har, en slettet spillers spil-navn",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › en ventende brugers navn er optaget (pending holder navne)",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › en eksisterende dublet må stå — og må rette sit EGET navn inden for samme nøgle («Bo» → «BO.»)",
+          "status": "passed"
+        },
+        {
+          "name": "saetFaellesNavnCore — ét navnerum for hele platformen (S1) › kun stierne games/{g}/players/{uid} tæller — ikke en anden samling, der også hedder «players»",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — saetFaellesNavn er en tynd callable over kernen › kalder saetFaellesNavnCore med uid og det RÅ navn og oversætter fejl med tilHttpsFejl",
+          "status": "passed"
+        },
+        {
+          "name": "index.js — saetFaellesNavn er en tynd callable over kernen › saetSpilNavn giver kernen det RÅ kaldenavn (kernen afviser ikke-strenge)",
+          "status": "passed"
+        },
+        {
+          "name": "SPILNAVN_ERR — de nye koder › navn-optaget-faelles, faelles-optaget og for-mange har danske beskeder uden «{spil}»",
           "status": "passed"
         }
       ]
@@ -30914,7 +32950,7 @@
     {
       "file": "functions-platform/superligaSync.test.js",
       "area": "platform",
-      "passed": 155,
+      "passed": 167,
       "failed": 0,
       "tests": [
         {
@@ -31019,6 +33055,54 @@
         },
         {
           "name": "syncStandingsCore (officiel stilling) › kaster ved API-fejl",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore — spil-dokumentet › uden spil-dokument: INTET skrives (dokumentet oprettes aldrig)",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore — spil-dokumentet › afsluttet spil (status finished): tabellen FRYSES — intet skrives",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore — spil-dokumentet › et åbent spil (status open/ingen) skrives som før",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › komplet tabel (alle 38): afregner ÉN gang — stemplet (fra afregneren) stopper næste",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › afregnVedKomplet stempler IKKE selv — en afregner, der intet stempler, efterlader intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › ufuldstændig tabel (37): ingen afregning, intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › afregningen fejler: intet stempel, fejlen meldes — og næste kørsel prøver igen",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › et holdnavn i kildens tabel, spillet ikke kender: ingen afregning, intet stempel",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › standard-afregneren (uden opts.afregn) kalder serveren — og en fejl dér stempler intet",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › standard-afregneren: serverens plan siger nej → fejl med årsagen, INTET stempel",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › Superligaen (officiel UDEN officielKampe) og Juletabellen: ingen trigger",
+          "status": "passed"
+        },
+        {
+          "name": "syncStandingsCore → afregnVedKomplet (PL-foråret) › et afsluttet forår afregnes ALDRIG af synken (derfor: Afsluttet først efter afregning)",
           "status": "passed"
         },
         {
