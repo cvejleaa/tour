@@ -345,8 +345,10 @@ det samme kort, så brug det sted, du står. Det vises kun for et spil, der har 
   - **hvem** der meldes ind (navnene).
 
   Har ejeren allerede selv oprettet en liga i foråret, står det i rækken
-  («Ejeren har allerede oprettet «X» …»). Vælger du så også den gamle, får
-  gruppen to ligaer.
+  («Ejeren har allerede oprettet «X» …»). Vælger du så også den gamle, kan
+  gruppen få to ligaer. Advarslen står ikke på en kopi, ejeren har slettet —
+  den kan alligevel ikke vælges.
+- Tabellen er bred; på en telefon ruller den vandret inde i kortet.
 - **Ændrer du et flueben**, forsvinder skrive-knappen, til du har trykket
   **vis hvad der sker** igen. Tabellen viser så, hvad netop dit valg gør. Du
   kan aldrig gemme et valg, du ikke har set konsekvensen af. Første gang står
@@ -373,7 +375,8 @@ det samme kort, så brug det sted, du står. Det vises kun for et spil, der har 
   ligaer»** på 🩺 Driftstatus, så tryk knappen. En våd kørsel uden fejl
   lukker alarmen. Mangler der intet længere (fx fordi du har brugt «Meld
   ind»), viser tør-kørslen knappen **Luk N alarmer — intet mangler** i
-  stedet. En liga, der ikke er valgt eller er fravalgt, giver ingen alarm.
+  stedet — men først når ingen liga står som **Ikke valgt**: tag stilling,
+  tryk igen, og gem. Et gem lukker også alarmerne. En liga, der ikke er valgt eller er fravalgt, giver ingen alarm.
   Det er en beslutning, ikke en fejl.
 - **Den, der er gået, meldes ikke ind igen.** Kopien husker, hvem der har
   forladt den eller er fjernet fra den. Det gælder, uanset om hun kom ind med

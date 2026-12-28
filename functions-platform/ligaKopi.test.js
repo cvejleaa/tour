@@ -790,16 +790,32 @@ describe('kopierLigaerCore — valget', () => {
     expect(db._data.get(`games/foraar/leagues/${id}`).memberUids).toEqual(['e1', 'm1', 'm2']);
   });
 
-  it('en kopi uden valg-dokument (oprettet af triggeren før valget) står som valgt; et eksplicit «til» skrives én gang', async () => {
+  // VENDT (QC på be88708): før skrev et «til» for en kopi uden valg-dokument
+  // et dokument og talte som en ÆNDRING — så sagde fladen «Dit valg ændres for
+  // N ligaer» og viste «Gem valget», selv om admin intet havde rørt. Kopien
+  // ER valgt (markøren); et «til» er ingen ændring og skrives ikke.
+  it('en kopi uden valg-dokument (oprettet af triggeren før valget) står som valgt; et «til» for den er INGEN ændring og skrives ikke', async () => {
     const db = fakeDb(udenValg({
       'games/foraar/ligaKopier/A': { kopiId: 'X' },
       'games/foraar/leagues/X': { name: 'Vennerne', ownerUid: 'e1', memberUids: ['e1'] },
     }));
     const toer = await kald(db, { dryRun: true });
     expect(toer.ligaer.find((l) => l.kildeId === 'A')).toMatchObject({ status: 'tilfoej', valgt: true, nye: ['Mads'] });
+    // Kun «til» for den kopierede: intet ændres (tør og våd).
+    expect((await kald(db, { dryRun: true, valg: { A: true } })).valgAendres).toBe(0);
     const vaad = await kald(db, { dryRun: false, valg: { A: true, B: false } });
-    expect(vaad.valgGemt).toBe(2);
+    expect(vaad.valgAendres).toBe(1);
+    expect(vaad.valgGemt).toBe(1);
+    expect(valgDok(db, 'A')).toBeUndefined();
+    expect(valgDok(db, 'B')).toMatchObject({ valgt: false });
     expect(db._data.get('games/foraar/leagues/X').memberUids).toEqual(['e1', 'm1']);
+    // Alt er kopieret, og intet er rørt: andet tryk har intet at gøre (QC-scenariet).
+    const igen = await kald(db, { dryRun: true, valg: { A: true, B: false } });
+    expect([igen.valgAendres, igen.opretter, igen.melderInd]).toEqual([0, 0, 0]);
+    // Et FRAVALG af kopien er derimod en ændring og skrives.
+    const fra = await kald(db, { dryRun: false, valg: { A: false, B: false } });
+    expect([fra.valgAendres, fra.valgGemt]).toEqual([1, 1]);
+    expect(valgDok(db, 'A')).toMatchObject({ valgt: false });
   });
 
   it('en slettet kopi har intet at vælge: valget gemmes ikke for den', async () => {
@@ -862,6 +878,26 @@ describe('kopierLigaerCore — valget', () => {
     expect(igen.ligaer.find((l) => l.kildeId === 'B').ejerensLigaer).toEqual([]);
     expect(fejl).toHaveBeenCalled();
     fejl.mockRestore();
+  });
+
+  // QC på be88708: på en række «Slettet af ejeren» er fluebenet låst — rådet
+  // «vælges denne også» kan ikke følges. Ofte er det netop dén, hvor ejeren
+  // har slettet kopien, fordi han selv har oprettet en ny.
+  it('ejerensLigaer: INGEN advarsel på en kopi, ejeren har slettet — fluebenet er låst', async () => {
+    const db = fakeDb(udenValg({
+      'games/foraar/players/e2': { uid: 'e2' },
+      'games/foraar/leagues/egen': { name: 'Kollegerne 2', ownerUid: 'e2', memberUids: ['e2'] },
+      'games/foraar/ligaKopier/B': { kopiId: 'Y' }, // Y er slettet
+      // e2 ejer også en IKKE-kopieret liga — så e2 slås op, og kun rækkens
+      // egen gate kan holde advarslen væk fra B (ikke opslagets filter).
+      'games/efteraar/leagues/C': { name: 'Tredje', ownerUid: 'e2', memberUids: ['e2'] },
+    }));
+    const svar = await kald(db, { dryRun: true });
+    expect(svar.ligaer.find((l) => l.kildeId === 'C').ejerensLigaer).toEqual(['Kollegerne 2']);
+    expect(svar.ligaer.find((l) => l.kildeId === 'B')).toMatchObject({ status: 'slettet-af-ejer', ejerensLigaer: [] });
+    // Kontrol: uden markøren advares der om samme liga.
+    db._data.delete('games/foraar/ligaKopier/B');
+    expect((await kald(db, { dryRun: true })).ligaer.find((l) => l.kildeId === 'B').ejerensLigaer).toEqual(['Kollegerne 2']);
   });
 });
 

@@ -534,6 +534,18 @@ const KOPI_STATUS = ['opret', 'tilfoej', 'venter-paa-ejer', 'slettet-af-ejer', '
  *   status:string, medlemmer:string[], tilfoej:string[], valgt:boolean|null,
  *   medIForaaret:number, kopiFindes:boolean, kopiMedlemmer:number}>}
  */
+/**
+ * VALGET — afgørelsen står HER og kun her (planen og knappens «hvad ændres»
+ * bruger den begge). Kun et boolean i valg-kortet er et valg; uden et gælder
+ * en liga med markør som valgt (kopien findes allerede — oprettet før valget
+ * fandtes), alt andet som «intet valg» — ALDRIG som valgt.
+ * @returns {boolean|null}
+ */
+function effektivtValg(valg, markoerer, id) {
+  if (valg.has(id)) return valg.get(id);
+  return markoerer.has(id) ? true : null;
+}
+
 function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, valg = new Map(), kunUid = null }) {
   const med = (u) => aktive.has(u) && !afviste.has(u);
   const ud = [];
@@ -545,10 +557,7 @@ function ligaKopiPlan({ kildeLigaer, markoerer, kopier, aktive, afviste, valg = 
     // ikke name ved opdatering, og et objekt må ikke vælte hele kopien.
     const navn = (typeof data?.name === 'string' ? data.name : '').slice(0, 80);
     const m = markoerer.get(id);
-    // VALGET. Kun et boolean i valg-kortet er et valg; uden et gælder en
-    // liga med markør som valgt (kopien findes allerede), alt andet som
-    // «intet valg» — ALDRIG som valgt.
-    const v = valg.has(id) ? valg.get(id) : (m ? true : null);
+    const v = effektivtValg(valg, markoerer, id);
     const kopi = m?.kopiId ? kopier.get(m.kopiId) : undefined;
     // En kopi med en ANDEN ejer end kildens er ikke vores: ejeren har slettet
     // kopien, og en anden har oprettet en liga under samme id (reglerne
@@ -877,17 +886,22 @@ async function kopierLigaerCore(db, FieldValue, {
   const kildeIds = new Set(grundlag.kildeLigaer.map((l) => l.id));
   if (valgKald && [...valgKald.keys()].some((k) => !kildeIds.has(k))) throw new Error('bad-valg');
   const plan = ligaKopiPlan({ ...grundlag, valg: new Map([...grundlag.valg, ...(valgKald || [])]) });
-  // Det, der gemmes: valg fra kaldet, der afviger fra det GEMTE valg-dokument
-  // (en liga med markør, men uden dokument, får sit valg skrevet eksplicit).
-  // En slettet kopi har intet at vælge.
+  // Det, der gemmes: valg fra kaldet, der afviger fra det EFFEKTIVE valg i
+  // dag (effektivtValg). En kopi fra før valget fandtes (markør, intet
+  // dokument) ER valgt — et «til» for den er ingen ændring og skrives ikke;
+  // ellers sagde knappen «Dit valg ændres» for ligaer, admin aldrig rørte
+  // (QC på be88708). En slettet kopi har intet at vælge.
   const aendringer = valgKald
     ? plan.filter((p) => p.status !== 'slettet-af-ejer' && valgKald.has(p.kildeId)
-      && grundlag.valg.get(p.kildeId) !== valgKald.get(p.kildeId))
+      && effektivtValg(grundlag.valg, grundlag.markoerer, p.kildeId) !== valgKald.get(p.kildeId))
       .map((p) => [p.kildeId, valgKald.get(p.kildeId)])
     : [];
+  // Dublet-advarslen giver kun mening, hvor admin kan vælge: ikke når kopien
+  // findes, og ikke når ejeren har slettet den (fluebenet er låst — QC).
+  const advarDublet = (p) => !p.kopiFindes && p.status !== 'slettet-af-ejer';
   const kopiIds = new Set([...grundlag.markoerer.values()].map((m) => m.kopiId).filter(Boolean));
   const ejerensLigaer = await hentEjerensLigaer(db, {
-    gameId, kopiIds, ejere: plan.filter((p) => !p.kopiFindes).map((p) => p.ejerUid),
+    gameId, kopiIds, ejere: plan.filter(advarDublet).map((p) => p.ejerUid),
   });
   // De, der meldes ind (ejeren tæller ikke — han ejer kopien).
   const nyeFor = (p) => (p.status === 'opret' ? p.medlemmer.slice(1) : p.tilfoej);
@@ -907,7 +921,7 @@ async function kopierLigaerCore(db, FieldValue, {
     medIForaaret: p.medIForaaret,
     kopiFindes: p.kopiFindes,
     kopiMedlemmer: p.kopiMedlemmer,
-    ejerensLigaer: p.kopiFindes ? [] : (ejerensLigaer.get(p.ejerUid) || []).slice().sort((a, b) => a.localeCompare(b, 'da')),
+    ejerensLigaer: !advarDublet(p) ? [] : (ejerensLigaer.get(p.ejerUid) || []).slice().sort((a, b) => a.localeCompare(b, 'da')),
   })).sort((a, b) => a.navn.localeCompare(b.navn, 'da'));
   let aabneAlarmer = null;
   try {

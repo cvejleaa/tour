@@ -395,7 +395,11 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
-- **Genskabt kopi-id efter ejerens sletning → kopi-maskineriet melder nye folk ind i ANGRIBERENS
+- **[LUKKET i #268 (0172fae) — efterprøvet 2026-12-28 mod be88708: `kopiFindes` kræver
+  `kopi.ownerUid === ejerUid`, og create-reglen L1208 kræver ownerUid == auth.uid, så B kan
+  hverken genskabe id'et som sit eget (→ slettet-af-ejer) eller forfalske O som ejer (kontrol
+  rød for B). Ejeren selv må genskabe — det er hans liga. Teksten herunder er historik.]**
+  **Genskabt kopi-id efter ejerens sletning → kopi-maskineriet melder nye folk ind i ANGRIBERENS
   liga (BEKRÆFTET 2026-12-27 mod 8b3e70c, emulator + ægte syncPlayerLeagues.run; findes også i
   a644f84; LAV-MIDDEL).** Skridt: B er medlem af kopien og kender dens id → ejeren O sletter
   kopien → B `setDoc(games/foraar/leagues/<kopiId>, {ownerUid:'B', memberUids:['B'], …})` (reglerne
@@ -1069,6 +1073,18 @@
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
+- **Liga-kopiens VALG (be88708, 2026-12-28, emulator + ægte kerner/callable, 56/56 grøn):**
+  `games/{g}/ligaKopiValg/*` lukket for spiller, kilde-ejer, globalAdmin- og owner-klient
+  (create/get/list/update/delete). `kopierLigaerCore` med valg afviser player, kilde-ejer,
+  role 'admin', pending, rejected, ukendt uid FØR læsning (også via index.js-callablen).
+  `valg`-nøgler skal være kildeligaer i forgaenger (server-afledt): forårsliga, fremmed spils liga,
+  `__proto__`, `constructor`, «/», tom, ikke-boolean, array, null, 500 nøgler → bad-valg, 0
+  skrivninger. Validering af formen sker før rolle-tjek — lækker intet. Tør med valg skriver 0;
+  fravalg standser både knap (også uden valg-arg) og trigger, uden alarm; fravalg af en eksisterende
+  kopi rører den ikke; markør uden valg-dok ⇒ valgt (legacy). Valget kan kun SNÆVRE ind, hvem der
+  kopieres — indmeldingskredsen (aktiv i spillet ∩ kildemedlem ∖ afvist ∖ udmeldte, ejer aktiv)
+  er uændret. Script: scratchpad sec-kopi4/poc4.cjs (jar v1.19.8, port 8097).
+
 - **Liga-kopien efter 8b3e70c (udmeldte ved afgang, 2026-12-27, 29 checks + ægte
   syncPlayerLeagues.run):** ind via ligakode → Forlad → knap: IKKE ind igen; «Meld ind» → «Fjern» →
   knap+trigger: IKKE ind; «Meld ind» virker stadig. Ejerens sletning lægger alle i udmeldte.
@@ -1306,6 +1322,11 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **Liga-kopiens valg, læk (be88708):** logs `Liga-kopi: valg TIL/FRA spil= kilde=/id af=uid`
+  — kun ids; `hentEjerensLigaer` logger kun fejlbesked. Tør-svaret har ingen `code` (regex på
+  JSON). Nye felter (`ejerensLigaer` = navne på kilde-ejeres egne forårsligaer, `medIForaaret`,
+  `kopiMedlemmer` = tal) går kun til approved owner/globalAdmin, der i forvejen ser ligaerne.
 
 - **LigaKopiKort også i Spil-tidsplan (fd2032f, 2026-12-28, kodesporet, ingen emulator nødvendig):**
   ren klient-flytning; ingen rules/functions i diffen. Spil-tidsplan og Liga-medlemmer står i SAMME

@@ -235,8 +235,8 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
     <div className="card mb-2" data-testid="liga-kopi">
       <h3 className="card__title">🔁 Ligaerne fra {kildeNavn}</h3>
       <p style={{ color: 'var(--c-muted)', margin: '0 0 0.6rem' }}>
-        Du vælger, hvilke ligaer fra {kildeNavn} der følger med: sæt flueben ved dem, der skal
-        med. En valgt liga kopieres med samme navn, ejer og invitationskode, så snart ejeren er
+        Du vælger, hvilke ligaer fra {kildeNavn} der følger med: tryk på knappen, sæt flueben
+        ved dem, der skal med, og gem. En valgt liga kopieres med samme navn, ejer og invitationskode, så snart ejeren er
         med i {game.name || 'spillet'}, og dens medlemmer kommer med, når de selv melder sig til —
         det sker af sig selv ved tilmelding. En liga uden flueben kopieres ikke, og ingen meldes
         ind i den af sig selv; en kopi, der allerede findes, slettes ikke. Knappen her viser
@@ -270,14 +270,17 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
         )}
       </div>
       {plan && plan.ligaer.length > 0 && (
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0.6rem', fontSize: '0.88rem' }} data-testid="liga-kopi-tabel">
+        // Seks kolonner er bredere end en telefon: tabellen ruller vandret i
+        // kortet, så «Meldes ind» (kontroltrinnet) ikke havner uden for (QC).
+        <div style={{ overflowX: 'auto', marginTop: '0.6rem' }} data-testid="liga-kopi-rulle">
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }} data-testid="liga-kopi-tabel">
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--c-muted)' }}>
               {kontrakt && <th>Kopiér</th>}
               <th>Liga</th>
               {/* Kildens medlemmer, der er tilmeldt — IKKE kopiens medlemmer
                   (QC: «Med i …» kunne læses som «med i kopien»). */}
-              {kontrakt && <th>Fra ligaen, tilmeldt {spilNavn}</th>}
+              {kontrakt && <th>Fra ligaen, tilmeldt {game.shortName || spilNavn}</th>}
               <th>Ejer</th><th>Status</th><th>Meldes ind</th>
             </tr>
           </thead>
@@ -301,10 +304,12 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
                 <td>
                   {kopiStatusTekst(l)}
                   {/* QC: ejeren har selv oprettet en liga i spillet — vælges den
-                      gamle nu, får gruppen to. */}
+                      gamle nu, KAN gruppen få to (ejerens nye liga kan også
+                      være til en anden gruppe). Serveren sender intet for en
+                      slettet kopi (fluebenet er låst). */}
                   {Array.isArray(l.ejerensLigaer) && l.ejerensLigaer.length > 0 && (
                     <div style={{ color: 'var(--c-warn, #b45309)' }} data-testid="liga-kopi-dublet">
-                      {` Ejeren har allerede oprettet ${l.ejerensLigaer.map((n) => `«${n}»`).join(', ')} i ${spilNavn} — vælges denne også, får gruppen to ligaer.`}
+                      {` Ejeren har allerede oprettet ${l.ejerensLigaer.map((n) => `«${n}»`).join(', ')} i ${spilNavn} — vælges denne også, kan gruppen få to ligaer.`}
                     </div>
                   )}
                 </td>
@@ -315,6 +320,7 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

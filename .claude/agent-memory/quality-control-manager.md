@@ -180,6 +180,12 @@ PR-teksten, ikke her.
   brugt. Ellers bliver adminens valg tavst ignoreret.
 - **«Spørg X» i en tekst kræver, at X kan se svaret.** Ligaens ejer kan ikke
   se et server-only admin-valg. Peg på den, der træffer beslutningen.
+- **En implicit default (intet dokument ⇒ valgt) gør første uændrede gem til en
+  «ændring».** En tæller over skrivninger må ikke vises som «dit valg ændres» —
+  tryk to gange uden at røre noget, og læs beskeden.
+- **En advarsel, der forudsætter en handling («vælges denne også …»), skal gates
+  på, at handlingen er mulig** — ellers står den på en række med låst flueben.
+  Og nye kolonner i en admin-tabel: mål bredden med Playwright ved 390 px.
 
 ## Gates, evner og proxier
 

@@ -208,7 +208,9 @@ bindende:
      ikke med i sine ligaer» på 🩺 Driftstatus (og i alarm-mailen). Tryk så
      knappen igen: tør-kørslen viser, hvem der mangler, og en våd kørsel uden
      fejl lukker alarmen. Mangler der intet længere, hedder skriv-knappen
-     **Luk N alarmer — intet mangler**; den lukker dem.
+     **Luk N alarmer — intet mangler**; den lukker dem. Står en liga som
+     **Ikke valgt**, findes den knap ikke: sæt fluebenene, tryk igen, og gem
+     — gemmet lukker alarmerne.
    - Status i tabellen: **Oprettes**, **Nye medlemmer**, **Venter på
      ejeren** (ejeren er ikke med endnu — kopien kommer, når han melder sig
      til), **Slettet af ejeren — genskabes ikke** (markøren i
