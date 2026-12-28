@@ -786,6 +786,20 @@ describe('GameLeagueMembersTab — valget af ligaer', () => {
     expect(mockKopier).not.toHaveBeenCalledWith(expect.objectContaining({ dryRun: false }));
   });
 
+  // TM (bør) på 37c3296: «Luk N alarmer — intet mangler» må ikke stå ved siden
+  // af skrive-knappen, når der netop MANGLER noget (leddet !harNogetAtGoere).
+  it('noget at gøre OG åbne alarmer: kun skrive-knappen — ingen «Luk»-knap', async () => {
+    mockKopier.mockResolvedValue({ ok: true, data: {
+      ...INTET_MED_ALARM, opretter: 1, melderInd: 2,
+      ligaer: [post({ ...VENTER.ligaer[0], status: 'opret', valgt: true, meldesInd: 2, nye: ['Eva', 'Finn'], ejerensLigaer: [] })],
+    } });
+    render(<GameLeagueMembersTab />);
+    await screen.findByText('Vennerne');
+    fireEvent.click(toerKnap());
+    expect(await screen.findByRole('button', { name: 'Opret 1 og meld 2 ind' })).toBeInTheDocument();
+    expect(lukKnap()).toBeNull();
+  });
+
   // QC (bør) på be88708: seks kolonner er bredere end en telefon (390 px →
   // 512 px), og «Meldes ind» — kontroltrinnet — havnede uden for kortet.
   it('tabellen ruller vandret i kortet; kolonneoverskriften bruger spillets korte navn', async () => {

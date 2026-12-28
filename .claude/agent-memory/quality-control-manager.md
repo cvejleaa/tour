@@ -186,6 +186,8 @@ PR-teksten, ikke her.
 - **En advarsel, der forudsætter en handling («vælges denne også …»), skal gates
   på, at handlingen er mulig** — ellers står den på en række med låst flueben.
   Og nye kolonner i en admin-tabel: mål bredden med Playwright ved 390 px.
+  `overflow-x:auto` alene er ikke nok: uden `min-width` klemmes tekstkolonnen
+  til ~70 px og rækken bliver skærmhøj — mål også rækkehøjden.
 
 ## Gates, evner og proxier
 
