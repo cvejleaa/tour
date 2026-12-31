@@ -23,28 +23,28 @@
 import { PREMIER_LEAGUE_TEAMS_2026 } from './premierLeagueTeams2026.js';
 
 // <foraar-elo>
-// GENERERET af: node scripts/foraar-elo.mjs --til-runde 16 --skriv
-// Kørt 2026-12-27 12:55 UTC: Elo efter runde 16 (160 kampe) — gameScoring.levendeElo
+// GENERERET af: node scripts/foraar-elo.mjs --til-runde 18 --skriv
+// Kørt 2026-12-31 07:30 UTC: Elo efter runde 18 (180 kampe) — gameScoring.levendeElo
 // på efterårets seed-Elo og kildens resultater. Ret ikke i hånden: kør kommandoen igen.
 const FORAAR_ELO = {
-  "Arsenal":                  1695,
-  "Manchester City":          1642,
-  "Aston Villa":              1566,
-  "Manchester United":        1520,
-  "Liverpool":                1625,
-  "Bournemouth":              1531,
-  "Brighton and Hove Albion": 1552,
-  "Newcastle United":         1530,
-  "Brentford":                1532,
-  "Chelsea":                  1571,
-  "Nottingham Forest":        1479,
-  "Fulham":                   1448,
-  "Everton":                  1463,
-  "Crystal Palace":           1422,
-  "Leeds United":             1516,
-  "Tottenham Hotspur":        1540,
-  "Sunderland":               1402,
-  "Coventry City":            1340,
+  "Arsenal":                  1694,
+  "Manchester City":          1647,
+  "Aston Villa":              1563,
+  "Manchester United":        1533,
+  "Liverpool":                1630,
+  "Bournemouth":              1532,
+  "Brighton and Hove Albion": 1562,
+  "Newcastle United":         1518,
+  "Brentford":                1534,
+  "Chelsea":                  1581,
+  "Nottingham Forest":        1475,
+  "Fulham":                   1434,
+  "Everton":                  1453,
+  "Crystal Palace":           1418,
+  "Leeds United":             1515,
+  "Tottenham Hotspur":        1547,
+  "Sunderland":               1410,
+  "Coventry City":            1328,
   "Ipswich Town":             1308,
   "Hull City":                1316,
 };
