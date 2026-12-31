@@ -530,7 +530,7 @@ function kampKickoffMs(v) {
  * retning. Et spil uden kampe: ja (der er intet at låse).
  *
  * HVORFOR (planens tillæg, Elo): PL-foråret seedes tidligt med efterårets Elo
- * efter runde 17, og Elo efter runde 18 skal kunne skrives 31/12 FØR første
+ * efter en tidligere runde (runde 16), og Elo efter runde 18 skal kunne skrives 31/12 FØR første
  * kamp 1/1 20:00Z — via seedTeams, efterfulgt af 💰 Ompris. Før første kickoff
  * er elo ikke historie endnu; efter er den (teamsVagt afviser som før).
  * @param {Array<object>|null} kampe  kampdokumenternes data

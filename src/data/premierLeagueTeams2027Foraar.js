@@ -9,10 +9,9 @@
 // TALLENE ER GENERERET af scripts/foraar-elo.mjs, der kører serverens egen
 // gameScoring.levendeElo på efterårets seed-Elo og kildens (pulselive)
 // resultater — se blokken nedenfor for præcis kommando, dato og runde.
-// Efterårets runde 18 spilles 29.-30/12; tallene efter runde 18 kommer som en
-// data-PR (kør kommandoen igen med --til-runde 18) og skrives på spillet med
-// seedTeams før første kamp 1/1 20:00Z, efterfulgt af 💰 Ompris
-// (docs/drift.md, «PL-foråret»).
+// Tallene er efter efterårets SIDSTE runde (18, spillet 29.-30/12) og blev
+// landet som en data-PR 31/12. De skrives på spillet med seedTeams før første
+// kamp 1/1 20:00Z, efterfulgt af 💰 Ompris (docs/drift.md, «PL-foråret»).
 //
 // PRÆCIS ÉN EKSPORTERET LISTE. seed-football.mjs' loadTeams tager den FØRSTE
 // eksporterede liste i modulets (alfabetiske) eksportorden — en fil, der også

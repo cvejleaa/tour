@@ -108,8 +108,10 @@ describe('SEED_FILER — opslaget', () => {
     expect(foraar.filter((t, i) => t.elo !== efteraar[i].elo).length).toBeGreaterThan(10);
     // … og filen siger selv, hvordan tallene blev regnet: kommando, dato og runde.
     const kilde = readFileSync(fuld(SEED_FILER['pl2627-foraar'].teams), 'utf8');
-    expect(kilde).toMatch(/\/\/ GENERERET af: node scripts\/foraar-elo\.mjs --til-runde (1[0-8]|[1-9]) --skriv/);
-    expect(kilde).toMatch(/\/\/ Kørt 20\d\d-\d\d-\d\d \d\d:\d\d UTC: Elo efter runde (1[0-8]|[1-9]) \(\d+ kampe\)/);
+    // Efteråret er færdigspillet: tallene SKAL være efter runde 18 (alle 180
+    // kampe). En tilbagerulning til fx runde 16-tallene bliver rød her (TM).
+    expect(kilde).toMatch(/\/\/ GENERERET af: node scripts\/foraar-elo\.mjs --til-runde 18 --skriv/);
+    expect(kilde).toMatch(/\/\/ Kørt 20\d\d-\d\d-\d\d \d\d:\d\d UTC: Elo efter runde 18 \(180 kampe\)/);
   });
 
   // Håndbold-VM seedes KUN med den indledende runde herfra: intervallet er
