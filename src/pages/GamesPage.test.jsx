@@ -3,7 +3,7 @@
  * Mocker useAuth, useGames-hooken og gameActions.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import GamesPage from './GamesPage';
 
@@ -15,7 +15,7 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { uid: 'me-uid' } }),
 }));
 
-// ── Mock useGames-hooken (behold den rigtige splitGames) ─────────────────────
+// ── Mock useGames-hooken (sektionerne kommer fra den ÆGTE spilOrden.js, der ikke mockes) ──
 let gamesData = [];
 let myGameIds = new Set();
 let myPoints = {};
@@ -145,33 +145,104 @@ describe('GamesPage', () => {
     expect(screen.queryByRole('button', { name: /forlad Tour de France/i })).not.toBeInTheDocument();
   });
 
-  it('viser ikke Forlad for et afsluttet spil', () => {
+  // Et afsluttet spil, jeg var med i, flytter fra «Mine spil» ned under
+  // «Afsluttede spil» — stadig som link ind i spillet, men uden Forlad.
+  it('viser et afsluttet spil under "Afsluttede spil" — ikke under "Mine spil" — og uden Forlad', () => {
     gamesData = allGames.map((g) => (g.id === 'wm' ? { ...g, status: 'finished' } : g));
     renderPage();
-    expect(screen.getByText('Afsluttet')).toBeInTheDocument();
+    const afsluttede = screen.getByRole('region', { name: 'Afsluttede spil' });
+    expect(within(afsluttede).getByText('Afsluttet')).toBeInTheDocument();
+    expect(within(afsluttede).getByRole('link', { name: /åbn spil: VM 2026/i })).toHaveAttribute('href', '/spil/wm');
+    const mine = screen.getByRole('region', { name: 'Mine spil' });
+    expect(within(mine).queryByText('VM 2026')).toBeNull();
     expect(screen.queryByRole('button', { name: /forlad VM 2026/i })).not.toBeInTheDocument();
   });
 
   // Det brugeren bad om: et afsluttet eksternt spil skal STÅ på oversigten med
   // grå etiket — ikke forsvinde. Kortet skal stadig linke til sin egen app.
-  it('viser et afsluttet eksternt spil under "Andre spil" med link i behold', () => {
+  // VENDT BEVIDST (spil-sortering): før stod det under «Andre spil»; nu står
+  // det under «Afsluttede spil», og «Andre spil» findes ikke uden aktive
+  // eksterne spil.
+  it('viser et afsluttet eksternt spil under "Afsluttede spil" med link i behold — "Andre spil" er væk', () => {
     gamesData = [
       { id: 'tour2026', name: 'Tour de France 2026', emoji: '🚴', order: 1, season: '2026',
         status: 'finished', joinable: false, externalUrl: 'https://tour.vejleaa.dk' },
     ];
     myGameIds = new Set();
     renderPage();
-    expect(screen.getByText('Andre spil')).toBeInTheDocument();
-    expect(screen.getByText('Afsluttet')).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /åbn Tour de France 2026 i sin egen app/i });
+    expect(screen.queryByText('Andre spil')).toBeNull();
+    const afsluttede = screen.getByRole('region', { name: 'Afsluttede spil' });
+    expect(within(afsluttede).getByText('Afsluttet')).toBeInTheDocument();
+    const link = within(afsluttede).getByRole('link', { name: /åbn Tour de France 2026 i sin egen app/i });
     expect(link).toHaveAttribute('href', 'https://tour.vejleaa.dk');
     // …og det reklameres ikke som noget, man kan deltage i.
     expect(screen.getByText('Ingen åbne spil at deltage i lige nu.')).toBeInTheDocument();
+  });
+
+  it('et AKTIVT eksternt spil står under "Andre spil" — og "Afsluttede spil" findes ikke', () => {
+    gamesData = [
+      { id: 'tour2027', name: 'Tour de France 2027', emoji: '🚴', order: 9, season: '2027',
+        status: 'live', joinable: false, externalUrl: 'https://tour.vejleaa.dk' },
+    ];
+    myGameIds = new Set();
+    renderPage();
+    const andre = screen.getByRole('region', { name: 'Andre spil' });
+    expect(within(andre).getByRole('link', { name: /åbn Tour de France 2027 i sin egen app/i })).toBeInTheDocument();
+    expect(screen.queryByText('Afsluttede spil')).toBeNull();
   });
 
   it('viser tom-tilstand når jeg ikke deltager i nogen spil', () => {
     myGameIds = new Set();
     renderPage();
     expect(screen.getByText('Du deltager ikke i nogen spil endnu.')).toBeInTheDocument();
+    expect(screen.queryByText(/Du er ikke med i et aktivt spil lige nu/)).toBeNull();
+  });
+
+  // Kun afsluttede deltagelser: «Mine spil» er tom, fordi spillene er flyttet
+  // ned — ikke fordi jeg aldrig har været med. Teksten peger på, hvor de er.
+  it('kun afsluttede deltagelser: tom-teksten peger ned på de afsluttede', () => {
+    gamesData = allGames.map((g) => (g.id === 'wm' ? { ...g, status: 'finished' } : g));
+    renderPage();
+    const mine = screen.getByRole('region', { name: 'Mine spil' });
+    expect(within(mine).getByText('Du er ikke med i et aktivt spil lige nu. Dine afsluttede spil står nederst.')).toBeInTheDocument();
+    expect(screen.queryByText('Du deltager ikke i nogen spil endnu.')).toBeNull();
+  });
+
+  // Et afsluttet EKSTERNT spil er ikke en deltagelse: tom-teksten må ikke
+  // påstå, at «dine» afsluttede spil står nederst.
+  it('kun afsluttede EKSTERNE spil: den gamle tom-tekst, ikke «dine afsluttede»', () => {
+    gamesData = [
+      { id: 'vm2026', name: 'VM 2026', order: 1, status: 'finished', joinable: false, externalUrl: 'https://vm.vejleaa.dk' },
+    ];
+    myGameIds = new Set();
+    renderPage();
+    expect(screen.getByText('Du deltager ikke i nogen spil endnu.')).toBeInTheDocument();
+    expect(screen.queryByText(/Dine afsluttede spil står nederst/)).toBeNull();
+  });
+
+  // Ejerens oversigt 2/1 2027 (skærmbilledet), med de ÆGTE spil fra games.mjs:
+  // sektionernes rækkefølge og hver sektion nyeste først.
+  it('produktionen 2/1 2027: Mine spil, Åbne spil, Afsluttede spil — hver nyeste først', async () => {
+    const { GAMES } = await import('../../scripts/games.mjs');
+    const status = {
+      vm2026: 'finished', tour2026: 'finished', superliga2627: 'open', 'pl2627-efteraar': 'finished',
+      hvm2027: 'open', 'hem2026-damer': 'finished', 'pl2627-foraar': 'open',
+    };
+    gamesData = GAMES.map((g) => ({ ...g, status: status[g.id] }));
+    myGameIds = new Set(['superliga2627', 'pl2627-efteraar', 'hvm2027', 'hem2026-damer', 'pl2627-foraar']);
+    renderPage();
+    const overskrifter = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(overskrifter).toEqual(['Mine spil', 'Åbne spil — deltag', 'Afsluttede spil']);
+    const titler = (navn) => within(screen.getByRole('region', { name: navn }))
+      .getAllByRole('heading', { level: 3 }).map((h) => h.textContent.replace(/^[^\p{L}]+/u, '').trim()); // uden emoji
+    expect(titler('Mine spil')).toEqual([
+      'Premier League 2026/27 — forår', 'Håndbold-VM 2027', 'Superligaen 2026/27',
+    ]);
+    expect(titler('Afsluttede spil')).toEqual([
+      'Dame-EM i håndbold 2026', 'Premier League 2026/27 — efterår', 'Tour de France 2026', 'VM 2026',
+    ]);
+    // De eksterne står som link-ud under de afsluttede.
+    const afsluttede = screen.getByRole('region', { name: 'Afsluttede spil' });
+    expect(within(afsluttede).getByRole('link', { name: /åbn VM 2026 i sin egen app/i })).toBeInTheDocument();
   });
 });

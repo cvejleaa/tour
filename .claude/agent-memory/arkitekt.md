@@ -442,3 +442,18 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
 - `emailLog` (rules :444, admin-læst) er den eksisterende "hvem fik hvad"-hukommelse; `logEmail`
   spreder entry (mailer.js:35) → meta-felter kræver kun at `sendEmail` sender dem videre.
 - deploy-platform.yml: hosting (:143) ALTID før functions (:275) → "server først" = separate PR'er.
+
+## Spil-lister og sortering (fundet ved "afsluttede for sig selv", jan 2027)
+- `splitGames` (useGames.js:28) har TRE forbrugere, der læser `mine` MED afsluttede spil:
+  GamesPage.jsx:133, DineSpilNavne.jsx:23 (profil-navne), HelpPage.jsx:88. Skift aldrig
+  `mine`s betydning — byg en ny sektions-funktion oven på den.
+- `order`-sortering i tre kopier: useGames.js:30, HelpPage.jsx:89-90, quiz.js:252 (id-tie-break).
+- `useGames` query `orderBy('order')` (useGames.js:76) ⇒ ethvert synligt spil HAR `order`.
+- Ingen pålidelig startdato på game-dok: startAt = tip-gate under afløsning (startGate.js:101),
+  faser[0].start kun turneringer, første kickoff kræver matches (VM/Tour har ingen).
+  `order` = oprettelsesrækkefølge; HVM(5)/Dame-EM(6) er omvendt af start (games.mjs:369).
+- `MyGameCard` viderestiller selv til `ExternalGameCard` ved externalUrl (GamesPage.jsx:58).
+- GamePage.jsx:138-165 viser "Deltag"-kort for ikke-medlemmer, også på et AFSLUTTET spil.
+- GameScheduleTab `kildeNavn` (:1113) slår op i HELE games-listen — må ikke flyttes til en
+  sektionsliste (forårets forgænger er afsluttet).
+- En lukket `<details>` monterer stadig børnene i React → sparer ingen hentninger.

@@ -24,7 +24,8 @@ og brandingen er ryddet op. Næste store blok er Fase B: de rigtige spil-sider.
       opt-in-deltagelse. Security rules + 13 emulator-tests.
 - [x] **Login:** e-mail/adgangskode **og** Google — samme konto virker begge
       veje. Selvbetjent godkendelse bevaret.
-- [x] **Spiloversigt** (`/spil`): "Mine spil" / "Åbne spil — deltag", ét-kliks
+- [x] **Spiloversigt** (`/spil`): "Mine spil" / "Andre spil" (eksterne) /
+      "Åbne spil — deltag" / "Afsluttede spil" nederst, hver nyeste først; ét-kliks
       tilmelding, forlad-igen (arkiv: point og historik bevares, kommende tips slettes).
 - [x] **De tre spil seedet:** VM 2026 (afsluttet), Tour de France 2026
       (afsluttet), Superligaen 2026/27 (åben). Status sættes i Admin →

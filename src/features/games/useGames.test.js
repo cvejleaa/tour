@@ -19,7 +19,9 @@ const games = [
 describe('splitGames', () => {
   it('lægger spil jeg deltager i under "mine"', () => {
     const { mine } = splitGames(games, new Set(['a', 'b']));
-    expect(mine.map((g) => g.id)).toEqual(['b', 'a']); // sorteret efter order
+    // VENDT BEVIDST (spil-sortering): nyeste først = order FALDENDE. Før stod
+    // her ['b', 'a'] (order 1, 2 — stigende); a har order 2 og står nu øverst.
+    expect(mine.map((g) => g.id)).toEqual(['a', 'b']);
   });
 
   it('accepterer også et array af id\'er', () => {
@@ -44,10 +46,30 @@ describe('splitGames', () => {
     expect(open.map((g) => g.id)).not.toContain('c');
   });
 
-  it('sorterer begge lister efter order', () => {
-    const { mine, open } = splitGames(games, new Set(['a', 'b']));
-    expect(mine.map((g) => g.order)).toEqual([1, 2]);
-    expect(open.map((g) => g.order)).toEqual(open.map((g) => g.order).slice().sort((x, y) => x - y));
+  // VENDT BEVIDST (spil-sortering): alle tre lister står nyeste først —
+  // order FALDENDE. Før krævede testen [1, 2] og en stigende open-liste.
+  it('sorterer alle tre lister nyeste først (order faldende)', () => {
+    const { mine } = splitGames(games, new Set(['a', 'b']));
+    expect(mine.map((g) => g.order)).toEqual([2, 1]);
+    const alleAabne = splitGames([
+      { id: 'x', order: 1, joinable: true, status: 'open' },
+      { id: 'y', order: 3, joinable: true, status: 'open' },
+      { id: 'z', order: 2, joinable: true, status: 'live' },
+    ], new Set());
+    expect(alleAabne.open.map((g) => g.id)).toEqual(['y', 'z', 'x']);
+    const eksterne = splitGames([
+      { id: 'vm', order: 1, externalUrl: 'https://vm' },
+      { id: 'tour', order: 2, externalUrl: 'https://tour' },
+    ], new Set());
+    expect(eksterne.external.map((g) => g.id)).toEqual(['tour', 'vm']);
+  });
+
+  // Kontrakten, tre brugere regner med (GamesPage via spilOversigt, profilens
+  // «Dine spil», hjælpen): «mine» indeholder OGSÅ afsluttede spil. Sektionen
+  // «Afsluttede spil» bygges ovenpå i spilOversigt — ikke ved at tømme mine.
+  it('"mine" beholder afsluttede spil', () => {
+    const { mine } = splitGames(games, new Set(['a', 'd']));
+    expect(mine.map((g) => g.id)).toEqual(['d', 'a']);
   });
 
   it('tolererer tomme/undefined input', () => {
