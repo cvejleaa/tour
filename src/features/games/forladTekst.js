@@ -12,12 +12,18 @@
 // ---------------------------------------------------------------------------
 import { fmtPoints } from '../../lib/daNum';
 import { rundeOrdene } from '../../lib/faser';
+import { harAlleLiga, ALLE_LIGA_NAVN } from '../../lib/alleLiga';
 
 /** Første dialog — alle, der forlader. */
 export function forladBekraeftelse(game) {
   return `Forlad "${game.name}"?\n\n`
     + 'Du forsvinder fra stillingen og dine ligaer i spillet, og dine tips på kommende kampe slettes. '
-    + 'Tips på kampe, der allerede er spillet, bliver stående.';
+    + 'Tips på kampe, der allerede er spillet, bliver stående.'
+    // Ligaen for alle (kun med evnen): forladSpil melder én ud af den også, og
+    // en tilbagevenden melder ikke ind igen af sig selv (D1).
+    + (harAlleLiga(game)
+      ? ` Det gælder også «${ALLE_LIGA_NAVN}» — vender du tilbage, melder du dig selv ind igen på Ligaer-fanen.`
+      : '');
 }
 
 /** Anden dialog — kun når spilleren har point. Tallet skal stå der. */

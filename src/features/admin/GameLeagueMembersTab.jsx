@@ -22,9 +22,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useGames } from '../games/useGames';
 import {
-  callHentLigaMedlemmer, callSaetLigaMedlem, callNulstilSpilNavn, callKopierLigaer,
+  callHentLigaMedlemmer, callSaetLigaMedlem, callNulstilSpilNavn, callKopierLigaer, callMeldAlleInd,
 } from './adminActions';
 import { harLigaKopi } from '../../lib/ligaKopi';
+import { erAlleLiga, ALLE_LIGA_NAVN } from '../../lib/alleLiga';
 
 /** Et tidspunkt i ms som dansk dato — «ukendt», hvis serveren ikke kender det. */
 function dato(ms) {
@@ -326,6 +327,175 @@ export function LigaKopiKort({ game, kildeNavn, onSkrevet = async () => {} }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE — «👥 Meld alle ind i «Alle i spillet»». Står for ETHVERT
+// spil (harAlleLiga — evnen gælder alle spil; et afsluttet spil siger serveren
+// selv fra om, `lukket`). Samme mønster som LigaKopiKort: tør først, tabel med
+// NAVNENE, skriv-knap kun efter en tør-kørsel, kontraktvagt på `dryRun`.
+// ---------------------------------------------------------------------------
+
+/** «1 spiller» / «2 spillere». */
+const spillerOrd = (n) => `${n} ${n === 1 ? 'spiller' : 'spillere'}`;
+
+/**
+ * Bekræftelsen før den VÅDE kørsel. Siger hvad der bliver synligt for hvem —
+ * HELE historikken, begge veje — og hvad der IKKE sker. Rådet om at skrive til
+ * spillets deltagere først står HER, ved knappen (QC: de bagfyldte har aldrig
+ * set løftet på Deltag-kortet).
+ */
+export function alleBekraeftelse({ spilNavn, melderInd, opretter }) {
+  return `Meld ${spillerOrd(melderInd)} ind i «Alle i spillet» i ${spilNavn}?\n\n`
+    + (opretter ? 'Ligaen oprettes nu — den findes ikke i spillet endnu.\n\n' : '')
+    + 'De nye medlemmer kan se hele feltets point og — når en kamp er gået i gang — alle tips, også de tidligere. '
+    + 'Og hele feltet kan se deres. Det gælder hele spillets historik, ikke kun kommende runder.\n\n'
+    + 'Har du ikke allerede skrevet til spillets deltagere om ligaen, så gør det først under 📣 Send mail.\n\n'
+    + 'Den, der har forladt ligaen, meldes ikke ind igen. Forladte og afviste spillere kommer ikke med. '
+    + 'Ingen meldes ind i selve spillet, og der sendes ingen mails.';
+}
+
+/** Bekræftelsen, når ingen mangler, men alarmer står åbne — den våde kørsel lukker dem (QC). */
+export function alleLukBekraeftelse({ aabneAlarmer }) {
+  return `Ingen mangler i «Alle i spillet» lige nu. Luk ${alarmOrd(aabneAlarmer)} om ligaen i 🩺 Drift?\n\n`
+    + 'Kørslen regner igen på serveren og melder kun nogen ind, hvis der er kommet nogen til siden tør-kørslen.';
+}
+
+/** Tør-kørslens besked — ét sted, så testen kan binde hver variant. */
+export function alleToerBesked(d) {
+  if (d.lukket) return `${d.spil?.navn || 'Spillet'} er afsluttet — ligaen for alle bagfyldes ikke.`;
+  if (d.konflikt) {
+    return 'Et andet dokument står under ligaens id (games/…/leagues/alle) — det er ikke ligaen for alle. '
+      + 'Intet kan skrives herfra. Kontakt udvikleren.';
+  }
+  let t;
+  if (d.melderInd > 0) {
+    t = `Tør-kørsel: ${spillerOrd(d.melderInd)} meldes ind${d.ligaFindes ? '' : ', og ligaen oprettes'}. Intet er skrevet endnu.`;
+  } else if (d.aabneAlarmer > 0) {
+    t = `Tør-kørsel: ingen mangler, men ${alarmOrd(d.aabneAlarmer)} om ligaen står åbne i 🩺 Drift. Luk dem her.`;
+  } else {
+    t = 'Tør-kørsel: ingen mangler — alle aktive spillere er med, eller har selv forladt ligaen.';
+  }
+  if (d.spejlMangler > 0) {
+    t += ` ${spillerOrd(d.spejlMangler)} står i ligaen, men mangler den i deres adgang til stilling og tips — `
+      + 'tryk «🔐 Genopbyg liga-adgang til stilling og tips» under 🗓️ Spil-tidsplan.';
+  }
+  return t;
+}
+
+/**
+ * «Meld ud» af ligaen for alle — siger, at det IKKE er en udelukkelse (QC +
+ * Security): spilleren kan selv melde sig ind igen, automatikken gør det ikke.
+ */
+export function alleMeldUdTekst(navn) {
+  return `Meld ${navn} ud af «${ALLE_LIGA_NAVN}»?\n\n`
+    + 'Han ser så kun dem, han deler en anden liga med — og kun de ser ham. '
+    + 'Er det hans eneste liga i spillet, ser han en tom stilling med en knap til at melde sig ind igen.\n\n'
+    + 'Det er IKKE en udelukkelse: han kan selv melde sig ind igen med knappen. '
+    + 'Tilmeldingen og «👥 Meld alle ind» melder ham ikke ind af sig selv.';
+}
+
+export function AlleLigaKort({ game, onSkrevet = async () => {} }) {
+  const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState(null);
+  const [msg, setMsg] = useState(null); // { kind, text }
+  const spilNavn = game.name || game.id;
+
+  useEffect(() => { setPlan(null); setMsg(null); }, [game.id]);
+
+  async function toer() {
+    setBusy(true); setMsg(null); setPlan(null);
+    const r = await callMeldAlleInd({ gameId: game.id, dryRun: true });
+    if (!r.ok) setMsg({ kind: 'err', text: r.error });
+    else if (r.data?.dryRun !== true) setMsg({ kind: 'err', text: 'Serveren svarede ikke med en tør-kørsel. Intet vises — prøv igen.' });
+    else {
+      setPlan(r.data);
+      setMsg({ kind: r.data.konflikt ? 'err' : 'ok', text: alleToerBesked(r.data) });
+    }
+    setBusy(false);
+  }
+
+  const kanSkrive = !!plan && !plan.lukket && !plan.konflikt;
+  const harNye = kanSkrive && plan.melderInd > 0;
+  const kunAlarmer = kanSkrive && !harNye && plan.aabneAlarmer > 0;
+
+  async function skriv() {
+    const ok = window.confirm(harNye
+      ? alleBekraeftelse({ spilNavn, melderInd: plan.melderInd, opretter: !plan.ligaFindes })
+      : alleLukBekraeftelse({ aabneAlarmer: plan.aabneAlarmer }));
+    if (!ok) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await callMeldAlleInd({ gameId: game.id, dryRun: false });
+      if (!r.ok) setMsg({ kind: 'err', text: r.error });
+      else if (r.data?.dryRun !== false) setMsg({ kind: 'err', text: 'Serveren tørkørte og skrev INTET. Prøv igen.' });
+      else {
+        const s = r.data.skrevet || { meldtInd: 0, fejl: [] };
+        const fejl = s.fejl || [];
+        const lukket = Number(r.data.lukkedeAlarmer) || 0;
+        setMsg({
+          kind: fejl.length ? 'err' : 'ok',
+          text: `${spillerOrd(Number(s.meldtInd) || 0)} meldt ind${s.oprettet ? ', og ligaen er oprettet' : ''}.`
+            + (Number(s.sprunget) > 0 ? ` ${spillerOrd(s.sprunget)} sprunget over (forladt spillet eller ligaen siden tør-kørslen).` : '')
+            + (fejl.length ? ` Fejlede: ${fejl.join('; ')}. Tryk «vis hvad der sker» igen.` : '')
+            + (lukket ? ` ${alarmOrd(lukket)} om ligaen lukket i 🩺 Drift.` : ''),
+        });
+        setPlan(null);
+        await onSkrevet();
+      }
+    } catch (err) {
+      setMsg({ kind: 'err', text: `Noget fejlede efter kaldet: ${err?.message || err}. Tryk «vis hvad der sker» igen — den viser, hvad der faktisk står.` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card mb-2" data-testid="alle-liga-kort">
+      <h3 className="card__title">👥 Alle i spillet</h3>
+      <p style={{ color: 'var(--c-muted)', margin: '0 0 0.6rem' }}>
+        Hvert spil har en liga for alle. Nye deltagere meldes ind af sig selv, når de tilmelder
+        sig. Knappen her melder dem ind, der var tilmeldt, før ligaen fandtes — og reparerer,
+        hvis det fejlede: står der en alarm om «Alle i spillet» i 🩺 Drift, så tryk her. Den
+        viser først, hvem der meldes ind. Den, der selv har forladt ligaen, meldes ikke ind igen.
+      </p>
+      <div className="flex items-center" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={toer} disabled={busy}>
+          {busy ? 'Regner…' : '👥 Meld alle ind — vis hvad der sker'}
+        </button>
+        {harNye && (
+          <button type="button" className="btn btn--sm" onClick={skriv} disabled={busy}>
+            Meld {spillerOrd(plan.melderInd)} ind
+          </button>
+        )}
+        {kunAlarmer && (
+          <button type="button" className="btn btn--sm" onClick={skriv} disabled={busy}>
+            Luk {alarmOrd(plan.aabneAlarmer)} — ingen mangler
+          </button>
+        )}
+        {msg && (
+          <span role={msg.kind === 'err' ? 'alert' : 'status'}
+            className={`badge ${msg.kind === 'ok' ? 'badge--green' : 'badge--red'}`} data-testid="alle-liga-besked">
+            {msg.text}
+          </span>
+        )}
+      </div>
+      {plan && !plan.lukket && !plan.konflikt && (plan.nye.length > 0 || plan.sprunget.forlodLigaen.length > 0 || plan.sprunget.afviste > 0) && (
+        <dl style={{ margin: '0.6rem 0 0', fontSize: '0.88rem' }} data-testid="alle-liga-tabel">
+          <dt style={{ fontWeight: 600 }}>Meldes ind ({plan.nye.length})</dt>
+          <dd style={{ margin: '0 0 0.4rem' }}>{plan.nye.length ? plan.nye.join(', ') : '—'}</dd>
+          <dt style={{ fontWeight: 600 }}>Springes over — har selv forladt ligaen ({plan.sprunget.forlodLigaen.length})</dt>
+          <dd style={{ margin: '0 0 0.4rem' }}>{plan.sprunget.forlodLigaen.length ? plan.sprunget.forlodLigaen.join(', ') : '—'}</dd>
+          {plan.sprunget.afviste > 0 && (
+            <>
+              <dt style={{ fontWeight: 600 }}>Springes over — afvist bruger</dt>
+              <dd style={{ margin: 0 }}>{spillerOrd(plan.sprunget.afviste)}</dd>
+            </>
+          )}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export default function GameLeagueMembersTab() {
   const { games, loading } = useGames();
   const spil = useMemo(() => (games || []), [games]);
@@ -424,7 +594,7 @@ export default function GameLeagueMembersTab() {
       <div className="card mb-2">
         <h3 className="card__title">🧑‍🤝‍🧑 Liga-medlemmer</h3>
         <p style={{ color: 'var(--c-muted)', margin: '0 0 0.6rem' }}>
-          Meld en spiller ind i eller ud af en privat liga. Vælg først spillet.
+          Meld en spiller ind i eller ud af en liga — de private og «{ALLE_LIGA_NAVN}». Vælg først spillet.
         </p>
         <label>
           Spil{' '}
@@ -433,6 +603,11 @@ export default function GameLeagueMembersTab() {
           </select>
         </label>
       </div>
+
+      {/* Ligaen for alle — ETHVERT spil har den (evnen er sand for alle
+          spil; et afsluttet spil siger serveren selv fra om). Øverst: den
+          handler om alle i spillet og er den, en alarm peger på. */}
+      {valgtSpil && <AlleLigaKort game={valgtSpil} onSkrevet={() => hent(gameId)} />}
 
       {/* GATEN ER EVNEN (harLigaKopi — spillets forgænger), den samme som
           serverens. Ikke navnet, ikke sæsonen. */}
@@ -488,6 +663,10 @@ export default function GameLeagueMembersTab() {
 
       {!henter && !fejl && data?.ligaer.map((lg) => {
         const medlemsUids = new Set(lg.medlemmer.map((m) => m.uid));
+        // Ligaen for alle (id'et): «Meld ud» er IKKE en udelukkelse —
+        // spilleren kan selv melde sig ind igen (én regelgren), men
+        // automatikken melder ham ikke ind (afgangen huskes).
+        const erAlle = erAlleLiga(lg.id);
         // Kun spillets DELTAGERE tilbydes. En liga-tilmelding af en, der ikke
         // er i spillet, opretter ham — men listen skal vise det forventede.
         const kanTilfoejes = (data.deltagere || []).filter((d) => !medlemsUids.has(d.uid));
@@ -498,6 +677,7 @@ export default function GameLeagueMembersTab() {
               <span className="badge badge--muted">
                 {lg.medlemmer.length} medlem{lg.medlemmer.length === 1 ? '' : 'mer'}
               </span>
+              {erAlle && <span className="badge badge--muted" data-testid="admin-alle-liga">liga for alle · ingen ejer, ingen kode</span>}
             </div>
 
             <ul style={{ listStyle: 'none', padding: 0, margin: '0.6rem 0 0' }}>
@@ -529,14 +709,14 @@ export default function GameLeagueMembersTab() {
                         disabled={busy === `${lg.id}:${m.uid}`}
                         onClick={() => {
                           // Konsekvenserne står i dialogen, ikke kun i planen.
-                          const ok = window.confirm(
-                            `Meld ${m.navn} ud af ${lg.navn}?\n\n`
+                          const ok = window.confirm(erAlle
+                            ? alleMeldUdTekst(m.navn)
+                            : `Meld ${m.navn} ud af ${lg.navn}?\n\n`
                             + 'Han mister adgangen til ligaens tips og væg. '
                             + 'Er det hans eneste liga i spillet, ser han en TOM stilling '
                             + 'uden fejlbesked.\n\n'
                             + 'Hans egne opslag på ligavæggen bliver stående.\n\n'
-                            + 'Det kan meldes ind igen bagefter — ingen point går tabt.',
-                          );
+                            + 'Det kan meldes ind igen bagefter — ingen point går tabt.');
                           if (ok) saet(lg.id, m.uid, false, lg.navn);
                         }}
                       >

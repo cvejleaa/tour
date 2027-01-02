@@ -752,12 +752,23 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     return h.replaceAll('🙂 Navn og hold</a>', '🙂 Mit hold</a>');
   };
 
+  //   7. Ligaen for alle (2/1 2027): ét nyt stykke under Stilling & tabel
+  //      (data-testid hjaelp-alle-liga), gatet på harAlleLiga. Det fjernes helt
+  //      — præcis én gang; indholdet bindes af «guiden forklarer ligaen for
+  //      alle» nedenfor.
+  const ALLE_LIGA = /<span data-testid="hjaelp-alle-liga">.*?<\/span>(?= En liga kan desuden have)/;
+  const alleTilbage = (h) => {
+    expect(h.match(new RegExp(ALLE_LIGA.source, 'g'))).toHaveLength(1);
+    return h.replace(ALLE_LIGA, '');
+  };
+
   it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret', () => {
     let h = tilbage(html({ ...spil('superliga2627'), standings: { rows: [] } }), RUBRIK_NY, RUBRIK_GAMMEL);
     h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     h = navnTilbage(h);
+    h = alleTilbage(h);
     expect(sha(h)).toBe('627bbe82c683e729b99fd6b9d2eb73509cb153937e012f2ca02d8de531047c96');
   });
 
@@ -771,7 +782,29 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     h = navnTilbage(h);
+    h = alleTilbage(h);
     expect(sha(h)).toBe('d631d0f77d172840cd7e487a0d8357e84195cf2ca1ba5f135acc7c9f1d785585');
+  });
+});
+
+// LIGAEN FOR ALLE i guiden: indholdet (hashen ovenfor fjerner stykket helt) —
+// og at det KUN står med evnen.
+describe('guiden forklarer ligaen for alle', () => {
+  const vis = (game) => render(
+    <MemoryRouter initialEntries={['/spil/x?fane=hjaelp']}>
+      <Routes><Route path="/spil/:gameId" element={<FootballHelp game={game} />} /></Routes>
+    </MemoryRouter>,
+  );
+  it('med evnen: automatisk med, egne ligaer først, hele feltet er et valg, vejen ud og ind, bot-væggen', () => {
+    vis({ id: 'x', status: 'live' });
+    expect(screen.getByTestId('hjaelp-alle-liga').textContent.replace(/\s+/g, ' ')).toBe(
+      ' Alle i spillet er desuden med i ligaen «Alle i spillet» — du kommer med automatisk, når du tilmelder dig. Den tæller ikke med, når der står «én liga» eller «dine ligaer»: stillingen viser stadig dine egne ligaer først, og hele feltet vælger du øverst. Vil du ikke være med, forlader du den under 👥 Ligaer og kan melde dig ind igen samme sted. Dens væg er Runde-Bottens — dér skriver kun botten.',
+    );
+    expect(screen.getByTestId('hjaelp-alle-liga').textContent).not.toMatch(/ingen kan se/i);
+  });
+  it('afsluttet spil: intet stykke', () => {
+    vis({ id: 'x', status: 'finished' });
+    expect(screen.queryByTestId('hjaelp-alle-liga')).toBeNull();
   });
 });
 

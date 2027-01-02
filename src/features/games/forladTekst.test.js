@@ -39,3 +39,21 @@ describe('forladPointAdvarsel — anden dialog, kun med point', () => {
     expect(forladPointAdvarsel(spil, 7)).toContain('Du står med 7 point');
   });
 });
+
+// LIGAEN FOR ALLE: forladSpil melder én ud af den også, og en tilbagevenden
+// melder IKKE ind af sig selv (D1). Sætningen står kun med evnen.
+describe('forladBekraeftelse — ligaen for alle', () => {
+  const SÆTNING = ' Det gælder også «Alle i spillet» — vender du tilbage, melder du dig selv ind igen på Ligaer-fanen.';
+  it('med evnen: sætningen ordret, til sidst', () => {
+    const t = forladBekraeftelse({ ...spil, status: 'live' });
+    expect(t.endsWith(`bliver stående.${SÆTNING}`)).toBe(true);
+    // Løfter aldrig automatisk genindmelding.
+    expect(t).not.toMatch(/automatisk|af sig selv/);
+  });
+  it('afsluttet spil: ingen sætning', () => {
+    const t = forladBekraeftelse({ ...spil, status: 'finished' });
+    expect(t).not.toContain('Alle i spillet');
+    expect(t.endsWith('bliver stående.')).toBe(true);
+  });
+});
+

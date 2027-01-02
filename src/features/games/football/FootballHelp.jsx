@@ -19,6 +19,7 @@ import { RUBRIKKER } from './PointOpdeling';
 import { chanceDelTekst, indsatsTekst } from './TipsHistorik';
 import { harLandeflag } from './teamInfo';
 import { harGrupper } from '../../../lib/grupper';
+import { harAlleLiga, ALLE_LIGA_NAVN } from '../../../lib/alleLiga';
 import { ringOgTemaTekst } from './yndlingsholdTekst';
 import {
   sportOrd, harHjemmebane, oddsLoft, outcomePoints, settleChance,
@@ -548,7 +549,20 @@ export default function FootballHelp({ game }) {
         mod: opret eller tilmeld dig én under <Tab fane="ligaer">👥 Ligaer</Tab>. Er du med i <strong>flere
         ligaer</strong>, kan du vælge én ad gangen øverst — så tælles placeringerne forfra inden
         for den liga; uden et valg vises alle dine ligakammerater på spillets egen skala. Er du
-        kun med i <strong>én</strong> liga, er stillingen altid dén ligas. En liga kan desuden have
+        kun med i <strong>én</strong> liga, er stillingen altid dén ligas.
+        {/* Ligaen for alle — KUN med evnen (harAlleLiga, samme gate som
+            tilmeldings-triggeren). Teksten siger, at standarden er ens EGNE
+            ligaer (ligaFelt.js), og at hele feltet er et valg. */}
+        {harAlleLiga(game) && (
+          <span data-testid="hjaelp-alle-liga">
+            {' '}Alle i spillet er desuden med i ligaen <strong>«{ALLE_LIGA_NAVN}»</strong> — du kommer med
+            {' '}automatisk, når du tilmelder dig. Den tæller ikke med, når der står «én liga» eller «dine ligaer»:
+            {' '}stillingen viser stadig dine egne ligaer først, og hele feltet vælger du øverst. Vil du ikke
+            {' '}være med, forlader du den under <Tab fane="ligaer">👥 Ligaer</Tab> og kan melde dig ind igen
+            {' '}samme sted. Dens væg er Runde-Bottens — dér skriver kun botten.
+          </span>
+        )}
+        {' '}En liga kan desuden have
         sin egen <strong>{startOrd}</strong>: så tæller kun
         {' '}{o.runder} fra den og frem i ligaens stilling — hele {o.runder}, aldrig halve, så en udsat kamp
         følger sin {o.runde}. Ligaens ejer sætter den under <Tab fane="ligaer">👥 Ligaer</Tab>, og den

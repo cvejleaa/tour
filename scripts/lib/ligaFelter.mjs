@@ -13,6 +13,36 @@ export function ligaFejl(data) {
 }
 
 // ---------------------------------------------------------------------------
+// FORUDTJEK FOR LIGAEN FOR ALLE (games/{g}/leagues/alle). Køres FØR
+// udrulningen af reglerne, der låser id'et: indtil da kunne enhver godkendt
+// spiller oprette en PRIVAT liga under id'et `alle` (klienten bruger tilfældige
+// id'er, men reglen bandt det ikke). Sådan et dokument er en KONFLIKT —
+// triggeren og knappen skriver intet i det og melder alarmen `alleLiga`.
+// «Vores» er den samme strenge test som serverens erVoresAlleLiga
+// (functions-platform/gameLeagues.js): ownerUid === null OG code === null —
+// et manglende felt er IKKE null.
+// ---------------------------------------------------------------------------
+
+/** Er stien et spils liga for alle? */
+export const erAlleLigaSti = (sti) => /^games\/[^/]+\/leagues\/alle$/.test(String(sti));
+
+/**
+ * @param {Array<{ref:{path:string}, data:() => object}>} docs – games/*\/leagues
+ * @returns {{ vores: string[], konflikt: Array<{sti:string, ejer:string}> }}
+ */
+export function alleLigaForudtjek(docs) {
+  const vores = [];
+  const konflikt = [];
+  for (const d of docs || []) {
+    if (!erAlleLigaSti(d.ref.path)) continue;
+    const data = d.data() || {};
+    if (data.ownerUid === null && data.code === null) vores.push(d.ref.path);
+    else konflikt.push({ sti: d.ref.path, ejer: String(data.ownerUid ?? '?') });
+  }
+  return { vores, konflikt };
+}
+
+// ---------------------------------------------------------------------------
 // Liga-spørgsmål, svar og væg-beskeder (#234): reglerne typevagter dem nu ved
 // skrivning, og klienten tåler ældre gift — men et ældre spørgsmål med fx
 // `deadline: 'abc'` er MURET INDE: `now < deadline` er en evalueringsfejl, så

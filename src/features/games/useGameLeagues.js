@@ -8,6 +8,19 @@ import {
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { COL } from '../../lib/constants';
+import { erAlleLiga } from '../../lib/alleLiga';
+
+/**
+ * Sortering: de private ligaer alfabetisk, LIGAEN FOR ALLE SIDST. Den er den
+ * store, fælles tabel; vennekredsen er det, man leder efter først — på
+ * Ligaer-fanen, i Stillingens vælger og i Puljens afsløring (leagues[0]).
+ * Gate på id'et (erAlleLiga), aldrig på navnet.
+ */
+export function sorterLigaer(a, b) {
+  const aa = erAlleLiga(a.id) ? 1 : 0;
+  const bb = erAlleLiga(b.id) ? 1 : 0;
+  return aa - bb || a.name.localeCompare(b.name, 'da');
+}
 
 /**
  * @param {string} gameId
@@ -47,7 +60,7 @@ export function useGameLeagues(gameId) {
         setLeagues(snap.docs.map((d) => {
           const data = d.data();
           return { ...data, id: d.id, name: typeof data.name === 'string' ? data.name : '' };
-        }).sort((a, b) => a.name.localeCompare(b.name, 'da')));
+        }).sort(sorterLigaer));
         setLoading(false);
       },
       (err) => {

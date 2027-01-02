@@ -17,6 +17,9 @@ const { hentSpilVisning, visningsKort, spillerKort, somMs } = require('./spilPro
 const { beggeNavne } = require('./spilNavn');
 const { memberUidsOf } = require('./playerLeagues');
 const { harLigaKopi } = require('./ligaKopi');
+const {
+  ALLE_LIGA_ID, ALLE_LIGA_NAVN, harAlleLiga, erAlleLiga,
+} = require('./alleLiga');
 const { meldAlarm, loesDriftAlarmer } = require('./driftlog');
 
 function normalizeCode(code) {
@@ -626,7 +629,14 @@ async function hentLigaKopiGrundlag(db, { gameId, kildeId, kunUid = null }) {
   const kildeSnap = kunUid
     ? await kildeCol.where('memberUids', 'array-contains', kunUid).get()
     : await kildeCol.get();
-  const kildeLigaer = kildeSnap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+  // FORGÆNGERENS LIGA FOR ALLE KOPIERES ALDRIG — det nye spil har sin egen
+  // (alleLigaVedTilmeldingCore). Filtreret HER, ét sted, så hverken planen,
+  // valget (kildeIds → 'bad-valg') eller triggeren ser den. Uden filteret stod
+  // den som «venter-paa-ejer» for evigt (ejerløs), og et flueben på den
+  // ville være et løfte, maskineriet aldrig indfrier.
+  const kildeLigaer = kildeSnap.docs
+    .filter((d) => !erAlleLiga(d.id))
+    .map((d) => ({ id: d.id, data: d.data() || {} }));
   const tom = { kildeLigaer, markoerer: new Map(), valg: new Map(), kopier: new Map(), aktive: new Set(), afviste: new Set() };
   if (!kildeLigaer.length) return tom;
 
@@ -834,13 +844,8 @@ async function hentEjerensLigaer(db, { gameId, ejere, kopiIds }) {
 }
 
 /** Åbne ligaKopi-alarmer for spillet (samme forespørgsel som loesDriftAlarmer). */
-async function taelLigaKopiAlarmer(db, gameId) {
-  const snap = await db.collection('driftAlarmer')
-    .where('gameId', '==', gameId)
-    .where('type', '==', 'ligaKopi')
-    .where('loestAt', '==', null)
-    .get();
-  return snap.docs.length;
+function taelLigaKopiAlarmer(db, gameId) {
+  return taelAabneAlarmer(db, gameId, 'ligaKopi');
 }
 
 /**
@@ -1073,10 +1078,443 @@ async function huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed })
   }
 }
 
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE: hvert spil har én liga, alle nye deltagere meldes ind i
+// automatisk (ejeren 2/1 2027). Evnen og identiteten bor i alleLiga.js.
+//
+// DOKUMENTET: games/{g}/leagues/alle = {name, ownerUid: null, code: null,
+// memberUids, createdAt}. Ingen startRound (hele spillet tæller, og puljen
+// med). ownerUid og code skrives ALTID eksplicit som null — et manglende felt
+// får forlad-grenen i reglerne til at fejle med en evalueringsfejl, så ingen
+// kan forlade ligaen (Security, emulator-bekræftet).
+//
+// To veje, ÉN plan (alleLigaPlan):
+//   - triggeren alleLigaVedTilmelding (ny spiller i spillet) — opretter
+//     ligaen dovent ved første tilmelding og melder den nye ind;
+//   - knappen «👥 Meld alle ind i «Alle i spillet»» (meldAlleIndCore, admin,
+//     tør først) — bagfyldningen for dem, der var tilmeldt før ligaen fandtes,
+//     og reparationen, hvis triggeren fejlede.
+// Ingen trigger på games/{g}: et spil uden spillere har ikke brug for ligaen.
+//
+// LÅSEN ER create() PÅ DET FASTE ID. Fejler den med ALREADY_EXISTS, nåede en
+// samtidig tilmelding (eller knappen) først: dokumentet læses igen, og er det
+// vores (ownerUid === null OG code === null, strengt), meldes de manglende ind
+// med arrayUnion. Er det ikke vores — et dokument under id'et fra før
+// reglerne lukkede for det — er status «konflikt»: intet skrives, og alarmen
+// melder det.
+//
+// AFGANGEN HUSKES (huskAlleLigaAfgangCore, kaldt af syncPlayerLeagues): den,
+// der har forladt ligaen ad en hvilken som helst vej — «Forlad», admins «Meld
+// ud», forladSpil, kontosletning — står i games/{g}/alleLigaAfgang/udmeldte
+// (server-only; ingen regel matcher den) og meldes ALDRIG ind igen af
+// triggeren eller knappen. Samme lektie som liga-kopien: kun afgangen ser alle
+// veje ud. Vejen tilbage er spillerens egen knap «Meld mig ind igen» (én
+// regelgren, firestore.rules) eller admins «Meld ind» — begge melder ind
+// uden at røre listen, som kun spærrer for de AUTOMATISKE indmeldinger.
+//
+// TILBAGEVENDEN TIL SPILLET (D1) er en UPDATE på players (joinGame sletter
+// forladt), så create-triggeren fyrer ikke — og forladSpil har meldt hende ud
+// af ligaen og dermed skrevet hende i udmeldte. Hun melder sig selv ind igen
+// med knappen (Forladt-kortet og tom-tilstandene siger det).
+//
+// KAN IKKE FEJLE TAVST: triggerens fejl melder alarmen `alleLiga` (🩺 Drift
+// og alarm-mailen) med spillerens navn og næste skridt; knappens tør-kørsel
+// viser, hvem der mangler (og `spejlMangler`: medlemmer, hvis players-dokument
+// endnu ikke bærer 'alle' i leagueIds — så synken ikke kan halte tavst);
+// dens våde kørsel uden fejl lukker alarmerne — også når intet manglede.
+// ---------------------------------------------------------------------------
+
+/** Statusser i planen. */
+const ALLE_STATUS = ['opret', 'tilfoej', 'uaendret', 'konflikt'];
+
+/**
+ * Så mange uid'er pr. arrayUnion. Hver skrivning udløser syncPlayerLeagues,
+ * der skriver SEKVENTIELT pr. spiller — inklusive alle spillerens tips
+ * (playerLeagues.applyMembershipDelta). Små bidder holder hver synk-kørsel
+ * kort; et skøn, ikke en måling (Release Manager følger kørselstiden).
+ */
+const ALLE_BID = 10;
+// Konflikten er en INTERN fejl: den fanges altid (fejl-listen i
+// udfoerAlleLigaPlan, alarmen i alleLigaVedTilmeldingCore) og når aldrig
+// LEAGUE_ERR-oversættelsen i en callable — meldAlleIndCore svarer
+// `konflikt: true` i stedet for at kaste. Derfor en dansk tekst, ikke en kode.
+const ALLE_KONFLIKT = 'et andet dokument står under ligaens id (games/…/leagues/alle)';
+
+/** Er et liga-dokument under id'et `alle` VORES? Strengt null — ikke falsy. */
+function erVoresAlleLiga(data) {
+  return !!data && data.ownerUid === null && data.code === null;
+}
+
+/**
+ * REN PLAN — ingen læsning, ingen skrivning. Alle beslutninger om, hvem der
+ * meldes ind i ligaen for alle, står her, så de kan mutationstestes.
+ *
+ *   nye = kandidater ∩ aktive ∖ afviste ∖ udmeldte ∖ nuværende medlemmer
+ *   kandidater = [kunUid] (triggeren) — ellers alle aktive (knappen)
+ *
+ *   - ligaen findes, men er ikke vores → «konflikt» (nye tom: ingen meldes ind)
+ *   - ligaen findes ikke, og der er nye → «opret»
+ *   - ligaen findes, og der er nye      → «tilfoej»
+ *   - ellers                             → «uaendret» (en tom liga oprettes aldrig)
+ *
+ * sprunget: dem, der IKKE meldes ind, og hvorfor — forlodLigaen (uid'er i
+ * udmeldte, aktive, ikke medlem) og afviste (antal). Forladte spillere tælles
+ * ikke: de er ikke med i spillet.
+ *
+ * @param {{liga:object|null, aktive:Set<string>, afviste:Set<string>,
+ *   udmeldte:Set<string>, kunUid?:string|null}} g
+ * @returns {{status:string, nye:string[], medlemmer:string[], forlodLigaen:string[], afviste:number}}
+ */
+function alleLigaPlan({ liga, aktive, afviste, udmeldte, kunUid = null }) {
+  const medlemmer = liga ? memberUidsOf(liga) : [];
+  const har = new Set(medlemmer);
+  const kandidater = kunUid ? [kunUid] : [...aktive];
+  const ude = kandidater.filter((u) => aktive.has(u) && !har.has(u));
+  const forlodLigaen = ude.filter((u) => udmeldte.has(u) && !afviste.has(u));
+  const antalAfviste = ude.filter((u) => afviste.has(u)).length;
+  const nye = ude.filter((u) => !afviste.has(u) && !udmeldte.has(u));
+  let status;
+  if (liga && !erVoresAlleLiga(liga)) status = 'konflikt';
+  else if (!nye.length) status = 'uaendret';
+  else status = liga ? 'tilfoej' : 'opret';
+  return {
+    status, nye: status === 'konflikt' ? [] : nye, medlemmer, forlodLigaen, afviste: antalAfviste,
+  };
+}
+
+/** Afgangs-dokumentets udmeldte i planens form — et ugyldigt felt er fravær. */
+function udmeldteFra(d) {
+  return new Set(Array.isArray(d?.udmeldte) ? d.udmeldte.filter((u) => typeof u === 'string') : []);
+}
+
+/** Referencerne, begge veje deler. */
+function alleLigaRefs(db, gameId) {
+  const spil = db.collection('games').doc(gameId);
+  return {
+    spil,
+    liga: spil.collection('leagues').doc(ALLE_LIGA_ID),
+    afgang: spil.collection('alleLigaAfgang').doc('udmeldte'),
+  };
+}
+
+/**
+ * Læs grundlaget: ligaen, afgangen og spillerne (aktive, afviste og — for
+ * knappen — hver aktiv spillers leagueIds, til spejlMangler). Med kunUid kun
+ * den ene spiller: fire dokumenter i ét getAll.
+ */
+async function hentAlleLigaGrundlag(db, { gameId, kunUid = null }) {
+  const r = alleLigaRefs(db, gameId);
+  const ud = {
+    liga: null, aktive: new Set(), afviste: new Set(), udmeldte: new Set(), leagueIds: new Map(),
+  };
+  if (kunUid) {
+    const [liga, afgang, p, b] = await db.getAll(
+      r.liga, r.afgang, r.spil.collection('players').doc(kunUid), db.collection('users').doc(kunUid),
+    );
+    ud.liga = liga?.exists ? (liga.data() || {}) : null;
+    ud.udmeldte = udmeldteFra(afgang?.exists ? afgang.data() : null);
+    if (p?.exists && p.data()?.forladt !== true) ud.aktive.add(kunUid);
+    if (b?.exists && b.data()?.status === 'rejected') ud.afviste.add(kunUid);
+    return ud;
+  }
+  const [[liga, afgang], spillere] = await Promise.all([
+    db.getAll(r.liga, r.afgang),
+    r.spil.collection('players').get(),
+  ]);
+  ud.liga = liga?.exists ? (liga.data() || {}) : null;
+  ud.udmeldte = udmeldteFra(afgang?.exists ? afgang.data() : null);
+  const aktive = aktiveSpillere(spillere.docs);
+  for (const d of aktive) {
+    ud.aktive.add(d.id);
+    const li = d.data()?.leagueIds;
+    ud.leagueIds.set(d.id, Array.isArray(li) ? li : []);
+  }
+  const liste = [...ud.aktive];
+  for (let i = 0; i < liste.length; i += 300) {
+    const bid = liste.slice(i, i + 300);
+    const docs = await db.getAll(...bid.map((u) => db.collection('users').doc(u)));
+    docs.forEach((b, j) => { if (b?.exists && b.data()?.status === 'rejected') ud.afviste.add(bid[j]); });
+  }
+  return ud;
+}
+
+/**
+ * GENTJEK FØR HVER BID (Security): en bagfyldning kan tage minutter, og en
+ * spiller kan forlade spillet eller ligaen imens. Umiddelbart før hver
+ * skrivning læses afgangen og bidens players-dokumenter igen; den, der nu er
+ * forladt, mangler eller står i udmeldte, falder fra. Kun her — én vagt.
+ * @returns {Promise<{beholdt:string[], sprunget:number}>}
+ */
+async function gentjekBid(db, r, uids) {
+  const docs = await db.getAll(r.afgang, ...uids.map((u) => r.spil.collection('players').doc(u)));
+  const udmeldte = udmeldteFra(docs[0]?.exists ? docs[0].data() : null);
+  const beholdt = uids.filter((u, i) => {
+    const p = docs[i + 1];
+    return p?.exists && p.data()?.forladt !== true && !udmeldte.has(u);
+  });
+  return { beholdt, sprunget: uids.length - beholdt.length };
+}
+
+/**
+ * UDFØR planen. Kaldes KUN efter dryRun-vagten (meldAlleIndCore) eller af
+ * triggeren. Skriver ALDRIG leagueIds (syncPlayerLeagues gør det) og ALDRIG
+ * udmeldte (kun afgangen, huskAlleLigaAfgangCore).
+ *
+ * «opret»: create() på det faste id med første bid som medlemmer — felterne
+ * er hvidlistede {name, ownerUid: null, code: null, memberUids, createdAt}.
+ * ALREADY_EXISTS ⇒ læs igen: vores ⇒ meld de manglende ind; ellers fejl.
+ * Resten (og «tilfoej») i bidder à ALLE_BID med arrayUnion.
+ * @returns {Promise<{oprettet:boolean, meldtInd:number, sprunget:number, fejl:string[]}>}
+ */
+async function udfoerAlleLigaPlan(db, FieldValue, { gameId, plan, af, bid = ALLE_BID }) {
+  const r = alleLigaRefs(db, gameId);
+  const ud = {
+    oprettet: false, meldtInd: 0, sprunget: 0, fejl: [],
+  };
+  if (plan.status !== 'opret' && plan.status !== 'tilfoej') return ud;
+  const log = (uids) => {
+    for (const u of uids) console.log(`Liga for alle: medlem TILFOEJET spil=${gameId} maal=${u} af=${af}`);
+  };
+  let skalOprettes = plan.status === 'opret';
+  for (let i = 0; i < plan.nye.length; i += bid) {
+    try {
+      const { beholdt, sprunget } = await gentjekBid(db, r, plan.nye.slice(i, i + bid));
+      ud.sprunget += sprunget;
+      if (!beholdt.length) continue;
+      if (skalOprettes) {
+        skalOprettes = false;
+        try {
+          await r.liga.create({
+            name: ALLE_LIGA_NAVN,
+            ownerUid: null,
+            code: null,
+            memberUids: beholdt,
+            createdAt: FieldValue.serverTimestamp(),
+          });
+          ud.oprettet = true;
+          ud.meldtInd += beholdt.length;
+          log(beholdt);
+          continue;
+        } catch (err) {
+          if (!erAlleredeFindes(err)) throw err;
+          // Kapløbet: en samtidig tilmelding nåede først. Faldt igennem til
+          // arrayUnion herunder — men kun, hvis dokumentet er vores.
+        }
+      }
+      const snap = await r.liga.get();
+      if (!snap.exists || !erVoresAlleLiga(snap.data())) {
+        throw new Error(`${ALLE_KONFLIKT} — ingen er meldt ind`);
+      }
+      const har = new Set(memberUidsOf(snap.data()));
+      const mangler = beholdt.filter((u) => !har.has(u));
+      if (!mangler.length) continue;
+      await r.liga.update({ memberUids: FieldValue.arrayUnion(...mangler) });
+      ud.meldtInd += mangler.length;
+      log(mangler);
+    } catch (err) {
+      console.error(`Liga for alle fejlede: spil=${gameId}:`, err?.message || err);
+      ud.fejl.push(String(err?.message || err).slice(0, 200));
+      // En fejl i én bid stopper ikke de næste — men «opret» er ikke sket, så
+      // næste bid prøver oprettelsen igen (create er låsen).
+      if (!ud.oprettet && plan.status === 'opret') skalOprettes = true;
+    }
+  }
+  return ud;
+}
+
+/** Åbne alarmer af én type for spillet (samme forespørgsel som loesDriftAlarmer). */
+async function taelAabneAlarmer(db, gameId, type) {
+  const snap = await db.collection('driftAlarmer')
+    .where('gameId', '==', gameId)
+    .where('type', '==', type)
+    .where('loestAt', '==', null)
+    .get();
+  return snap.docs.length;
+}
+
+/** Åbne alleLiga-alarmer for spillet. */
+function taelAlleLigaAlarmer(db, gameId) {
+  return taelAabneAlarmer(db, gameId, 'alleLiga');
+}
+
+/**
+ * KNAPPEN «👥 Meld alle ind i «Alle i spillet»» (callable meldAlleIndIAlleLiga)
+ * under Admin → 🧑‍🤝‍🧑 Liga-medlemmer. Gate: tjekMedlemsstyringAdgang
+ * (owner/globalAdmin OG godkendt) — medlemskab afgør, hvem der ser hvis tips.
+ *
+ * TØR-KØRSEL ER STANDARD (callablen: dryRunFraKald). Svaret viser pr. spil,
+ * hvem der meldes ind (navne), hvem der springes over og hvorfor, om ligaen
+ * findes, om id'et er i konflikt, hvor mange medlemmer der mangler 'alle' i
+ * leagueIds (spejlMangler) og hvor mange alleLiga-alarmer der står åbne.
+ * Svaret bærer ALDRIG `code` og tager ALDRIG imod en uid-liste: hvem der
+ * meldes ind, regnes på serveren ved hver kørsel (og gentjekkes pr. bid).
+ *
+ * Et afsluttet spil (harAlleLiga false — D5) bagfyldes ikke: svaret siger
+ * `lukket: true`, og en våd kørsel skriver intet.
+ *
+ * DEN ENE dryRun-vagt står lige før udfoerAlleLigaPlan. En våd kørsel uden
+ * fejl lukker spillets alleLiga-alarmer — også med 0 nye, så en alarm, der er
+ * løst ad en anden vej (admins «Meld ind»), kan lukkes (QC).
+ */
+async function meldAlleIndCore(db, FieldValue, {
+  uid, gameId, dryRun, loes = loesDriftAlarmer, taelAlarmer = taelAlleLigaAlarmer, nowMs = Date.now(),
+}) {
+  if (!uid) throw new Error('unauthenticated');
+  if (!gameId) throw new Error('bad-code');
+  const brugerSnap = await db.collection('users').doc(uid).get();
+  tjekMedlemsstyringAdgang(brugerSnap.exists ? brugerSnap.data() : null);
+
+  const gameSnap = await db.collection('games').doc(gameId).get();
+  if (!gameSnap.exists) throw new Error('no-game');
+  const game = gameSnap.data() || {};
+  const lukket = !harAlleLiga(game);
+
+  const grundlag = await hentAlleLigaGrundlag(db, { gameId });
+  const plan = lukket
+    ? { ...alleLigaPlan(grundlag), status: 'uaendret', nye: [] }
+    : alleLigaPlan(grundlag);
+  const har = new Set(plan.medlemmer);
+  const spejlMangler = [...grundlag.aktive]
+    .filter((u) => har.has(u) && !(grundlag.leagueIds.get(u) || []).includes(ALLE_LIGA_ID)).length;
+  const visning = await hentSpilVisning(db, gameId, [...plan.nye, ...plan.forlodLigaen]);
+  const navnPaa = (u) => String(visning.get(u)?.navn || 'Spiller').slice(0, 60);
+  const sorteret = (uids) => uids.map(navnPaa).sort((a, b) => a.localeCompare(b, 'da'));
+  let aabneAlarmer = null;
+  try {
+    aabneAlarmer = await taelAlarmer(db, gameId);
+  } catch (err) {
+    console.error(`meldAlleIndCore(${gameId}): alleLiga-alarmerne kunne ikke tælles:`, err?.message || err);
+  }
+  const svar = {
+    dryRun,
+    spil: {
+      id: gameId,
+      navn: (typeof game.name === 'string' ? game.name : gameId).slice(0, 80),
+      status: typeof game.status === 'string' ? game.status : null,
+    },
+    lukket,
+    ligaFindes: !!grundlag.liga,
+    konflikt: plan.status === 'konflikt',
+    status: plan.status,
+    medlemmer: plan.medlemmer.length,
+    aktive: grundlag.aktive.size,
+    melderInd: plan.nye.length,
+    nye: sorteret(plan.nye),
+    sprunget: { forlodLigaen: sorteret(plan.forlodLigaen), afviste: plan.afviste },
+    spejlMangler,
+    aabneAlarmer,
+  };
+
+  // DEN ENE VAGT. Alt under denne linje skriver.
+  if (dryRun) return svar;
+
+  const skrevet = await udfoerAlleLigaPlan(db, FieldValue, { gameId, plan, af: uid });
+  // Kun en våd kørsel UDEN fejl og uden konflikt lukker alarmerne — også med
+  // 0 nye. Alarmen må ikke vælte svaret.
+  let lukkedeAlarmer = 0;
+  if (!skrevet.fejl.length && plan.status !== 'konflikt' && !lukket) {
+    try {
+      const res = await loes(db, FieldValue, { type: 'alleLiga', gameId, aktuelleKampIds: [], nowMs });
+      lukkedeAlarmer = Number(res?.lukket) || 0;
+    } catch (err) {
+      console.error(`meldAlleIndCore(${gameId}): alleLiga-alarmerne kunne ikke lukkes:`, err?.message || err);
+    }
+  }
+  return { ...svar, skrevet, lukkedeAlarmer };
+}
+
+/**
+ * TRIGGEREN (onDocumentCreated på games/{gameId}/players/{uid}): en ny
+ * spiller meldes ind i spillets liga for alle — og ligaen oprettes, hvis den
+ * ikke findes.
+ *
+ * KUN CREATE. En tilbagevenden fra «forladt» er en UPDATE og meldes bevidst
+ * ikke ind (D1): hun står i udmeldte, fordi forladSpil meldte hende ud, og
+ * hun melder sig selv ind igen med knappen.
+ *
+ * Gaten er harAlleLiga på SPIL-DOKUMENTET, læst her: et spil, der ikke findes,
+ * eller som er afsluttet, får ingen liga (Security). Resten afgør planen: en
+ * afvist bruger og den, der står i udmeldte (har forladt ligaen, også før et
+ * slet+genopret af players-dokumentet), meldes ikke ind — uden alarm, for det
+ * er beslutninger, ikke fejl.
+ *
+ * KAN IKKE FEJLE TAVST: en fejl (også «konflikt») melder alarmen `alleLiga`
+ * med spillerens navn og næste skridt. Kernen kaster aldrig.
+ */
+async function alleLigaVedTilmeldingCore(db, FieldValue, {
+  gameId, uid, meld = meldAlarm, nowMs = Date.now(),
+}) {
+  const gameSnap = await db.collection('games').doc(gameId).get();
+  const game = gameSnap.exists ? gameSnap.data() : null;
+  if (!harAlleLiga(game)) return { sprunget: 'ingen-alleliga' };
+  try {
+    const grundlag = await hentAlleLigaGrundlag(db, { gameId, kunUid: uid });
+    const plan = alleLigaPlan({ ...grundlag, kunUid: uid });
+    if (plan.status === 'konflikt') {
+      throw new Error(ALLE_KONFLIKT);
+    }
+    if (!plan.nye.length) return { oprettet: false, meldtInd: 0, sprunget: 0, fejl: [] };
+    const res = await udfoerAlleLigaPlan(db, FieldValue, { gameId, plan, af: `tilmelding:${uid}` });
+    if (res.fejl.length) throw new Error(res.fejl.join('; '));
+    return res;
+  } catch (err) {
+    const besked = String(err?.message || err).slice(0, 300);
+    console.error(`alleLigaVedTilmelding(${gameId}/${uid}):`, besked);
+    let hvem = 'En ny spiller';
+    try {
+      const navn = (await hentSpilVisning(db, gameId, [uid], { fallback: '' })).get(uid)?.navn;
+      if (typeof navn === 'string' && navn) hvem = `«${navn.slice(0, 60)}»`;
+    } catch (e1) {
+      console.error(`alleLigaVedTilmelding(${gameId}/${uid}): navnet kunne ikke slås op:`, e1?.message || e1);
+    }
+    try {
+      await meld(db, FieldValue, {
+        type: 'alleLiga', gameId, kampId: uid, nowMs,
+        besked: `${hvem} meldte sig til «${typeof game.name === 'string' ? game.name.slice(0, 60) : gameId}», men kom ikke med i «${ALLE_LIGA_NAVN}»: ${besked}. `
+          + 'Vælg spillet under Admin → 🧑‍🤝‍🧑 Liga-medlemmer og tryk «👥 Meld alle ind — vis hvad der sker». '
+          + 'Tør-kørslen viser, hvem der mangler; den våde kørsel melder dem ind og lukker alarmen — '
+          + 'også når intet mangler længere.',
+      });
+    } catch (e2) {
+      console.error(`alleLigaVedTilmelding(${gameId}/${uid}): alarmen kunne ikke skrives:`, e2?.message || e2);
+    }
+    return { fejl: [besked] };
+  }
+}
+
+/**
+ * AFGANGEN HUSKES (syncPlayerLeagues, index.js): forsvinder nogen fra ligaen
+ * for alles memberUids — ad en hvilken som helst vej — lægges de i
+ * games/{g}/alleLigaAfgang/udmeldte, og hverken triggeren eller knappen melder
+ * dem ind igen. En anden liga end `alle` gør intet (ingen læsning, ingen
+ * skrivning). Dokumentet oprettes ved første afgang (set + merge).
+ *
+ * FEJL GIVER INGEN DRIFT-ALARM — kun Cloud Logging («Liga for alle: afgang
+ * IKKE husket»), og kastes videre, så funktionskaldet står som fejlet. Samme
+ * synlighed som liga-kopiens afgang og leagueIds-synken.
+ * @returns {Promise<{husket:number}>}
+ */
+async function huskAlleLigaAfgangCore(db, FieldValue, { gameId, leagueId, removed }) {
+  if (!erAlleLiga(leagueId)) return { husket: 0 };
+  const uids = (Array.isArray(removed) ? removed : []).filter((u) => typeof u === 'string' && u);
+  if (!gameId || !uids.length) return { husket: 0 };
+  try {
+    await alleLigaRefs(db, gameId).afgang.set({ udmeldte: FieldValue.arrayUnion(...uids) }, { merge: true });
+    for (const u of uids) console.log(`Liga for alle: afgang HUSKET spil=${gameId} uid=${u}`);
+    return { husket: uids.length };
+  } catch (err) {
+    console.error(`Liga for alle: afgang IKKE husket spil=${gameId} uids=${uids.join(',')} — `
+      + '«👥 Meld alle ind» kan melde dem ind igen (tør-kørslen viser dem ved navn):', err?.message || err);
+    throw err;
+  }
+}
+
 module.exports = {
   normalizeCode, redeemLeagueCodeCore, LEAGUE_ERR,
   byggSpoergsmaalStatus, hentSpoergsmaalStatus, tjekSvarStatusAdgang,
   tjekMedlemsstyringAdgang, hentLigaMedlemmer, saetLigaMedlemCore,
   KOPI_STATUS, ligaKopiPlan, hentLigaKopiGrundlag, udfoerLigaKopiPlan, valgFraKald,
   kopierLigaerCore, ligaKopiVedTilmeldingCore, taelLigaKopiAlarmer, huskKopiAfgangCore,
+  ALLE_STATUS, ALLE_BID, alleLigaPlan, hentAlleLigaGrundlag, udfoerAlleLigaPlan,
+  meldAlleIndCore, alleLigaVedTilmeldingCore, huskAlleLigaAfgangCore, taelAlleLigaAlarmer,
 };

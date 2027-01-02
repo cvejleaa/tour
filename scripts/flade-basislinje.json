@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-26T18:51:00.104Z",
+ "generatedAt": "2027-01-02T09:55:50.919Z",
  "noegler": [
   "src/components/Layout.jsx|Layout|NavLink|#1",
   "src/components/Layout.jsx|Layout|NavLink|#2",
@@ -113,7 +113,6 @@
   "src/features/games/GameLeagues.jsx|GameLeagues|input|F.eks. X4KR2M#1",
   "src/features/games/GameLeagues.jsx|GameLeagues|input|Ligaens navn#1",
   "src/features/games/GameLeagues.jsx|LeagueCard|button|#1",
-  "src/features/games/GameLeagues.jsx|LeagueCard|button|Forlad#1",
   "src/features/games/GameLeagues.jsx|LeagueCard|button|Fortryd#1",
   "src/features/games/GameLeagues.jsx|LeagueCard|button|Fortryd#2",
   "src/features/games/GameLeagues.jsx|LeagueCard|button|Gem#1",

@@ -558,8 +558,18 @@ service cloud.firestore {
       // participants) og fik den i sin ulæst-tæller. Ved at måle på
       // participants — dét læsning og visning faktisk bruger — og samle
       // beslutningen ét sted, bliver en mutation af tjekket rød uanset gren.
+      //
+      // LIGAEN FOR ALLE GIVER INGEN KONTAKT (D3, Security): alle i spillet står
+      // i games/{g}/leagues/alle, og uden vagten kunne enhver deltager skrive
+      // privat til enhver anden i spillet. Kun spil-grenen — Tour har ingen
+      // liga for alle. Klientens kontaktliste (contactLeagues.js) springer den
+      // samme liga over, så fladen aldrig tilbyder en samtale, reglen afviser.
+      function ikkeAlleLiga(data) {
+        return !('gameId' in data && data.gameId != null) || data.leagueId != 'alle';
+      }
       function bothShareLeague(data) {
-        return data.participants[0] in privateLeagueMembers(data)
+        return ikkeAlleLiga(data)
+          && data.participants[0] in privateLeagueMembers(data)
           && data.participants[1] in privateLeagueMembers(data);
       }
 
@@ -1205,7 +1215,13 @@ service cloud.firestore {
         }
 
         // Opret: godkendt deltager, ejer = selv, medlemmer = kun selv.
+        // ID'ET `alle` ER SERVERENS (ligaen for alle — functions-platform/
+        // alleLiga.js): uden vagten kunne en deltager oprette ligaen under
+        // det faste id først, med sig selv som ejer og en kode, og så
+        // kapre alle nye spilleres auto-indmelding (Security, emulator-
+        // bekræftet). Kun Admin SDK opretter den.
         allow create: if isApproved()
+          && leagueId != 'alle'
           && erAktivDeltager()
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.memberUids == [request.auth.uid]
@@ -1215,8 +1231,23 @@ service cloud.firestore {
           && startRoundGyldig();
 
         // Opdatér: (a) ejer omdøber/sætter startrunde (medlemmer uændret), ELLER
-        //          (b) et medlem forlader (fjerner KUN sig selv).
-        // Deltag-i-liga sker server-side (Admin SDK omgår denne regel).
+        //          (b) et medlem forlader (fjerner KUN sig selv), ELLER
+        //          (c) en aktiv deltager melder SIG SELV ind i ligaen for alle.
+        // Deltag-i-liga sker ellers server-side (Admin SDK omgår denne regel).
+        //
+        // LIGAEN FOR ALLE (games/{g}/leagues/alle) har ownerUid == null og
+        // code == null — skrevet eksplicit af serveren. Derfor er (a) aldrig
+        // sand for den (ingen kan omdøbe, sætte startrunde eller slette), og
+        // (b) virker (null == null) — felterne skal FINDES, ellers fejler
+        // grenen med en evalueringsfejl.
+        //
+        // (c) findes, fordi ligaen ingen kode har: «man må forlade den som
+        // enhver liga» (ejeren) kræver også en vej ind igen. Præcis «tilføj
+        // mig»: ikke allerede medlem, den nye liste er den gamle + mig, og
+        // ownerUid/code/name/startRound uændrede. Kun aktive deltagere (en
+        // forladt spiller vender tilbage til spillet først). Kun en ejerløs
+        // liga under id'et — et dokument, nogen havde kapret før create-
+        // vagten, er ikke ligaen for alle.
         allow update: if isApproved() && startRoundGyldig() && ingenIdNoegle() && (
             (resource.data.ownerUid == request.auth.uid
               && navnGyldigt()
@@ -1234,6 +1265,16 @@ service cloud.firestore {
               && request.resource.data.name == resource.data.name
               // Et medlem, der forlader, må ikke SAMTIDIG flytte ligaens gate.
               && request.resource.data.get('startRound', null) == resource.data.get('startRound', null))
+            ||
+            (leagueId == 'alle'
+              && resource.data.ownerUid == null
+              && erAktivDeltager()
+              && !(request.auth.uid in resource.data.memberUids)
+              && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+              && request.resource.data.ownerUid == resource.data.ownerUid
+              && request.resource.data.code == resource.data.code
+              && request.resource.data.name == resource.data.name
+              && request.resource.data.get('startRound', null) == resource.data.get('startRound', null))
           );
 
         // Slet: kun ejer.
@@ -1249,7 +1290,12 @@ service cloud.firestore {
             return get(/databases/$(database)/documents/games/$(gameId)/leagues/$(leagueId)).data.ownerUid;
           }
           allow read: if isApproved() && request.auth.uid in members();
+          // VÆGGEN I LIGAEN FOR ALLE ER KUN BOTTENS (D2, Security): ligaen har
+          // ingen ejer og dermed ingen moderator (slet-grenen herunder), og
+          // hele spillets felt læser med. Runde-Botten skriver via Admin SDK
+          // og rammes ikke. Fladen viser væggen uden skrivefelt (GameLeagues).
           allow create: if isApproved()
+            && leagueId != 'alle'
             && request.auth.uid in members()
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.text is string

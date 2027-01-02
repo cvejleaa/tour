@@ -148,6 +148,13 @@ function PlatformHelp() {
         tippespil: dem du er med i, og dem du kan <strong>tilmelde dig</strong>. Tryk <strong>Deltag</strong>
         {' '}på et spil, så er du med — du kan sagtens være med i flere på én gang. Hvert spil har sin
         <strong> egen stilling, sine egne point og sine egne mini-ligaer</strong>, så de blander sig ikke.
+        {/* Ligaen for alle gælder hvert spil (harAlleLiga er sand for alle
+            ikke-afsluttede spil) — derfor ingen gate her på platformssiden. */}
+        <span data-testid="hjaelp-alle-liga-platform">
+          {' '}I hvert spil er der desuden ligaen <strong>«Alle i spillet»</strong>, som du kommer med i
+          {' '}automatisk, når du tilmelder dig. Du kan forlade den — og melde dig ind igen — under spillets
+          {' '}<strong>👥 Ligaer</strong>.
+        </span>
       </Section>
 
       <Section emoji="🏟️" title="Spillene lige nu">
@@ -167,8 +174,9 @@ function PlatformHelp() {
 
       <Section emoji="💬" title="Skriv sammen">
         <Link to="/beskeder">Beskeder</Link> er private 1-til-1-beskeder mellem spillere. Derudover har hver
-        mini-liga sin egen <strong>væg</strong> inde i det spil, ligaen hører til. Et rødt tal ved “Beskeder”
-        viser ulæste beskeder.
+        mini-liga sin egen <strong>væg</strong> inde i det spil, ligaen hører til. Væggen i «Alle i spillet» er
+        {' '}Runde-Bottens — dér skriver kun botten, og den giver ingen adgang til beskeder. Et rødt tal ved
+        {' '}“Beskeder” viser ulæste beskeder.
       </Section>
 
       {/* MIT KRÆVER, AT NOTITSEN FØLGER MED FILERNE. Vite skriver ingen

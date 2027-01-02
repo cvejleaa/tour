@@ -6,7 +6,7 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import {
-  ligaFejl, spoergsmaalFejl, svarFejl, beskedFejl,
+  ligaFejl, spoergsmaalFejl, svarFejl, beskedFejl, alleLigaForudtjek, erAlleLigaSti,
   SPOERGSMAAL_TYPER, LABEL_MIN, LABEL_MAKS, FACIT_MAKS, SVAR_MAKS, ALTERNATIVER_MAKS, BESKED_MAKS, BESKED_FELTER,
   POINTS_MIN, POINTS_MAKS, BOT_UID,
 } from './ligaFelter.mjs';
@@ -284,3 +284,27 @@ describe('grænserne er reglens — læst ud af firestore.rules', () => {
     expect(lister).toEqual([[...LQ_TYPES].sort()]);
   });
 });
+
+// Forudtjekket for ligaen for alle — samme strenge «vores»-test som serverens
+// erVoresAlleLiga: et MANGLENDE felt er ikke null.
+describe('alleLigaForudtjek', () => {
+  const d = (path, data) => ({ ref: { path }, data: () => data });
+  it('vores, konflikt og ikke-relevant', () => {
+    const r = alleLigaForudtjek([
+      d('games/a/leagues/alle', { ownerUid: null, code: null }),
+      d('games/b/leagues/alle', { ownerUid: 'x', code: 'K' }),
+      d('games/c/leagues/alle', { ownerUid: null }),
+      d('games/d/leagues/alle', { ownerUid: null, code: '' }),
+      d('games/e/leagues/L1', { ownerUid: null, code: null }),
+      d('leagues/alle', { ownerUid: 'x' }),
+      d('games/f/leagues/alle/messages/m', {}),
+    ]);
+    expect(r.vores).toEqual(['games/a/leagues/alle']);
+    expect(r.konflikt).toEqual([
+      { sti: 'games/b/leagues/alle', ejer: 'x' }, { sti: 'games/c/leagues/alle', ejer: '?' }, { sti: 'games/d/leagues/alle', ejer: '?' },
+    ]);
+    expect(erAlleLigaSti('games/x/leagues/alle')).toBe(true);
+    expect(erAlleLigaSti('games/x/leagues/allex')).toBe(false);
+  });
+});
+

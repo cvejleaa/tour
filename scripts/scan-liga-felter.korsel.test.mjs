@@ -121,6 +121,8 @@ describe('scan-liga-felter.mjs — selve scriptet, kørt i en rigtig node-proces
     expect(k.linjer).toEqual([
       'leagues (top-niveau): 1 dokumenter, 0 er frosset',
       'games/*/leagues: 1 dokumenter, 0 er frosset',
+      // Forudtjekket for ligaen for alle — samme læsning, ingen ny (mængden nedenfor er uændret).
+      'games/*/leagues/alle: 0 er ligaen for alle, 0 er en konflikt',
       'games/*/leagues/*/questions: 1 dokumenter, 0 er forgiftede',
       'games/*/leagues/*/questionAnswers: 1 dokumenter, 0 er forgiftede',
       'games/*/leagues/*/messages: 2 dokumenter, 0 er forgiftede',
@@ -168,6 +170,29 @@ describe('scan-liga-felter.mjs — selve scriptet, kørt i en rigtig node-proces
     expect(k.fund).toHaveLength(1);
     expect(k.fund[0].slice(0, forventetFund.length)).toBe(forventetFund);
     for (const linje of optaelling) expect(k.linjer).toContain(linje);
+  });
+
+  // FORUDTJEK for ligaen for alle: vores (ownerUid OG code præcis null) er sund;
+  // et fremmed dokument under id'et — eller et med manglende felter — er en
+  // konflikt → exit 2 med sti og ejer. Top-niveau `leagues/alle` (Tour) og en
+  // liga, der blot HEDDER «Alle i spillet», er ikke med.
+  it('ligaen for alle: vores er sund, et fremmed dokument under id\'et er en konflikt (exit 2)', () => {
+    const vores = dok('games/g1/leagues/alle', { name: 'Alle i spillet', ownerUid: null, code: null, memberUids: ['u1'] });
+    const sund = koer({ fixture: fixture({
+      top: [SUND.topLiga, dok('leagues/alle', { name: 'Tour', ownerUid: 'o', code: 'X' })],
+      spil: [SUND.spilLiga, vores, dok('games/g1/leagues/Lx', { name: 'Alle i spillet', ownerUid: 'o', code: 'Y' })],
+    }) });
+    expect(sund.kode).toBe(0);
+    expect(sund.linjer).toContain('games/*/leagues/alle: 1 er ligaen for alle, 0 er en konflikt');
+    const k = koer({ fixture: fixture({
+      spil: [SUND.spilLiga, vores,
+        dok('games/g2/leagues/alle', { name: 'Kaprerne', ownerUid: 'kaper', code: 'KAP123' }),
+        dok('games/g3/leagues/alle', { name: 'Alle i spillet', memberUids: [] })],
+    }) });
+    expect(k.stderr).toBe('');
+    expect(k.kode).toBe(2);
+    expect(k.fund.map((l) => l.split('  → ')[0])).toEqual(['  games/g2/leagues/alle  ejer=kaper', '  games/g3/leagues/alle  ejer=?']);
+    expect(k.linjer).toContain('games/*/leagues/alle: 1 er ligaen for alle, 2 er en konflikt');
   });
 
   it('ejer i fundlinjen: ownerUid, ellers createdBy (spørgsmål), ellers uid (svar, besked), ellers «?»', () => {

@@ -260,6 +260,21 @@ describe('HelpPage (platform) — profil og navn pr. spil', () => {
   });
 });
 
+// LIGAEN FOR ALLE: siden siger, at den findes i hvert spil, at man kommer med
+// automatisk og kan forlade den — og at dens væg kun er bottens (D2/D3).
+describe('HelpPage (platform) — ligaen for alle', () => {
+  beforeEach(() => { mockUse.mockReset(); });
+  it('nævner ligaen, automatikken og vejen ud og ind — og bot-væggen', () => {
+    const { container } = renderMed([SL], []);
+    expect(screen.getByTestId('hjaelp-alle-liga-platform').textContent.replace(/\s+/g, ' ')).toBe(
+      ' I hvert spil er der desuden ligaen «Alle i spillet», som du kommer med i automatisk, når du tilmelder dig. Du kan forlade den — og melde dig ind igen — under spillets 👥 Ligaer.',
+    );
+    const t = container.textContent.replace(/\s+/g, ' ');
+    expect(t).toContain('Væggen i «Alle i spillet» er Runde-Bottens — dér skriver kun botten, og den giver ingen adgang til beskeder.');
+    expect(t).not.toMatch(/ingen kan se/i);
+  });
+});
+
 // PL-FORÅRET: spillets EGEN post i scripts/games.mjs (afsløret, så den står
 // på siden). Blurben er forårets — fortsættelsen, alle starter på 0, Elo
 // fortsætter — og efterårets blurb står ikke ved det.

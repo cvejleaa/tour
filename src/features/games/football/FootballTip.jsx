@@ -14,7 +14,11 @@ import MatchElo from './MatchElo';
 import { eloFormByTeam } from './eloHistory';
 import { playerBank } from '../GameLayout';
 import { useVisibleGameStandings } from '../useVisibleGameStandings';
-import { rankDelta, ligaRanking } from '../gameStandings';
+import {
+  alleLigaFor, enesteLiga as enesteLigaFor, vennekredsLigaer, vennekredsRaekker,
+} from '../ligaFelt';
+import { harAlleLiga } from '../../../lib/alleLiga';
+import { rankDelta, ligaRanking, leagueMateUids } from '../gameStandings';
 import { rundePile } from '../rundePoint';
 import { rundensVildeste } from './xgRunde';
 import { ligaPointFor, harRundeVektor, vektorStemmer } from '../../../lib/ligaPoint';
@@ -558,13 +562,33 @@ export default function FootballTip({ game, me, matches }) {
   // selv, må ikke afgøre ens skala — `ligaRanking` ville filtrere én væk, og
   // blokken forsvandt i stedet for at vise spillets tal. Rettet ét sted og
   // glemt i søsteren er præcis den drift, spejlfils-reglen findes imod.
-  const enesteLiga = leagues.length === 1
-    && (leagues[0]?.memberUids || []).includes(me?.uid)
-    ? leagues[0]
-    : null;
+  //
+  // LIGAEN FOR ALLE ER EN EKSTRA LINJE, IKKE EN ERSTATNING (ligaFelt.js — QC +
+  // Spilfører). «Eneste liga» og «samlet» regnes af VENNEKREDSEN (de private
+  // ligaer): ellers blev «nr. 2 af 6» til «nr. 41 af 80» for alle med én
+  // privat liga, rivalen over blev en fremmed, og delingsteksten sendte
+  // fremmede navne ud i chatten. Hele feltet står i stedet på sin egen linje
+  // (feltRow nedenfor) — samme regel som Stillingens standardvisning.
+  const enesteLiga = enesteLigaFor(leagues, me?.uid);
+  const alleLiga = alleLigaFor(leagues, me?.uid);
   const ligaSkala = enesteLiga
     ? ligaRanking(standings, enesteLiga, ligaPointFor(game), harRundeVektor, vektorStemmer)
-    : standings;
+    : vennekredsRaekker(standings, leagues, me?.uid);
+  // Hele feltet som ekstra linje — kun når vennekredsen er noget ANDET end
+  // ligaen for alle (har man kun den, ER hovedlinjen hele feltet).
+  const visHeleFeltet = !!alleLiga && vennekredsLigaer(leagues).some((l) => l.id !== alleLiga.id);
+  const feltRaekker = visHeleFeltet
+    ? ligaRanking(standings, alleLiga, ligaPointFor(game), harRundeVektor, vektorStemmer).filter((r) => r.klar !== false)
+    : [];
+  const feltRow = feltRaekker.find((r) => r.uid === me?.uid) || null;
+  // Hovedlinjens kreds får et navn, når hele feltet står under den — ellers
+  // kan «nr. 2 af 6» og «nr. 11 af 48» ikke skelnes.
+  const kredsNavn = !feltRow ? '' : (enesteLiga ? ` i ${enesteLiga.name || 'ligaen'}` : ' i dine ligaer');
+  // Kampkortets tips: med ligaen for alle er kolonnen hele feltet — vennerne
+  // (de egne ligaers medlemmer) sorteres først (LeagueBets.sorterHvem).
+  const vennerUids = alleLiga
+    ? leagueMateUids(vennekredsLigaer(leagues).filter((l) => l.id !== alleLiga.id), me?.uid)
+    : null;
   // En spiller uden brugbar runde-vektor kan ikke rangeres. Uden filteret
   // stod han med 0 point nederst og talte med i "af N" — et felt, han ikke er
   // placeret i. Er det ÉN SELV, forsvinder blokken (`myRow` bliver undefined),
@@ -610,7 +634,8 @@ export default function FootballTip({ game, me, matches }) {
     // 🔗 og ikke ⚡: ⚡ er Chancen overalt i appen (PointOpdeling siger det
     // eksplicit), og delingsteksten stod med begge betydninger på samme linje.
     if (roundBonus > 0) parts.push(`combi +${fmtDec(roundBonus)} 🔗`);
-    if (myRow) parts.push(`nr. ${myRow.rank} af ${raekker.length}`);
+    if (myRow) parts.push(`nr. ${myRow.rank} af ${raekker.length}${kredsNavn}`);
+    if (myRow && feltRow) parts.push(`nr. ${feltRow.rank} af ${feltRaekker.length} i hele spillet`);
     if (overtook.length) parts.push(`overhalede ${overtook.slice(0, 2).join(', ')} 🎉`);
     return `${parts.join(' · ')}\ntip.vejleaa.dk`;
   }
@@ -752,7 +777,7 @@ export default function FootballTip({ game, me, matches }) {
           {myRow && (
             <div className="facit__pos">
               <div className="facit__rank">
-                Du er nr. <strong>{myRow.rank}</strong> af {raekker.length}
+                Du er nr. <strong>{myRow.rank}</strong> af {raekker.length}{kredsNavn}
                 {myDelta != null && myDelta !== 0 && (
                   <span className={myDelta > 0 ? 'facit__up' : 'facit__down'}>
                     {' '}{myDelta > 0 ? `▲${myDelta}` : `▼${-myDelta}`}
@@ -760,6 +785,11 @@ export default function FootballTip({ game, me, matches }) {
                 )}
                 <span className="facit__total"> · {fmtPoints(myRow.totalPoints)} point</span>
               </div>
+              {feltRow && (
+                <div className="facit__felt" data-testid="facit-hele-feltet">
+                  Nr. <strong>{feltRow.rank}</strong> af {feltRaekker.length} i hele spillet
+                </div>
+              )}
               {(overtook.length > 0 || overtakenBy.length > 0) && (
                 <div className="facit__moves">
                   {overtook.length > 0 && (
@@ -1353,6 +1383,8 @@ export default function FootballTip({ game, me, matches }) {
                 leagueIds={me?.leagueIds || []}
                 onHentet={rulIgen}
                 navne={navneIStillingen}
+                venner={vennerUids}
+                alleLigaMulig={harAlleLiga(game)}
               />
             )}
           </div>

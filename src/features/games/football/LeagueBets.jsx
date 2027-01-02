@@ -85,10 +85,25 @@ export function samletListe(bets, myBet, myUid) {
   return { andre, alle: [...mig, ...andre] };
 }
 
-/** «Dig» øverst, derefter navnene i dansk alfabetisk orden. */
-function migFoerst(a, b) {
-  if (a.erMig !== b.erMig) return a.erMig ? -1 : 1;
-  return String(a.name).localeCompare(String(b.name), 'da');
+/**
+ * «Dig» øverst, så VENNERNE (dem fra mine egne ligaer — kun når ligaen for
+ * alle er med, se `venner`), derefter navnene i dansk alfabetisk orden.
+ *
+ * Med ligaen for alle er kolonnen hele feltet, og uden denne orden druknede
+ * vennerne bag «+N flere» blandt folk, man ikke kender (Spilfører). Det er
+ * kun rækkefølgen — hvem der står i kolonnen, er uændret.
+ * @param {Set<string>|null} venner
+ */
+export function sorterHvem(venner) {
+  return (a, b) => {
+    if (a.erMig !== b.erMig) return a.erMig ? -1 : 1;
+    if (venner) {
+      const av = venner.has(a.uid);
+      const bv = venner.has(b.uid);
+      if (av !== bv) return av ? -1 : 1;
+    }
+    return String(a.name).localeCompare(String(b.name), 'da');
+  };
 }
 
 /**
@@ -159,8 +174,14 @@ function HvemKolonne({ udfald, rows, facit }) {
  *   er vokset) — FootballTip bruger det til at rulle ?kamp=-kortet ind igen
  * @param {Record<string,string>} [o.navne] – uid → navnet I SPILLET, fra
  *   stillingen. Uden det vises det fælles navn (fallback i hooken).
+ * @param {Set<string>|null} [o.venner] – uid'erne fra mine EGNE ligaer, når
+ *   ligaen for alle også er med (FootballTip) — de sorteres først.
+ * @param {boolean} [o.alleLigaMulig] – har spillet en liga for alle
+ *   (harAlleLiga)? Så peger tom-tilstanden på den.
  */
-export default function LeagueBets({ gameId, match, myUid, myBet, leagueIds, onHentet, navne }) {
+export default function LeagueBets({
+  gameId, match, myUid, myBet, leagueIds, onHentet, navne, venner = null, alleLigaMulig = false,
+}) {
   const harLiga = Boolean(leagueIds?.length);
   const { bets, loading, error } = useMatchLeagueBets(gameId, match?.id, leagueIds, harLiga, navne);
 
@@ -176,10 +197,20 @@ export default function LeagueBets({ gameId, match, myUid, myBet, leagueIds, onH
 
   // Er man ikke i nogen liga, er der ingen at sammenligne med — og reglen ville
   // afvise forespørgslen. Sig hvorfor i stedet for at vise en tom liste.
+  // Med ligaen for alle er der altid en vej ind — teksten peger på den, ellers
+  // var kortet en blindgyde for den, der har forladt den (QC).
   if (!harLiga) {
     return (
       <p className="hvem-blok" style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: 'var(--c-muted)' }}>
-        <GameTabLink fane="ligaer">Bliv med i en liga</GameTabLink> for at se, hvad de andre tippede.
+        {alleLigaMulig ? (
+          <>
+            <GameTabLink fane="ligaer">Meld dig ind i «Alle i spillet»</GameTabLink> for at se, hvad de andre tippede.
+          </>
+        ) : (
+          <>
+            <GameTabLink fane="ligaer">Bliv med i en liga</GameTabLink> for at se, hvad de andre tippede.
+          </>
+        )}
       </p>
     );
   }
@@ -190,7 +221,7 @@ export default function LeagueBets({ gameId, match, myUid, myBet, leagueIds, onH
   const ensomLinje = ensomRetLinje(alle, facit, myUid);
   const kolonner = OUTCOMES.map((o) => ({
     udfald: o,
-    rows: alle.filter((b) => b.pick === o).sort(migFoerst),
+    rows: alle.filter((b) => b.pick === o).sort(sorterHvem(venner)),
   }));
   const klar = !loading && !error;
 

@@ -77,7 +77,9 @@ paritetstest, der sammenligner de to udgaver.
    viser kun spillere, man deler liga med. Feltet skrives kun af serveren
    (`syncPlayerLeagues`-triggeren). Driver det fra ligaernes `memberUids`,
    bliver stillingen tom; så kør backfill-workflowet, se
-   [docs/drift.md](docs/drift.md).
+   [docs/drift.md](docs/drift.md). Hvert spil har desuden ligaen for alle
+   (`games/{g}/leagues/alle`, «Alle i spillet»). Man meldes ind ved
+   tilmelding og kan forlade den. Se *Ligaen for alle* i drift.md.
 
 ## Dokumentation
 - [Arkitektur & datamodel](docs/architecture.md)

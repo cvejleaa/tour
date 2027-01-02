@@ -26,7 +26,11 @@ vi.mock('../games/useGames', () => ({
 }));
 vi.mock('../games/useGameLeagues', () => ({
   useGameLeagues: (gameId) => ({
-    leagues: gameId ? [{ id: 'bl', name: 'Buddy ligaen', code: '4GGR99', status: 'approved' }] : [],
+    leagues: gameId ? [
+      { id: 'bl', name: 'Buddy ligaen', code: '4GGR99', status: 'approved' },
+      // Ligaen for alle: ingen kode — må aldrig kunne vælges som invitation.
+      { id: 'alle', name: 'Alle i spillet', code: null, ownerUid: null },
+    ] : [],
     loading: false, error: null,
   }),
 }));
@@ -54,6 +58,15 @@ describe('BroadcastTab (platform) — invitationen følger spillet', () => {
     expect(arg.joinLink).toContain('spil=pl2627-efteraar');
     expect(arg.joinLink).toContain('kode=4GGR99');
     expect(arg.leagueName).toBe('Buddy ligaen');
+  });
+
+  it('ligaen for alle (code:null) står IKKE i liga-vælgeren — kun ligaer med en kode kan være en invitation', () => {
+    render(<BroadcastTab />);
+    fireEvent.click(screen.getByTestId('broadcast-template'));
+    fireEvent.change(screen.getByTestId('broadcast-game'), { target: { value: 'pl2627-efteraar' } });
+    const valg = [...screen.getByTestId('broadcast-league').querySelectorAll('option')].map((o) => o.value);
+    expect(valg).toEqual(['', 'bl']);
+    expect(screen.getByTestId('broadcast-league').textContent).not.toMatch(/Alle i spillet|kode: null/);
   });
 });
 

@@ -94,6 +94,11 @@ const ALARM_TYPER = {
   // spilleren ser en tom Ligaer-fane og kan oprette dubletter. Én alarm pr.
   // spiller (kampId = uid); lukkes af knappens våde kørsel uden fejl.
   ligaKopi: { titel: 'En ny spiller kom ikke med i sine ligaer', hast: 'idag' },
+  // Ligaen for alle (gameLeagues.alleLigaVedTilmeldingCore): en ny spiller kom
+  // ikke med i spillets «Alle i spillet». «I dag»: ingen point går tabt, men
+  // spilleren ser en tom stilling. Én alarm pr. spiller (kampId = uid); lukkes
+  // af knappen «👥 Meld alle ind»s våde kørsel uden fejl.
+  alleLiga: { titel: 'En ny spiller kom ikke med i «Alle i spillet»', hast: 'idag' },
   test: { titel: 'Test-alarm', hast: 'test' },
 };
 function alarmTitel(type) { return ALARM_TYPER[type]?.titel || String(type || 'Alarm'); }

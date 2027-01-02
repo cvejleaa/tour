@@ -292,7 +292,34 @@ ligaens navn og tryk **Lav quizzen**.
 
 ## Liga-medlemmer (platformen)
 
-Meld en spiller ind i eller ud af en privat liga i et spil. Vælg først spillet.
+Meld en spiller ind i eller ud af en liga i et spil, både de private og
+«Alle i spillet». Vælg først spillet.
+
+### 👥 Alle i spillet (hvert spil)
+
+Hvert spil har ligaen **«Alle i spillet»**. Nye deltagere meldes ind af sig
+selv, når de tilmelder sig. Kortet **👥 Alle i spillet** står øverst for
+ethvert spil:
+
+- **👥 Meld alle ind — vis hvad der sker** er en tør-kørsel og skriver intet.
+  Den viser navnene på dem, der meldes ind, og dem, der springes over, fordi
+  de selv har forladt ligaen (eller er afvist).
+- **Meld N spillere ind** er en produktionsskrivning. Bekræftelsen siger, at
+  de nye medlemmer kan se hele feltets point og startede tips (hele spillets
+  historik, begge veje), og at der ikke sendes mails. **Skriv til spillets
+  deltagere under 📣 Send mail først**, hvis de ikke har fået det at vide.
+- Står der en alarm **«En ny spiller kom ikke med i «Alle i spillet»»** i 🩺
+  Driftstatus, så tryk her. Mangler der ingen, hedder knappen **Luk N
+  alarmer — ingen mangler**.
+- Er spillet afsluttet, eller står der et fremmed dokument under ligaens id
+  (konflikt), er der ingen skriv-knap. Beskeden siger hvorfor.
+- **«Meld ud» af «Alle i spillet» er ikke en udelukkelse.** Spilleren kan
+  selv melde sig ind igen med knappen på Ligaer-fanen. Den automatiske
+  indmelding og «👥 Meld alle ind» melder ham ikke ind igen.
+- Ligaen har ingen ejer og ingen kode. Den kan hverken slettes eller
+  omdøbes, og dens væg er Runde-Bottens alene.
+
+Se også [drift.md — Ligaen for alle](drift.md#ligaen-for-alle-alle-i-spillet).
 
 **Læs dette, før du melder nogen IND.** En tilmelding afslører **hele spillets
 tip-historik begge veje** — ikke kun kommende kampe. Den, du melder ind, kan se

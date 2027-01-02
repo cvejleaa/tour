@@ -22,6 +22,10 @@ import { useKlubFarver } from './football/useKlubFarver';
 import { relativeTime } from '../../lib/daDate';
 import { rundeOrd, rundeNavneord, puljeTippetFoer } from '../../lib/faser';
 import { ligaKopiTomTekst } from './ligaKopiTekst';
+import { erAlleLiga } from '../../lib/alleLiga';
+import { alleLigaFor } from './ligaFelt';
+import { alleLigaKortTekst, alleLigaForladTekst, alleLigaTomTekst } from './alleLigaTekst';
+import AlleLigaKnap from './AlleLigaKnap';
 import {
   createLeague, joinLeagueByCode, leaveLeague, renameLeague, deleteLeague,
   setLeagueStartRound,
@@ -61,8 +65,12 @@ function LeagueTable({ rows, meUid, klubFarver }) {
   );
 }
 
-/** Liga-væg: seneste beskeder + skrivefelt. */
-function LeagueWall({ gameId, leagueId, meUid, byUid, klubFarver, navneKlar }) {
+/**
+ * Liga-væg: seneste beskeder + skrivefelt. `kunBotten` (ligaen for alle — D2):
+ * intet skrivefelt, for reglen afviser spillernes opslag dér (ingen ejer,
+ * ingen moderator); Runde-Bottens opslag står som altid.
+ */
+function LeagueWall({ gameId, leagueId, meUid, byUid, klubFarver, navneKlar, kunBotten = false }) {
   const { messages, loading } = useLeagueMessages(gameId, leagueId);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,18 +90,26 @@ function LeagueWall({ gameId, leagueId, meUid, byUid, klubFarver, navneKlar }) {
   return (
     <div className="wall">
       <div className="wall__title">💬 Liga-væg</div>
-      <form className="wall__form" onSubmit={send}>
-        <input
-          type="text" value={text} maxLength={LEAGUE_MSG_MAX} placeholder="Skriv til ligaen…"
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button className="btn btn--sm" type="submit" disabled={busy || !text.trim()}>Send</button>
-      </form>
+      {kunBotten ? (
+        <p data-testid="vaeg-kun-botten" style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.3rem 0 0' }}>
+          Her skriver kun Runde-Botten. Vil du skrive til nogen, så gør det i en af dine egne ligaer.
+        </p>
+      ) : (
+        <form className="wall__form" onSubmit={send}>
+          <input
+            type="text" value={text} maxLength={LEAGUE_MSG_MAX} placeholder="Skriv til ligaen…"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button className="btn btn--sm" type="submit" disabled={busy || !text.trim()}>Send</button>
+        </form>
+      )}
       {err && <p className="badge badge--red" style={{ marginTop: '0.4rem' }}>{err}</p>}
       {loading ? (
         <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.5rem 0 0' }}>Indlæser…</p>
       ) : messages.length === 0 ? (
-        <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.5rem 0 0' }}>Ingen beskeder endnu — vær den første.</p>
+        <p style={{ color: 'var(--c-muted)', fontSize: '0.85rem', margin: '0.5rem 0 0' }}>
+          {kunBotten ? 'Ingen beskeder endnu.' : 'Ingen beskeder endnu — vær den første.'}
+        </p>
       ) : (
         <ul className="wall__list">
           {messages.map((m) => {
@@ -150,6 +166,10 @@ function LeagueCard({ league, standings, byUid, meUid, gameId, game, forvalgt, k
   const [nameDraft, setNameDraft] = useState(league.name);
   const [err, setErr] = useState('');
   const isOwner = league.ownerUid === meUid;
+  // LIGAEN FOR ALLE (id'et — aldrig navnet; en privat liga kan hedde det
+  // samme): ingen ejer, ingen kode, ingen liga-spørgsmål, væggen er bottens.
+  const erAlle = erAlleLiga(league.id);
+  const harKode = typeof league.code === 'string' && league.code !== '';
 
   // Liga-spørgsmål (kun når kortet er åbent — null skipper lytterne).
   const { questions, answersByQid } = useLeagueQuestions(gameId, open ? league.id : null);
@@ -185,7 +205,7 @@ function LeagueCard({ league, standings, byUid, meUid, gameId, game, forvalgt, k
   }
 
   async function handleLeave() {
-    if (!window.confirm(`Forlad "${league.name}"?`)) return;
+    if (!window.confirm(erAlle ? alleLigaForladTekst() : `Forlad "${league.name}"?`)) return;
     setBusy(true);
     const res = await leaveLeague({ uid: meUid, gameId, leagueId: league.id });
     if (!res.ok) setErr(res.error);
@@ -218,6 +238,7 @@ function LeagueCard({ league, standings, byUid, meUid, gameId, game, forvalgt, k
           <span style={{ fontWeight: 600 }}>
             {league.name || 'Liga uden navn'}
             <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}> · {league.memberUids?.length ?? 0} medlemmer</span>
+            {erAlle && <span className="badge badge--muted" data-testid="alle-liga-maerke" style={{ marginLeft: '0.4rem' }}>hele feltet</span>}
           </span>
         )}
         <button className="btn btn--ghost btn--sm" onClick={() => setOpen((v) => !v)}>
@@ -229,13 +250,22 @@ function LeagueCard({ league, standings, byUid, meUid, gameId, game, forvalgt, k
 
       {open && (
         <>
+          {erAlle && (
+            <p data-testid="alle-liga-kort" style={{ fontSize: '0.85rem', color: 'var(--c-muted)', margin: '0.5rem 0 0' }}>
+              {alleLigaKortTekst()}
+            </p>
+          )}
           <LeagueTable rows={rows} meUid={meUid} klubFarver={klubFarver} />
 
           <div className="flex items-center justify-between" style={{ gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--c-muted)' }}>
-              Invitationskode: <strong style={{ letterSpacing: '1px', color: 'var(--c-text, inherit)' }}>{league.code}</strong>
-              {isOwner && ' (del den med vennerne)'}
-            </span>
+            {/* Ingen kode, ingen række: ligaen for alle har code:null, og
+                «Invitationskode: » uden kode lignede en fejl. */}
+            {harKode && (
+              <span style={{ fontSize: '0.85rem', color: 'var(--c-muted)' }}>
+                Invitationskode: <strong style={{ letterSpacing: '1px', color: 'var(--c-text, inherit)' }}>{league.code}</strong>
+                {isOwner && ' (del den med vennerne)'}
+              </span>
+            )}
             {/* STARTRUNDEN SKAL STÅ PÅ KORTET, IKKE KUN I EN DIALOG. En liga,
                 der tæller fra runde 20, viser andre tal end spillet — står det
                 ikke her, ligner ligaens stilling en fejl. Og puljereglen skal
@@ -296,14 +326,18 @@ function LeagueCard({ league, standings, byUid, meUid, gameId, game, forvalgt, k
             </span>
           </div>
 
-          <LeagueQuestions
-            gameId={gameId} game={game} leagueId={league.id} meUid={meUid} isOwner={isOwner}
-            questions={questions} answersByQid={answersByQid} byUid={byUid}
-          />
+          {/* Ingen ejer ⇒ ingen kan oprette spørgsmål (firestore.rules) —
+              en tom spørgsmålsboks ville love noget, der aldrig kommer. */}
+          {!erAlle && (
+            <LeagueQuestions
+              gameId={gameId} game={game} leagueId={league.id} meUid={meUid} isOwner={isOwner}
+              questions={questions} answersByQid={answersByQid} byUid={byUid}
+            />
+          )}
 
           <LeagueWall
             gameId={gameId} leagueId={league.id} meUid={meUid} byUid={byUid}
-            klubFarver={klubFarver} navneKlar={navneKlar}
+            klubFarver={klubFarver} navneKlar={navneKlar} kunBotten={erAlle}
           />
         </>
       )}
@@ -352,10 +386,21 @@ export default function GameLeagues({ gameId, game = null }) {
     setBusy(false);
   }
 
+  // Ikke med i ligaen for alle (forladt den, vendt tilbage til spillet, eller
+  // endnu ikke meldt ind)? Så står vejen ind øverst — med evnen (harAlleLiga
+  // i alleLigaTomTekst), samme gate som serveren.
+  const alleTom = !loading && !error && !alleLigaFor(leagues, meUid) ? alleLigaTomTekst(game) : null;
+
   return (
     <div>
       {msg && <p className="badge mb-2" style={{ display: 'block' }}>{msg}</p>}
       {err && <p className="badge badge--red mb-2">{err}</p>}
+      {alleTom && (
+        <div className="card mb-2" data-testid="alle-liga-tom">
+          <p style={{ margin: '0 0 0.5rem' }}>{alleTom}</p>
+          <AlleLigaKnap gameId={gameId} />
+        </div>
+      )}
 
       {loading ? (
         <div className="spinner" role="status" aria-label="Indlæser" />

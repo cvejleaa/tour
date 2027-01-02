@@ -24,6 +24,18 @@ PR-teksten, ikke her.
   læse-afgrænsning, forkert som RANGLISTE. Ved nul/én liga: enten "spring
   over" eller "bliv med i en liga" — en etrækkers rangliste er ingen af
   delene.
+- **En gruppe, ALLE er med i (liga for alle), ændrer UNIONEN, ikke bare
+  listen.** Hver flade, der regner på «mine ligaer samlet» eller på «eneste
+  liga» (Stillingens default + enesteLiga-skala, Tip-fanens placering og
+  delingstekst «nr. X af N», hvem-tippede-hvad, «kun X så det komme»), skifter
+  tavst fra venner til hele feltet for alle med ÉN privat liga. Tæl union- og
+  `leagues.length === 1`-forbrugerne, ikke liga-forbrugerne, og få valget
+  (medtag/udelad i unionen) besluttet før koden skrives.
+- **Et løfte på tilmeldings-kortet dækker kun de NYE.** De bagfyldte har aldrig
+  set det: giv dem besked (deltagerne i ÉT spil er den rigtige modtagerkreds,
+  ikke «alle»), og lad kortet sige hvorfor man er med, og hvordan man kommer ud
+  og ind igen. Uden kode kan man ikke komme ind igen: «som enhver liga» kræver
+  en vej tilbage.
 - **En ny udfoldning skal måles mod at kunne læses højt, ikke mod
   bekvemmelighed.** Det interessante skal stå over listen som én sætning;
   fold kun det, ingen leder efter.

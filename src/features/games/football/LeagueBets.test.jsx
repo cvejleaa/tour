@@ -20,7 +20,7 @@ vi.mock('./useMatchLeagueBets', () => ({
 }));
 
 import LeagueBets, {
-  ensomRetLinje, ENSOM_MINIMUM, MAKS_VIST, samletListe, bindEmoji, synligeNavne,
+  ensomRetLinje, ENSOM_MINIMUM, MAKS_VIST, samletListe, bindEmoji, synligeNavne, sorterHvem,
 } from './LeagueBets';
 
 const MATCH = { id: 'm1', home: 'VIB', away: 'ODE', result: null };
@@ -418,5 +418,38 @@ describe('ensomRetLinje — gulvet', () => {
     ];
     // Fire rækker, men kun tre valg — grundlaget skal være 3, ikke 4.
     expect(ensomRetLinje(rodet, '1', 'x')).toBe('Kun Anne så det komme — 1 af 3 ramte.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE (QC + Spilfører D6): med hele feltet i panelet må vennerne
+// ikke drukne alfabetisk blandt fremmede — mig først, så vennekredsen, så
+// resten. Og den, der har forladt ligaen, skal have vejen ind igen.
+// ---------------------------------------------------------------------------
+describe('LeagueBets — ligaen for alle', () => {
+  it('sorterHvem: mig, så vennerne, så resten — hver gruppe alfabetisk; uden venner som før', () => {
+    const r = [
+      { uid: 'z', name: 'Zara', erMig: false },
+      { uid: 'a', name: 'Dorte', erMig: false },
+      { uid: 'v2', name: 'Vibe', erMig: false },
+      { uid: 'me', name: 'Mig', erMig: true },
+      { uid: 'v1', name: 'Bent', erMig: false },
+    ];
+    expect([...r].sort(sorterHvem(new Set(['v1', 'v2']))).map((x) => x.name)).toEqual(['Mig', 'Bent', 'Vibe', 'Dorte', 'Zara']);
+    expect([...r].sort(sorterHvem(null)).map((x) => x.name)).toEqual(['Mig', 'Bent', 'Dorte', 'Vibe', 'Zara']);
+  });
+
+  it('i kolonnen: vennen (Carl) står før de fremmede (Anne, Bo), selvom han sorterer sidst alfabetisk', () => {
+    svar([b('b1', 'u1', 'Anne', '1'), b('b2', 'u2', 'Bo', '1'), b('b3', 'u3', 'Carl', '1')]);
+    renderIt({ venner: new Set(['u3']) });
+    expect(linjer('1')).toEqual(['Carl', 'Anne', 'Bo']);
+  });
+
+  it('uden liga MED ligaen for alle: linket peger på den — og siger IKKE «Bliv med i en liga»', () => {
+    renderIt({ leagueIds: [], alleLigaMulig: true });
+    const link = screen.getByRole('link', { name: 'Meld dig ind i «Alle i spillet»' });
+    expect(link).toHaveAttribute('href', '/spil/sl?fane=ligaer');
+    expect(link.closest('.hvem-blok').textContent).toBe('Meld dig ind i «Alle i spillet» for at se, hvad de andre tippede.');
+    expect(screen.queryByText(/Bliv med i en liga/)).toBeNull();
   });
 });

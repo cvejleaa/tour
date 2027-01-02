@@ -94,7 +94,7 @@ export const COL = {
   GAME_PLAYERS: 'players', // sub-collection games/{gameId}/players/{uid}: deltagelse + per-spil-point
   GAME_MATCHES: 'matches', // games/{gameId}/matches/{matchId}: kampe/etaper i ét spil (Fase B)
   GAME_BETS: 'bets',       // games/{gameId}/bets/{uid_matchId}: tips i ét spil (Fase B)
-  GAME_LEAGUES: 'leagues', // games/{gameId}/leagues/{leagueId}: private mini-ligaer (medlemmer via invitationskode)
+  GAME_LEAGUES: 'leagues', // games/{gameId}/leagues/{leagueId}: private mini-ligaer (medlemmer via invitationskode) + ligaen for alle (id 'alle', lib/alleLiga.js)
   GAME_PULJE: 'puljeBets', // games/{gameId}/puljeBets/{uid}: pulje-tip (mesterskabs-/nedrykningsspil)
   GAME_LEAGUE_MSGS: 'messages', // games/{gameId}/leagues/{leagueId}/messages: liga-væg
   GAME_LEAGUE_QUESTIONS: 'questions', // games/{gameId}/leagues/{leagueId}/questions: liga-ejerens egne spørgsmål

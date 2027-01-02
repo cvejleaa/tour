@@ -317,3 +317,41 @@ describe('facit-blokken følger ligaens startrunde', () => {
     expect(screen.getByText(/· 47 point/)).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE PÅ FACIT-KORTET (QC + Spilfører D6). Med én privat liga +
+// `alle` er hovedlinjen den PRIVATE («nr. 1 af 2 i Kontoret»), og hele feltet
+// står på sin egen linje. Uden ligaFelt ville «eneste liga» være null (to
+// ligaer), og hovedlinjen blive «nr. 3 af 4» — hele feltet — uden navn.
+// ---------------------------------------------------------------------------
+describe('facit-kortet med ligaen for alle', () => {
+  const KONTORET = { id: 'kon', name: 'Kontoret', memberUids: ['me', 'c'] };
+  const ALLE = { id: 'alle', name: 'Alle i spillet', ownerUid: null, code: null, memberUids: ['a', 'b', 'me', 'c'] };
+
+  it('hovedlinjen er den private liga, med navn — hele feltet er en ekstra linje', () => {
+    const { container } = vis(UDEN_BEVAEGELSE, [KONTORET, ALLE]);
+    expect(container.querySelector('.facit__rank').textContent).toMatch(/^Du er nr\. 1 af 2 i Kontoret/);
+    expect(screen.getByTestId('facit-hele-feltet').textContent).toBe('Nr. 3 af 4 i hele spillet');
+  });
+
+  it('delingsteksten bærer begge — og ingen fremmede navne som rival', async () => {
+    const { shareText } = await import('../../../lib/share');
+    vis(UDEN_BEVAEGELSE, [KONTORET, ALLE]);
+    screen.getByRole('button', { name: /Del i chatten/ }).click();
+    const t = shareText.mock.calls.at(-1)[0];
+    expect(t).toContain('nr. 1 af 2 i Kontoret · nr. 3 af 4 i hele spillet');
+    expect(t).not.toMatch(/Anne|Bo/);
+  });
+
+  it('KUN `alle`: hovedlinjen ER hele feltet — ingen ekstra linje, intet kredsnavn', () => {
+    const { container } = vis(UDEN_BEVAEGELSE, [ALLE]);
+    expect(container.querySelector('.facit__rank').textContent).toMatch(/^Du er nr\. 3 af 4 ·/);
+    expect(screen.queryByTestId('facit-hele-feltet')).toBeNull();
+  });
+
+  it('uden ligaen for alle: som før — ingen ekstra linje, intet kredsnavn', () => {
+    const { container } = vis(UDEN_BEVAEGELSE, [KONTORET]);
+    expect(container.querySelector('.facit__rank').textContent).toMatch(/^Du er nr\. 1 af 2 ·/);
+    expect(screen.queryByTestId('facit-hele-feltet')).toBeNull();
+  });
+});
