@@ -211,6 +211,9 @@ PR-teksten, ikke her.
   hver sin container, REMOUNTES den (keys matcher kun søskende) — «Gemt ✓» og
   tør-kørselsplaner forsvinder. Kræv ét keyed array med overskriften som søskende.
   Og grep «samme liste som …»-påstande på andre flader: de lyver, når kilden får sektioner.
+  Bevaret state er ikke nok: en kvittering INDE i den flyttede række er uden for
+  skærmen (målt 390×750 i Chrome: flyt ned ⇒ scroll står stille, admin ser næste
+  spils knapper). Kræv scrollIntoView på kvitteringen eller en besked uden for rækken.
 - **En fast mailsætning om en modtagers liga skal være sand for den ALLEREDE
   kopierede liga** (ejerens egne er det fra gemmet), ikke kun den ventende.
 

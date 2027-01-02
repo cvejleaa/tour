@@ -118,6 +118,23 @@ describe('HelpPage (platform) — Spillene lige nu afledes af games-collectionen
     expect(pos('VM 2026')).toBeGreaterThan(pos('Premier League 2026/27 — efterår'));
   });
 
+  // Et AKTIVT eksternt spil står under «Andre spil» på 🎮 Spil — og dermed
+  // mellem mine og de åbne her. Uden dette fixture kunne `andre` fjernes helt
+  // fra listen (eller byttes med de åbne) med grøn suite (Test Manager-bør).
+  it('et aktivt eksternt spil står i listen — mellem mine og de åbne', () => {
+    const vmLive = { ...VM, status: 'live' };
+    const { container } = renderMed([vmLive, SL, PL], ['superliga2627']);
+    const t = container.textContent;
+    const pos = (navn) => {
+      const i = t.indexOf(navn);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    expect(pos('Superligaen 2026/27')).toBeLessThan(pos('VM 2026'));
+    expect(pos('VM 2026')).toBeLessThan(pos('Premier League 2026/27 — efterår'));
+    expect(screen.getByRole('link', { name: /åbn spillet/ }).getAttribute('href')).toBe('https://vm.vejleaa.dk');
+  });
+
   it('et SKJULT spil annonceres aldrig (samme synlighed som 🎮 Spil)', () => {
     const skjult = { id: 'hemmelig', name: 'Hemmeligt spil', emoji: '🤫', status: 'open', joinable: false, order: 9 };
     renderMed([SL, skjult], []);
