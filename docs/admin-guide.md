@@ -779,7 +779,8 @@ med `seedGames`.
 Under slutresultatet på kampkortet står **stillingen ved pausen**, og under
 kortet står **hvem der scorede** og **hvor mange der var på stadion**. De tal
 kommer fra en helt anden kilde end resultaterne og hentes, så snart facit er
-landet (minut-synken tager de netop afgjorte kampe; times-sweep'et samler op)
+landet (den synk, der henter facit — minut-synken eller times-sweep'et — henter
+også detaljerne i samme kørsel; times-sweep'et samler resten op)
 — derfor kan et kort i et par minutter have facit uden endnu at have detaljerne.
 
 **De kan ikke ændre point.** Synken har ikke lov til at røre facit, målene

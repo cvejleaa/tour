@@ -10,7 +10,8 @@
 // To veje deler ÉN kerne (meldStrandede), så teksten og lukningen ikke kan
 // drive fra hinanden:
 //   * synkede spil   — sweep'ets løkke i index.js, som før (samme kampliste,
-//                      samme fradrag af netop rettede kampe).
+//                      med de netop rettede kampe genlæst MED facit —
+//                      superligaSync.medFriskeKampe).
 //   * spil uden synk — facitVagtUdenSynk her, med sit eget Drift-kort
 //                      `facitvagt-{gameId}`, så en kørsel, der fejler, ikke
 //                      er tavs (postbudet gør røde og forsinkede kort til

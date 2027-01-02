@@ -31,7 +31,7 @@ const {
   syncResultsCore, syncStandingsCore, runScheduledSyncAll, syncKickoffsCore, kickoffSynkDrift, syncXgCore,
 
   tjekLivePuls,
-  allMatches, WINDOW_MS,
+  allMatches, medFriskeKampe, WINDOW_MS,
 } = require('./superligaSync');
 const { PROVIDERS, SYNCED_GAMES } = require('./syncProviders');
 const { fetchForSpil, sweepKvote, erKvoteFejl } = require('./kildeKvote');
@@ -656,9 +656,9 @@ exports.syncLiveMaal = onSchedule(
 // De to opgaver deler ét job, fordi de alligevel skal bruge samme fuldskanning.
 //
 // Pris: ÉT opslag af de 132 kampe pr. kørsel, 12 kørsler = ~1.600 læsninger i
-// døgnet — mod de ~5.300, den gamle kvartersynk brugte alene. Alarmen deler
-// opslaget med gen-synken og trækker de netop rettede kampe fra, i stedet for
-// at hente et friskt billede.
+// døgnet — mod de ~5.300, den gamle kvartersynk brugte alene. Alarmen, xG og
+// kampdetaljerne deler opslaget med gen-synken; kun de kampe, gen-synken
+// netop afgjorde, læses igen (medFriskeKampe — typisk nul læsninger).
 // timeoutSeconds SKAL stå her. Uden den kører sweep'et på gen2-defaulten 60 s,
 // og xG-trinnet alene kan bruge mere end det (30 kald à 10 s pr. spil). Rammer
 // jobbet sit loft, dør HELE løkken: spil nr. 2 får hverken facit-synk, tabel
@@ -719,17 +719,24 @@ exports.syncSuperligaSweep = onSchedule(
       // det første (røde) — kortet stod grønt på en fejlet kørsel.
       const st = statusSamler({ type: 'sweep', gameId: g.gameId });
       let alle = null;
-      let netopRettet = new Set();
       try {
-        // Ét opslag, to formål: både gen-synken og alarmen bygger på det.
+        // Ét opslag til hele kørslen: gen-synken, alarmen, xG og kampdetaljer.
         alle = await allMatches(db, opts);
         const {
           checked, updated, rettede, manuelleUenige,
         } = await syncResultsCore(db, FieldValue, { ...opts, only: alle });
-        netopRettet = new Set(rettede);
+        // Listen er hentet FØR facit. Alt herefter (strandede, xG, kamp-
+        // detaljer) skal se de kampe, sweep'et lige har afgjort, MED facit —
+        // ellers sprang xG og detaljer dem over i en time og meldte «alle
+        // færdige kampe har …». Den eneste tildeling efter facit; kaster ikke.
+        alle = await medFriskeKampe(db, g.gameId, alle, rettede);
         if (updated > 0) {
-          console.warn(`Sweep ${g.gameId}: ${updated} facit som minut-synken IKKE nåede — undersøg hvorfor.`);
-          st.advarsel(`${updated} facit, som minut-synken ikke nåede — undersøg hvorfor.`);
+          // Ikke nødvendigvis en fejl: slutter en kamp lige før sweep'et (:25),
+          // kan sweep'et komme få sekunder før minut-synken — eller kilden
+          // kan have svaret forskelligt på de to kald. Sweep'et har taget
+          // facit og detaljer; gentager linjen sig, er minut-synken syg.
+          console.warn(`Sweep ${g.gameId}: ${updated} facit som minut-synken IKKE nåede — undersøg hvorfor, hvis det gentager sig.`);
+          st.advarsel(`${updated} facit, som minut-synken ikke nåede — sweep'et har hentet dem. Enkeltstående lige efter slutfløjt kan det være et kapløb med kilden; står linjen i flere kørsler, så se minut-synkens kort.`);
         } else {
           console.log(`Sweep ${g.gameId}: ${checked} færdige kampe, intet manglede.`);
           st.ok(`${checked} færdige kampe, intet manglede.`, { checked, updated });
@@ -768,17 +775,15 @@ exports.syncSuperligaSweep = onSchedule(
       }
       // Alarmen: kampe der for længst er begyndt og stadig mangler facit. Uden
       // den ser "ingen kampe i gang" og "kampen bliver aldrig afregnet" ens ud
-      // i loggen. Bygger på listen ovenfor — den er hentet FØR gen-synken, så
-      // en kamp, sweep'et lige har reddet, ville ellers blive meldt strandet.
+      // i loggen. Bygger på listen ovenfor, hvor de kampe, sweep'et lige har
+      // reddet, er genlæst MED facit (medFriskeKampe) — de meldes ikke strandet.
       try {
         if (alle) {
-          // Kampene, sweep'et lige har reddet, er ikke strandede — de står bare
-          // stadig uden facit i listen fra før gen-synken.
           // Melding, tekst og auto-luk bor i facitVagt.meldStrandede — samme
           // kerne som spillene uden synk, så de to veje ikke kan drive fra
           // hinanden (og så de kan unit-testes; index.js kan ikke).
           const strandede = await meldStrandede(db, FieldValue, {
-            gameId: g.gameId, kampe: alle.filter((m) => !netopRettet.has(m.id)), harSynk: true,
+            gameId: g.gameId, kampe: alle, harSynk: true,
           });
           if (strandede.length > 0) {
             console.error(`${g.gameId}: kampe UDEN facit længe efter kickoff — point er ikke afregnet:`,

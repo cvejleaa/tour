@@ -99,6 +99,56 @@ async function allMatches(db, opts = {}) {
 }
 
 /**
+ * Kamplisten, som den ser ud EFTER et facit: de kampe, der netop fik facit
+ * (`rettede` fra syncResultsCore), læses igen og udskiftes i listen.
+ *
+ * Sweep'et henter `alle` FØR facit-trinnet, og syncResultsCore ændrer ikke
+ * listen. Alt, der læser den bagefter, så derfor en kamp, sweep'et SELV lige
+ * havde afgjort, som om den stadig var uden facit: xG og kampdetaljer sprang
+ * den over og skrev «alle færdige kampe har …», og strandede-alarmen skulle
+ * have et særskilt fradrag for ikke at melde den. Kampen ventede så en time
+ * på næste sweep uden målscorere, halvleg og xG (Brighton–United 2/1 2027:
+ * sweep'et vandt kapløbet med minut-synken og tog dermed begge de hurtige
+ * veje til detaljerne med sig).
+ *
+ * ÉN regel, ét sted: en kamp, der lige har fået facit, går kun videre til de
+ * næste trin med FRISKE data. Kan de ikke skaffes (læsningen fejler, eller
+ * dokumentet er væk), tages den ud af listen i denne kørsel og venter til
+ * næste sweep — hellere det end at give xG/detaljer/alarmen et billede, der
+ * vides at være forældet. Kaster aldrig: en fejl her må ikke koste tabel,
+ * alarm eller næste spil.
+ *
+ * Ingen fletning af de skrevne felter i hukommelsen: datasættet bærer
+ * sentinels (serverTimestamp, FieldValue.delete), og en fletning ville være en
+ * kopi af Firestores merge-regler. Mangler et mål i en sådan kopi, svarer
+ * detaljerAf 'uenig', og kampen går i syv døgns karantæne.
+ *
+ * Pris: én læsning pr. netop rettet kamp — typisk nul (samme array tilbage).
+ *
+ * @param {Array<{id:string, data:object}>} alle  listen fra allMatches
+ * @param {string[]} rettede  kamp-id'er, der netop fik facit
+ * @returns {Promise<Array<{id:string, data:object}>>}
+ */
+async function medFriskeKampe(db, gameId, alle, rettede) {
+  const ids = new Set(Array.isArray(rettede) ? rettede.filter(Boolean) : []);
+  if (!ids.size) return alle;
+  const friske = new Map();
+  try {
+    const col = db.collection('games').doc(gameId || GAME_ID).collection('matches');
+    for (const id of ids) {
+      const snap = await col.doc(id).get();
+      if (snap?.exists) friske.set(id, snap.data());
+    }
+  } catch (err) {
+    console.warn(`Kunne ikke genlæse netop afgjorte kampe i ${gameId} — de venter til næste sweep:`, err?.message || err);
+  }
+  return alle.flatMap((m) => {
+    if (!ids.has(m.id)) return [m];
+    return friske.has(m.id) ? [{ id: m.id, data: friske.get(m.id) }] : [];
+  });
+}
+
+/**
  * Kampe, der for længst er begyndt og STADIG mangler facit — dem vinduet har
  * sluppet. Ren funktion over en liste, så sweep'et kan nøjes med ÉT opslag
  * frem for at skanne de 132 kampe to gange.
@@ -306,9 +356,10 @@ async function syncResultsCore(db, FieldValue, opts = {}) {
     for (const { w, frisk } of kapret) meldManuel(w.id, frisk, w.e);
     for (const w of tilSkriv) if (!kapretIds.has(w.id)) rettede.push(w.id);
   }
-  // rettede: hvilke kampe der netop fik facit. Sweep'et bruger listen til at
-  // lade være med at melde dem strandet i samme åndedrag — så slipper det for
-  // at skanne alle 132 kampe en ekstra gang bare for at få et friskt billede.
+  // rettede: hvilke kampe der netop fik facit. Sweep'et genlæser netop dem
+  // (medFriskeKampe), så xG, kampdetaljer og strandede-alarmen ser facit i
+  // samme kørsel — uden at skanne alle 132 kampe en ekstra gang. Minut-synken
+  // henter deres målscorere (efterFacitDetaljer).
   // checked tæller KILDE-KAMPE, ikke events: Highlightly beskriver hver kamp
   // to gange (begge retninger, samme `kildeId`). SL/PL har intet kildeId, og
   // for dem er tallet events.length som før.
@@ -656,7 +707,8 @@ async function afregnVedKomplet(db, FieldValue, gameId, spil, rows, opts = {}) {
  * @param {number} nowMs
  * `rettede` er de kampe, der NETOP fik facit — minut-jobbet henter deres
  * målscorere allersidst (efterFacitDetaljer), så kortet ikke står med facit
- * og uden scorere i op til en time.
+ * og uden scorere til næste sweep. (Får sweep'et facit først, henter det selv
+ * detaljerne i samme kørsel — medFriskeKampe.)
  *
  * @returns {Promise<{pending:number, updated:number, live:object|null,
  *          standings:object|null, fejl:string|null, rettede:string[]}>}
@@ -1358,6 +1410,6 @@ module.exports = {
   skalMeldeLiveTavs, kampeMedLevendeStilling, erIGang, liveTavsBesked, tjekLivePuls, LIVE_STALE_MS,
   liveUrl, liveStatus, syncLiveCore, sammeMaal,
   standingsUrl, syncStandingsCore, afregnVedKomplet, runScheduledSync, runScheduledSyncAll,
-  syncKickoffsCore, kickoffSynkDrift, FORTID_MARGIN_MS, IKKE_TJEKKET_VINDUE_MS, strandedMatches, allMatches,
+  syncKickoffsCore, kickoffSynkDrift, FORTID_MARGIN_MS, IKKE_TJEKKET_VINDUE_MS, strandedMatches, allMatches, medFriskeKampe,
   syncXgCore, XG_LOFT, XG_BUDGET_MS,
 };
