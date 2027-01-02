@@ -31,6 +31,9 @@ PR-teksten, ikke her.
   tavst fra venner til hele feltet for alle med ÉN privat liga. Tæl union- og
   `leagues.length === 1`-forbrugerne, ikke liga-forbrugerne, og få valget
   (medtag/udelad i unionen) besluttet før koden skrives.
+  Grep også de GAMLE sætninger, der lover fortrolighed («hvem i dine ligaer
+  … de kan se dit», hjælpesiden), og tom-tekster, der nu modsiger
+  Ligaer-fanen (Beskeder) — de står uden for diffen.
 - **Et løfte på tilmeldings-kortet dækker kun de NYE.** De bagfyldte har aldrig
   set det: giv dem besked (deltagerne i ÉT spil er den rigtige modtagerkreds,
   ikke «alle»), og lad kortet sige hvorfor man er med, og hvordan man kommer ud

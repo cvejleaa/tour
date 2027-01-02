@@ -407,14 +407,14 @@
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
 
-- **Liga-opdaterings-grenene har ingen nøgle-hvidliste (BEKRÆFTET 45c21f0, 2027-01-02).** Forlad (b)
+- **[LUKKET i 3e44af3 — `affectedKeys().hasOnly(['memberUids'])` i (b) og (c); poc2.mjs mod den committede regelfil giver linje-for-linje samme 51 udfald som min beviste fixed.rules; klientens leaveLeague/meldMigInd skriver kun memberUids]** **Liga-opdaterings-grenene har ingen nøgle-hvidliste (BEKRÆFTET 45c21f0, 2027-01-02).** Forlad (b)
   og «liga for alle»-selv-indmelding (c) pinner kun ownerUid/code/name/startRound/memberUids/id —
   `createdAt` og VILKÅRLIGE nye felter går igennem (900 KB polstring tilladt). På `alle` kan enhver
   deltager gentage det (forlad/meld ind i løkke), ingen ejer rydder op, og alle N lyttere henter
   dokumentet ved hver ændring; tæt på 1 MiB fejler serverens arrayUnion → nye spillere kommer ikke ind.
   Rettelse (bevist, 321 regeltests stadig grønne): `diff(resource.data).affectedKeys().hasOnly(['memberUids'])`
   i (b) og (c). Script: scratchpad sec-alle/poc2.mjs + fixed.rules.
-- **D5 omgås via selv-indmelding (BEKRÆFTET 45c21f0):** players-create har ingen status-gate, og gren
+- **[LUKKET i 3e44af3 — status-gate i (c), emulator: N nægtet i afsluttet spil, legitim selv-ind i åbent spil tilladt]** **D5 omgås via selv-indmelding (BEKRÆFTET 45c21f0):** players-create har ingen status-gate, og gren
   (c) tjekker ikke spillets status → ny bruger tilmelder sig et AFSLUTTET spil direkte og melder sig ind
   i dets `alle` → hele historikken. Rettelse: `get(games/$(gameId)).data.get('status',null) != 'finished'`
   i (c) (bevist på fixed.rules).
@@ -1398,6 +1398,11 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **«Liga for alle» rettelser 3e44af3 (2027-01-02):** sec-alle/poc2.mjs mod `git show 3e44af3:firestore.rules`
+  (port 8089) = identiske 51 udfald som fixed.rules; kontroller (legitim forlad/selv-ind, tips efter kickoff,
+  stilling [L1,alle]) stadig tilladt. Server-diffen i 3e44af3 er kun kommentarer. Runbookens ja-punkt om
+  synlig `leagueIds` står i docs/drift.md. Genkør ikke — kun ved ny ændring af liga-update-grenene.
 
 - **«Liga for alle» kode 45c21f0 (2027-01-02, emulator 51 regel-checks + 28 ægte callable/trigger-checks):**
   ejerløs `alle` kan ikke omdøbes/kode/owner/startRound/slettes/id-felt; væg skrive/slet-bot nægtet (D2);
