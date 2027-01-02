@@ -326,7 +326,7 @@ export function driftGrupper(games, status, nowMs) {
     .filter((id) => id != null && id !== '' && !kendte.has(id)))].sort();
   for (const id of ukendte) {
     grupper.push({
-      key: `ukendt-${id}`, titel: `${id} (findes ikke i spillisten)`, afsluttet: false, ukendt: true,
+      key: `ukendt-${id}`, id, titel: `${id} (findes ikke i spillisten)`, afsluttet: false, ukendt: true,
       kort: docs.filter((d) => d.gameId === id).sort(efterType).map(somKort),
     });
   }
@@ -334,21 +334,25 @@ export function driftGrupper(games, status, nowMs) {
   return grupper.filter((gr) => gr.kort.length > 0);
 }
 
-function Gruppe({ gruppe, nu }) {
+// spilMangler: spillisten er tom (læsefejl — useGames sætter [] uden fejl).
+// Så er «findes ikke i spillisten» ikke et fund om kortet, men om listen, og
+// slette-rådet må ikke stå: det ville få ejeren til at slette et levende kort.
+function Gruppe({ gruppe, nu, spilMangler }) {
   const overskriftId = `drift-gruppe-${gruppe.key}`.replace(/\s/g, '_');
+  const titel = spilMangler && gruppe.ukendt ? gruppe.id : gruppe.titel;
   return (
     <section aria-labelledby={overskriftId} style={{ marginBottom: '0.9rem' }}>
       <h4 id={overskriftId} style={{ margin: '0.6rem 0 0.4rem' }}>
-        {gruppe.afsluttet ? `${gruppe.titel} ` : gruppe.titel}
+        {gruppe.afsluttet ? `${titel} ` : titel}
         {gruppe.afsluttet && (
           <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}>· {GAME_STATUS_LABEL[GAME_STATUS.FINISHED]}</span>
         )}
       </h4>
-      {gruppe.ukendt && (
+      {gruppe.ukendt && !spilMangler && (
         <p style={{ margin: '0 0 0.4rem', color: 'var(--c-muted)', fontSize: '0.85rem' }}>
-          Kortene hører til et spil-id, der ikke står i spillisten — typisk et spil, der er taget
-          ud af synken. Kortet skrives ikke igen; slet det i Firestore-konsollen (collection
-          driftlog), når du har set det.
+          Kortene hører til et spil-id, der ikke står i spillisten, fx et slettet eller endnu ikke
+          oprettet spil. Står det stadig i synken, skrives kortet igen ved næste kørsel. Ellers kan
+          det slettes i Firestore-konsollen (collection driftlog).
         </p>
       )}
       {gruppe.kort.map(({ forventet, doc }) => (
@@ -359,11 +363,14 @@ function Gruppe({ gruppe, nu }) {
 }
 
 export default function DriftTab() {
-  const { games } = useGames();
+  // loading: spillisten kommer fra sin egen lytter. Før den har svaret, er
+  // games [] — og så stod hvert spils kort som «findes ikke i spillisten».
+  const { games, loading: spilHentes } = useGames();
   const { status, alarmer, loading, error } = useDriftStatus();
 
   const nu = Date.now();
   const grupper = driftGrupper(games, status, nu);
+  const spilMangler = !spilHentes && (games || []).length === 0;
   const aabneAlarmer = alarmer.filter((a) => !a.loestAt);
   const skalKvitteres = ukvitterede(alarmer);
 
@@ -395,7 +402,17 @@ export default function DriftTab() {
               serverens SYNCED_GAMES (QC-fund), må et rødt dokument aldrig
               kunne gemme sig i hullet. Kun et ok-kort for et kendt, afsluttet
               spil udelades. Et fraværende minut-dokument er normalt. */}
-          {grupper.map((gr) => <Gruppe key={gr.key} gruppe={gr} nu={nu} />)}
+          {/* Alarmerne ovenfor venter ikke på spillisten — kun kørslerne gør. */}
+          {spilHentes && <p style={{ color: 'var(--c-muted)' }}>Henter spillene…</p>}
+          {spilMangler && (
+            <p className="badge badge--red">
+              Spillisten er tom eller kunne ikke hentes. Kørslerne står derfor under spillets id, og
+              der vises ingen forventede kort. Intet er skjult — genindlæs siden.
+            </p>
+          )}
+          {!spilHentes && grupper.map((gr) => (
+            <Gruppe key={gr.key} gruppe={gr} nu={nu} spilMangler={spilMangler} />
+          ))}
         </>
       )}
     </div>

@@ -59,6 +59,11 @@ PR-teksten, ikke her.
   gameNavn = gameId som default) kollidere med et kendt spils navn? Og
   afhænger fladens synlige effekt af en admin-ejet status i produktion —
   så efterprøv den FØR landing, ellers ser ejeren «intet skete».
+- **En flade, der joiner to live-kilder (status × spilliste), skal vente på
+  BEGGE** — `useGames` starter som `[]` (og bliver `[]` ved læsefejl), så alt
+  læses som «findes ikke», og en oprydningsanvisning («slet i konsollen») rammer
+  levende data. Og «skrives ikke igen» efterprøves mod serverens skriveløkke:
+  SYNCED_GAMES skriver kort, også når spillet ikke er seedet/er slettet.
 - **Tør-kørsel må aldrig kvittere som en rigtig kørsel.**
 - **Tærskler hører dér, hvor sandheden bor** — serveren skriver dem, klienten
   hardkoder ikke en cron.

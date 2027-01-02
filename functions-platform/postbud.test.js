@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const {
-  DRIFT_URL, KOERSEL_NAVN, MAIL_TYPE, MAKS_LINJER, SAMLE_GRAENSE, TEST_INTERVAL_MS, adminModtagere, afkort, alarmMail, datoDa, erForaeldreloest, erRoedtKort, koerPostbud, koerselBesked, testAlarmBesked, testAlarmTilladt, umailede,
+  DRIFT_URL, KOERSEL_NAVN, MAIL_TYPE, MAKS_LINJER, SAMLE_GRAENSE, TEST_INTERVAL_MS, adminModtagere, afkort, alarmMail, datoDa, erForaeldreloest, erForsinket, erRoedtKort, koerPostbud, koerselBesked, testAlarmBesked, testAlarmTilladt, umailede,
 } = require('./postbud');
 const { meldAlarm, ALARM_TYPER, kvitteringFor } = require('./driftlog');
 
@@ -506,6 +506,27 @@ describe('KOERSEL_NAVN spejler DriftTab.jsx — paritet (mønstret fra mailMarkd
     expect(blok, 'fandt ikke TYPE_NAVN i DriftTab.jsx').not.toBeNull();
     const klient = Object.fromEntries([...blok[1].matchAll(/^\s*(\w+): '([^']*)'/gm)].map((m) => [m[1], m[2]]));
     expect(klient).toEqual(KOERSEL_NAVN);
+  });
+});
+
+describe('erForsinket spejler DriftTab.jsx — paritet (Security-fund)', () => {
+  // Klientens erForsinket afgør, om et ok-kort for et AFSLUTTET spil skjules
+  // på Driftstatus. Strammes den (fx >= eller en anden frist), kunne et kort,
+  // postbudet mailer om, forsvinde fra siden, mailen henviser til. Funktionen
+  // læses fra kilden og køres på samme gitter som serverens — adfærd, ikke tekst.
+  it('samme svar som postbud.erForsinket og erRoedtKorts frist på grænsen, før, efter og uden frist', () => {
+    const kilde = readFileSync(new URL('../src/features/admin/DriftTab.jsx', import.meta.url), 'utf8');
+    const m = kilde.match(/export function erForsinket\((\w+), (\w+)\) \{\n([\s\S]*?)\n\}/);
+    expect(m, 'fandt ikke erForsinket i DriftTab.jsx').not.toBeNull();
+    const klient = new Function(m[1], m[2], m[3]);
+    const frister = [null, undefined, 0, 999, 1000, 1001];
+    for (const frist of frister) {
+      for (const nu of [0, 999, 1000, 1001, 2000]) {
+        const k = { naesteForventetFoer: frist, niveau: 'ok' };
+        expect(klient(k, nu), `frist ${frist}, nu ${nu}`).toBe(erForsinket(k, nu));
+        expect(klient(k, nu), `erRoedtKort frist ${frist}, nu ${nu}`).toBe(erRoedtKort(k, nu));
+      }
+    }
   });
 });
 

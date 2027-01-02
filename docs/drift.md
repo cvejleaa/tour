@@ -829,14 +829,21 @@ seneste status pr. kørsel (sweep, kickoff-synk, minut-synk på kampdage) og
 manglende kampdokumenter, og **live-pulsen der står stille**).
 Kørslerne står under **én overskrift pr. spil**: først *Platformen*
 (alarm-mailen), så spillene i samme rækkefølge som 🎮 Spil — de aktive først,
-nyeste øverst — og til sidst spil-id'er, der ikke står i spillisten
-(forældreløse kort; slet dem i konsollen). Kortets titel er kun kørslens navn,
+nyeste øverst — og til sidst spil-id'er, der ikke står i spillisten (fx et
+slettet eller endnu ikke oprettet spil). Står et sådant id stadig i synken
+(`SYNCED_GAMES`), skrives kortet igen ved næste kørsel; ellers kan det slettes
+i Firestore-konsollen (collection `driftlog`). Er **hele** spillisten tom
+(læsefejl), står en rød besked øverst, kortene står under det rå spil-id, og
+der gives intet slette-råd. Kortets titel er kun kørslens navn,
 fx *Times-sweep (facit + tabel)*; spillet står i overskriften. Et spil sat til
 **Afsluttet** (🗓️ Spil-tidsplan) har ingen forventede kort: det står der kun,
 mærket *· Afsluttet*, når en af dets kørsler har en fejl, en advarsel eller
 ikke har kørt til tiden. Serveren kører stadig sweep og kickoff for afsluttede
 synkede spil, så et problem dér dukker op igen. Står et færdigt spil der
-stadig med grønne kort, er det ikke sat til Afsluttet.
+stadig med grønne kort, er det ikke sat til Afsluttet. Omvendt kan et gammelt
+problemkort blive hængende på et afsluttet spil: minut- og live-mål-kort har
+ingen frist og skrives ikke igen uden kampe, så en advarsel fra sidste
+kampdag står, til kortet slettes i Firestore-konsollen (collection `driftlog`).
 Alarmer, der ikke kan løse sig selv, kræver en
 kvittering i fladen — ⚠-markøren på Admin-knappen står, til de er set.
 Functions-loggen er stadig sandheden for historik; fladen viser NU-billedet.
@@ -1866,8 +1873,9 @@ Sporet til de render-betingelser, der faktisk findes:
 | Tabs-linjen er væk | Samme kampkort | `FootballTip.jsx:499-508` udleder teksten af DELTAET (`tipsHistory.js:59`), ikke af `chanceStake` — den forsvinder, når pointet er genscoret |
 | Totalen er rettet | Stillingen i spillet | `GameStandings.jsx` sorterer LIVE på `totalPoints`; intet gemt rangfelt skal opdateres |
 
-**Bemærk:** der findes **intet driftkort** for pointberegning. `DriftTab.jsx:18`
-kender kun `sweep`, `minut`, `kickoff` og `reminder`. Kørslens eneste kvittering
+**Bemærk:** der findes **intet driftkort** for pointberegning. `TYPE_NAVN` i
+`DriftTab.jsx` kender kun de skemalagte kørsler (sweep, minut, live-mål,
+kickoff, påmindelse, facit-vagt, fasekampe-vagt og alarm-mailen). Kørslens eneste kvittering
 er workflow-loggen og backup-artefaktet — så gem dem.
 
 ### Tilbagerulning

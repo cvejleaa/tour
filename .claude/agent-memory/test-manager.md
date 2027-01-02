@@ -1995,3 +1995,13 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
 - **Rækkefølge-pin på index.js binder ikke argumenterne**: `only: alle` ->
   `only: []` i xG- og detalje-kaldet overlevede, selv om pinnen nævner begge
   trin. Muter altid argumentet, ikke kun placeringen.
+
+- **Fixture med fast «NU» i fremtiden + render med ægte ur = tidsindstillet test.**
+  `DriftTab.test.jsx` (lokal-drift 7ea0b3c): `NU = 1_800_000_000_000` er 15/1 2027
+  kl. 08 UTC; `dok()` satte frist NU+1 t, men `render()` bruger `Date.now()`.
+  Grøn 2/1, rød 13 dage senere. Opdages: kør filen med
+  `vi.spyOn(Date,'now').mockReturnValue(<en måned frem>)`. Regn altid et
+  rundt epoch-tal om til en dato.
+- **Ubetinget note på tværs af grupper overlever, når kun tilstedeværelsen
+  asserteres** (samme fil: `{gruppe.ukendt && …}` → `{true && …}` grøn, selv
+  om noten beder om at slette kort). Kræv fraværet i en kendt gruppe.

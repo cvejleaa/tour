@@ -1399,6 +1399,17 @@
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
 
+- **DriftTab gruppering pr. spil + skjul ok-kort for afsluttede spil (7ea0b3c, 2027-01-02, lokal-drift).**
+  Ren klient-præsentation; ingen rules/functions/hooks rørt, læsningen (useDriftStatus,
+  `driftlog`/`driftAlarmer` read: isGlobalAdmin) uændret. Alarmer tegnes uændret.
+  `driftGrupper` er en fuldstændig partition: null/''/undefined → Platformen, id i games →
+  spil-gruppen (delAfsluttede taber ingen spil; erAfsluttet = status==='finished' præcis,
+  så en tastefejl i status fejler ÅBENT), resten → ukendt-gruppe (viser alt). Kun
+  `niveau==='ok' && !forsinket` for et kendt finished spil skjules. erProblem (≠ok eller
+  forsinket) er et SUPERSÆT af postbudets erRoedtKort (fejl eller forsinket) → hvert kort,
+  der udløser en mail, står på siden. Status sættes kun af admin; selv en ondsindet
+  «finished» kan ikke skjule et problem. Gentag ikke, medmindre erProblem/erRoedtKort ændres.
+
 - **«Liga for alle» rettelser 3e44af3 (2027-01-02):** sec-alle/poc2.mjs mod `git show 3e44af3:firestore.rules`
   (port 8089) = identiske 51 udfald som fixed.rules; kontroller (legitim forlad/selv-ind, tips efter kickoff,
   stilling [L1,alle]) stadig tilladt. Server-diffen i 3e44af3 er kun kommentarer. Runbookens ja-punkt om

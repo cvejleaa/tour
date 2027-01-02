@@ -10,7 +10,7 @@
 //   - kortene står pr. spil (aktive først, nyeste øverst); et AFSLUTTET spil
 //     viser kun kort, der er et problem — et rødt/gult kort gemmer sig aldrig
 // ---------------------------------------------------------------------------
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
 const mockDrift = vi.fn();
@@ -23,9 +23,13 @@ vi.mock('./useDriftStatus', async (orig) => ({
 const mockEkstraSpil = [];
 // mockErstatSpil: en test kan ERSTATTE hele listen (de ægte spil nedenfor).
 const mockErstatSpil = [];
+// mockSpilTilstand: en test kan lade spillisten være undervejs (loading) eller
+// tom efter indlæsning (useGames sætter [] ved læsefejl — uden fejlfelt).
+const mockSpilTilstand = { loading: false, tom: false };
 vi.mock('../games/useGames', () => ({
   useGames: () => ({
-    games: mockErstatSpil.length ? [...mockErstatSpil] : [
+    loading: mockSpilTilstand.loading,
+    games: mockSpilTilstand.tom ? [] : mockErstatSpil.length ? [...mockErstatSpil] : [
       ...mockEkstraSpil,
       // type/status SKAL med i fixturen: reminder-kortets gate
       // (forventerPaamindelser) kræver football + open/live. Uden felterne
@@ -180,7 +184,7 @@ describe('forventedeKoersler — matrixen maskineri × spil', () => {
     render(<DriftTab />);
     const ukendt = screen.getByRole('region', { name: 'superliga2627 (findes ikke i spillisten)' });
     expect(within(ukendt).getByText('Live-mål (kampe i gang)')).toBeInTheDocument();
-    expect(within(ukendt).getByText(/slet det i Firestore-konsollen/)).toBeInTheDocument();
+    expect(within(ukendt).getByText(/kan det slettes i Firestore-konsollen/)).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Superligaen' })).queryByText('Live-mål (kampe i gang)')).toBeNull();
     expect(screen.getByText(/1 liste skrevet/)).toBeInTheDocument();
     expect(screen.queryByText(/^livemaal/)).toBeNull();
@@ -431,8 +435,22 @@ describe('DriftTab — postbudets svar farves efter serverens niveau', () => {
 // og fjern kort, der ikke giver mening længere. Reglen: et kendt, AFSLUTTET
 // spil har ingen forventede kort og viser kun dokumenter, der er et problem.
 describe('DriftTab — kørslerne grupperet pr. spil', () => {
-  const NU = 1_800_000_000_000;
+  const NU = 1_800_000_000_000; // 15/1 2027 kl. 08:00 UTC
   const AFSLUTTEDE_2_1 = ['vm2026', 'tour2026', 'hem2026-damer', 'pl2627-efteraar'];
+
+  // Uret fryses på NU for hele blokken: dok() sætter fristen til NU + 1 time,
+  // og kortet tegnes med Date.now(). Med det ægte ur blev de afsluttede spils
+  // ok-kort «forsinkede» efter 15/1 2027 kl. 09 UTC — og testen rød for alle
+  // senere ændringer (TM-fund). Kun Date fakes; setTimeout er ægte.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NU);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    mockSpilTilstand.loading = false;
+    mockSpilTilstand.tom = false;
+  });
 
   // De ÆGTE spil, som seedGames skriver dem — med produktionens status pr.
   // 2/1 2027 sat eksplicit: status er admin-ejet (seed-payload.mjs ADMIN_OWNED),
@@ -497,13 +515,17 @@ describe('DriftTab — kørslerne grupperet pr. spil', () => {
     expect(screen.queryByText(/for pl2627-efteraar/)).toBeNull();
     // Spillet står i overskriften — aldrig i korttitlen.
     expect(screen.getAllByText(/./, { selector: 'strong' }).some((e) => e.textContent.includes(' · '))).toBe(false);
+    // Slette-rådet hører KUN til ukendte spil-id'er — aldrig under Platformen
+    // eller et aktivt spil (TM-fund: {gruppe.ukendt && …} → {true && …} var grøn).
+    expect(screen.queryByText(/Firestore-konsollen/)).toBeNull();
+    expect(screen.queryByText(/Spillisten er tom/)).toBeNull();
   });
 
   it('et afsluttet spil med en advarsel eller et forsinket kort VISES — under «· Afsluttet», efter de aktive', async () => {
     const games = await aegteSpil();
     renderMed(games, [
-      dok('kickoff', 'hem2026-damer', 'advarsel', { besked: 'EHF svarede ikke.', naesteForventetFoer: Date.now() + 3600e3 }),
-      dok('sweep', 'pl2627-efteraar', 'ok', { besked: 'Alt vel.', naesteForventetFoer: Date.now() - 60e3 }),
+      dok('kickoff', 'hem2026-damer', 'advarsel', { besked: 'EHF svarede ikke.', naesteForventetFoer: NU + 3600e3 }),
+      dok('sweep', 'pl2627-efteraar', 'ok', { besked: 'Alt vel.', naesteForventetFoer: NU - 60e3 }),
       dok('minut', 'hem2026-damer', 'ok', { naesteForventetFoer: null }),
     ]);
     const navne = screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent);
@@ -521,6 +543,8 @@ describe('DriftTab — kørslerne grupperet pr. spil', () => {
     // Intet «afventer» for et afsluttet spil — det har ingen forventede kort.
     expect(within(hem).queryByText('afventer første kørsel')).toBeNull();
     expect(within(plE).queryByText('afventer første kørsel')).toBeNull();
+    // Et afsluttet spil FINDES i listen — slette-rådet gælder det ikke.
+    expect(screen.queryByText(/Firestore-konsollen/)).toBeNull();
   });
 
   it('et AKTIVT spils ok minut-dokument vises i spillets gruppe — efter de forventede kort', async () => {
@@ -558,6 +582,8 @@ describe('DriftTab — kørslerne grupperet pr. spil', () => {
       fejl: { niveau: 'fejl' },
       forsinket: { niveau: 'ok', naesteForventetFoer: NU - 1 },
       udenNiveau: { niveau: undefined },
+      // Et niveau, klienten ikke kender, er hellere vist end skjult.
+      ukendtNiveau: { niveau: 'info' },
     };
     for (const [variant, felter] of Object.entries(varianter)) {
       const status = typer.flatMap((t) => ids.map((id) => dok(t, id, felter.niveau, felter)));
@@ -591,17 +617,11 @@ describe('DriftTab — kørslerne grupperet pr. spil', () => {
     expect(driftGrupper(games, [sweepE], 1000).some((g) => g.key === 'spil-pl2627-efteraar')).toBe(false);
     expect(driftGrupper(games, [sweepE], 1001).find((g) => g.key === 'spil-pl2627-efteraar').kort.map((k) => k.doc))
       .toEqual([sweepE]);
-    // Kortet bruger samme regel på samme øjeblik.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(NU);
-      renderMed(games, [dok('sweep', 'superliga2627', 'ok', { naesteForventetFoer: NU })]);
-      const sl = screen.getByRole('region', { name: 'Superligaen 2026/27' });
-      expect(within(sl).queryByText('HAR IKKE KØRT til tiden')).toBeNull();
-      expect(within(sl).getByText('ok')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    // Kortet bruger samme regel på samme øjeblik (uret står på NU — beforeEach).
+    renderMed(games, [dok('sweep', 'superliga2627', 'ok', { naesteForventetFoer: NU })]);
+    const sl = screen.getByRole('region', { name: 'Superligaen 2026/27' });
+    expect(within(sl).queryByText('HAR IKKE KØRT til tiden')).toBeNull();
+    expect(within(sl).getByText('ok')).toBeInTheDocument();
   });
 
   it('ukendte spil-id\'er står efter de kendte, sorteret på id, med ALLE deres kort; øvrige kort i TYPE_NAVN-orden', async () => {
@@ -631,5 +651,88 @@ describe('DriftTab — kørslerne grupperet pr. spil', () => {
     expect(grupper[4].titel).toBe('aa-gammel (findes ikke i spillisten)');
     expect(grupper[4].kort.map((k) => k.forventet.type)).toEqual(['sweep', 'minut', 'reminder']);
     expect(grupper.every((g) => !g.afsluttet)).toBe(true);
+  });
+
+  it('ukendt spil-id: slette-rådet står under gruppen og siger, at synken kan skrive kortet igen', async () => {
+    const games = await aegteSpil();
+    renderMed(games, [dok('sweep', 'forsvundet2025', 'ok')]);
+    const r = screen.getByRole('region', { name: 'forsvundet2025 (findes ikke i spillisten)' });
+    expect(within(r).getByText(/Firestore-konsollen/).textContent).toContain(
+      'Står det stadig i synken, skrives kortet igen ved næste kørsel. Ellers kan det slettes i '
+      + 'Firestore-konsollen (collection driftlog).',
+    );
+    // QC-fund: den gamle tekst lovede «Kortet skrives ikke igen» — forkert,
+    // sweepet skriver for hvert SYNCED_GAMES-id, også et ikke-oprettet spil.
+    expect(within(r).getByText(/Firestore-konsollen/).textContent).not.toMatch(/skrives ikke igen/);
+  });
+
+  // TM/QC-fund: useGames starter med games = [] og sætter [] ved læsefejl.
+  // Uden vagt stod HVERT spils kort som «findes ikke i spillisten» med råd om
+  // at slette det — et levende kort.
+  it('mens spillisten hentes: «Henter spillene…», ingen kørsler og intet slette-råd — alarmerne står', async () => {
+    mockSpilTilstand.loading = true;
+    mockSpilTilstand.tom = true;
+    mockDrift.mockReturnValue({ ...basis, status: [dok('sweep', 'superliga2627', 'fejl', { besked: 'HTTP 500' })] });
+    render(<DriftTab />);
+    expect(screen.getByText('Henter spillene…')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Alarmer — ingen åbne/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '📨 Send alarm-mail nu' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('region')).toEqual([]);
+    expect(screen.queryByText(/findes ikke i spillisten/)).toBeNull();
+    expect(screen.queryByText(/Firestore-konsollen/)).toBeNull();
+    expect(screen.queryByText(/Spillisten er tom/)).toBeNull();
+  });
+
+  it('tom spilliste efter indlæsning: rød besked, kortene under det rå id — intet skjult, intet slette-råd', async () => {
+    mockSpilTilstand.tom = true;
+    mockDrift.mockReturnValue({ ...basis, status: [
+      dok('sweep', 'superliga2627', 'ok', { besked: 'Alt vel.' }),
+      dok('kickoff', 'hem2026-damer', 'ok', { besked: '0 tjekket' }),
+    ] });
+    render(<DriftTab />);
+    expect(screen.getByText(/Spillisten er tom/).textContent).toBe(
+      'Spillisten er tom eller kunne ikke hentes. Kørslerne står derfor under spillets id, og '
+      + 'der vises ingen forventede kort. Intet er skjult — genindlæs siden.',
+    );
+    expect(screen.queryByText('Henter spillene…')).toBeNull();
+    expect(screen.getAllByRole('region').map((r) => within(r).getByRole('heading').textContent))
+      .toEqual(['Platformen', 'hem2026-damer', 'superliga2627']);
+    expect(screen.getByText('Alt vel.')).toBeInTheDocument();
+    expect(screen.getByText('0 tjekket')).toBeInTheDocument();
+    expect(screen.queryByText(/findes ikke i spillisten/)).toBeNull();
+    expect(screen.queryByText(/Firestore-konsollen/)).toBeNull();
+  });
+
+  it('et spil uden status er AKTIVT (forventede kort); et afsluttet spils problemkort står i TYPE_NAVN-orden', async () => {
+    const games = await aegteSpil();
+    const udenStatus = games.map((g) => (g.id === 'superliga2627' ? { ...g, status: undefined } : g));
+    const grupper = driftGrupper(udenStatus, [
+      dok('reminder', 'pl2627-efteraar', 'fejl'),
+      dok('minut', 'pl2627-efteraar', 'advarsel'),
+      dok('sweep', 'pl2627-efteraar', 'fejl'),
+    ], NU);
+    const sl = grupper.find((g) => g.key === 'spil-superliga2627');
+    expect(sl.afsluttet).toBe(false);
+    // Påmindelser kræver open/live (forventerPaamindelser) — de tre synk-kort
+    // har ingen status-gate. Regnet som afsluttet var listen tom.
+    expect(sl.kort.map((k) => k.forventet.type)).toEqual(['sweep', 'kickoff', 'livemaal']);
+    const plE = grupper.find((g) => g.key === 'spil-pl2627-efteraar');
+    expect(plE.afsluttet).toBe(true);
+    // Input i omvendt orden — «ingen sortering» giver reminder, minut, sweep.
+    expect(plE.kort.map((k) => k.forventet.type)).toEqual(['sweep', 'minut', 'reminder']);
+  });
+
+  it('overskriftens id dannes af spil-id\'et, ikke navnet — to spil med samme navn kolliderer ikke; uden navn står id\'et', () => {
+    const SL = { type: 'football', status: 'open', sync: { provider: 'superliga' } };
+    renderMed([
+      { ...SL, id: 'a1', name: 'Samme navn', order: 2 },
+      { ...SL, id: 'a2', name: 'Samme navn', order: 1 },
+      { ...SL, id: 'uden-navn', order: 3 },
+    ], []);
+    const regioner = screen.getAllByRole('region').slice(1);
+    const hoveder = regioner.map((r) => within(r).getByRole('heading'));
+    expect(hoveder.map((h) => h.textContent).sort()).toEqual(['Samme navn', 'Samme navn', 'uden-navn']);
+    expect(new Set(hoveder.map((h) => h.id)).size).toBe(3);
+    regioner.forEach((r, i) => expect(r.getAttribute('aria-labelledby')).toBe(hoveder[i].id));
   });
 });

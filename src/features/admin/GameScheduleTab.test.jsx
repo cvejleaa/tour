@@ -2477,5 +2477,9 @@ describe('Spil-tidsplan — afsluttede spil for sig selv nederst, nyeste først'
     render(<GameScheduleTab />);
     fireEvent.change(statusSelect(), { target: { value: 'finished' } });
     expect(screen.getByText(/Spillet flytter ned under "Afsluttede spil" nederst på 🎮 Spil \(for deltagerne\) og her\./)).toBeInTheDocument();
+    // …og hvad der sker på Driftstatus (QC-fund: følgen stod kun på Drift-siden selv).
+    expect(screen.getByText(/Spillet flytter ned/).textContent).toContain(
+      'På 🩺 Driftstatus forsvinder dets kørsler, medmindre en af dem fejler, advarer eller ikke har kørt til tiden.',
+    );
   });
 });
