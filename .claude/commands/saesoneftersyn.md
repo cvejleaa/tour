@@ -173,8 +173,9 @@ fladen, ikke af nogen rolle. Gå derfor HELE fladen igennem, systematisk:
 - For hver flade: virker den ende-til-ende med platformens datamodel
   (games-scoped), eller er den en blindgyde — tom liste uden forklaring, knap
   der aldrig kan aktiveres, form der altid afvises?
-- Tjek evne-fladerne pr. SPIL, ikke pr. mekanisme: har hvert synket spil sit
-  Drift-kort, sin manuelle udløser, sin hjælpetekst? ("Synk kamptider nu"
+- Tjek evne-fladerne pr. SPIL, ikke pr. mekanisme: har hvert synket, AKTIVT
+  spil sit Drift-kort (afsluttede spil står på Driftstatus kun ved et
+  problem), sin manuelle udløser, sin hjælpetekst? ("Synk kamptider nu"
   manglede for Superligaen, fordi ingen gik matrixen igennem.)
 - Fraværs-assertions i testene (`not.toBeInTheDocument`, `toBeNull` om
   produkt-beslutninger): fastfryser nogen af dem en verden, der ikke længere

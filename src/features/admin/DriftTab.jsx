@@ -6,6 +6,13 @@
  * ikke pr. dokument): en funktion, der aldrig har skrevet, er sit eget kort,
  * ikke et hul i listen. "Forældet" afgøres af serverens egen
  * naesteForventetFoer — klienten gætter aldrig kadencen.
+ *
+ * Kortene står i grupper pr. spil (driftGrupper): Platformen øverst, så
+ * spillene i spiloversigtens rækkefølge (spilOrden.delAfsluttede — aktive
+ * først, nyeste øverst), til sidst spil-id'er, der ikke står i spillisten.
+ * Et AFSLUTTET spil har ingen forventede kort og viser kun de dokumenter, der
+ * er et problem (fejl, advarsel eller forsinket) — et rødt eller gult kort kan
+ * aldrig gemme sig.
  */
 import { httpsCallable } from 'firebase/functions';
 import { useState } from 'react';
@@ -18,6 +25,8 @@ import {
 } from '../games/spilEvner';
 import { forventerFacit, forventerFaseKampe } from '../../lib/facit';
 import { formatKickoff } from '../../lib/daDate';
+import { delAfsluttede, erAfsluttet } from '../games/spilOrden';
+import { GAME_STATUS, GAME_STATUS_LABEL } from '../../lib/constants';
 
 const TYPE_NAVN = {
   sweep: 'Times-sweep (facit + tabel)',
@@ -36,19 +45,28 @@ function niveauFarve(niveau) {
   return 'var(--c-pitch)';
 }
 
-function StatusKort({ forventet, doc }) {
-  const nu = Date.now();
+/**
+ * Er kortet forsinket? Serverens egen frist — aldrig en gættet kadence.
+ * SAMME regel og signatur som erForsinket i functions-platform/postbud.js,
+ * og den ENE regel for både kortets røde «HAR IKKE KØRT» og driftGrupper's
+ * filter for afsluttede spil — de to må ikke kunne være uenige.
+ */
+export function erForsinket(k, nowMs) {
+  return k?.naesteForventetFoer != null && nowMs > k.naesteForventetFoer;
+}
+
+function StatusKort({ forventet, doc, nu }) {
   // Serverens egen forventning afgør "forældet" — mangler dokumentet helt,
   // har kørslen aldrig skrevet (gråt: nyt maskineri afventer første kørsel).
-  const forsinket = doc?.naesteForventetFoer != null && nu > doc.naesteForventetFoer;
+  const forsinket = erForsinket(doc, nu);
   const niveau = !doc ? 'afventer' : (forsinket ? 'fejl' : doc.niveau);
   const farve = niveau === 'afventer' ? 'var(--c-muted)' : niveauFarve(niveau);
   return (
     <div className="card" style={{ marginBottom: '0.6rem', borderLeft: `4px solid ${farve}` }}>
       <div className="flex items-center justify-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-        {/* Klientens eget navn foretrækkes: serveren kender kun gameId, og
-            efter første kørsel må titlen ikke flippe fra navn til råt id. */}
-        <strong>{TYPE_NAVN[forventet.type] || forventet.type} · {forventet.gameNavn || doc?.gameNavn}</strong>
+        {/* Kun kørslens navn: spillet står i gruppens overskrift (klientens
+            eget spilnavn — serveren kender kun gameId). */}
+        <strong>{TYPE_NAVN[forventet.type] || forventet.type}</strong>
         <span className="badge badge--muted" style={{ color: farve, fontWeight: 700 }}>
           {niveau === 'afventer' ? 'afventer første kørsel'
             : forsinket ? 'HAR IKKE KØRT til tiden'
@@ -228,12 +246,124 @@ export function forventedeKoersler(games) {
   ];
 }
 
+const TYPE_ORDEN = Object.keys(TYPE_NAVN);
+function typeIndeks(type) {
+  const i = TYPE_ORDEN.indexOf(type);
+  return i < 0 ? TYPE_ORDEN.length : i;
+}
+/** Øvrige dokumenter i en gruppe: TYPE_NAVN-rækkefølge, ukendte typer sidst. */
+function efterType(a, b) {
+  return typeIndeks(a.type) - typeIndeks(b.type) || String(a.type).localeCompare(String(b.type));
+}
+const noegle = (k) => `${k.type}-${k.gameId}`;
+const somKort = (d) => ({ forventet: { type: d.type, gameId: d.gameId }, doc: d });
+
+/**
+ * Er dokumentet et problem, ejeren skal se? Fejl, advarsel, et ukendt niveau
+ * (hellere vist end skjult) eller forsinket. Kun et ok, ikke-forsinket
+ * dokument er det ikke.
+ */
+export function erProblem(doc, nowMs) {
+  return doc.niveau !== 'ok' || erForsinket(doc, nowMs);
+}
+
+/**
+ * Kørslerne grupperet pr. spil — ren funktion, testet uden render.
+ *
+ * Rækkefølge:
+ *   1. Platformen — kørsler uden spil (postbudet). Et rødt postbud betyder,
+ *      at alarmkæden er død, så det står øverst.
+ *   2. Spillene i delAfsluttede-orden (samme som 🎮 Spil og Spil-tidsplan):
+ *      aktive, så afsluttede, begge nyeste først. Ingen egen sortering.
+ *   3. Spil-id'er, der ikke findes i spillisten (forældreløse dokumenter),
+ *      én gruppe pr. id, sorteret på id. Status kendes ikke, så ALT vises.
+ *
+ * Inden i en gruppe: de forventede kort i matrixens rækkefølge, så øvrige
+ * dokumenter (typisk minut-synken) i TYPE_NAVN-rækkefølge. Tomme grupper
+ * udelades.
+ *
+ * Reglen for afsluttede spil står HER og kun her (én vagt): et kendt,
+ * afsluttet spil har ingen forventede kort — heller intet «afventer» — og
+ * viser kun dokumenter, der er et problem (erProblem). forventedeKoersler er
+ * med vilje uændret: den følger serveren, og serveren kører stadig sweep og
+ * kickoff for afsluttede spil (functions-platform/index.js). Garantien:
+ * hvert dokument, der er et problem, står i præcis én gruppe — uanset type,
+ * spilstatus, og om spillet findes i listen.
+ *
+ * @returns {Array<{ key: string, titel: string, afsluttet: boolean, ukendt: boolean,
+ *   kort: Array<{ forventet: {type: string, gameId: string|null}, doc: object|undefined }> }>}
+ */
+export function driftGrupper(games, status, nowMs) {
+  const docs = status || [];
+  const docAf = new Map(docs.map((d) => [noegle(d), d]));
+  const grupper = [];
+
+  const medForventede = (forventede, hoererTil) => {
+    const brugt = new Set(forventede.map(noegle));
+    return [
+      ...forventede.map((f) => ({ forventet: f, doc: docAf.get(noegle(f)) })),
+      ...docs.filter((d) => hoererTil(d) && !brugt.has(noegle(d))).sort(efterType).map(somKort),
+    ];
+  };
+
+  grupper.push({
+    key: 'platform', titel: 'Platformen', afsluttet: false, ukendt: false,
+    kort: medForventede(globaleKoersler(), (d) => d.gameId == null || d.gameId === ''),
+  });
+
+  const { aktive, afsluttede } = delAfsluttede(games);
+  const alleForventede = forventedeKoersler(games);
+  for (const g of [...aktive, ...afsluttede]) {
+    const afsluttet = erAfsluttet(g);
+    const kort = afsluttet
+      ? docs.filter((d) => d.gameId === g.id && erProblem(d, nowMs)).sort(efterType).map(somKort)
+      : medForventede(alleForventede.filter((f) => f.gameId === g.id), (d) => d.gameId === g.id);
+    grupper.push({ key: `spil-${g.id}`, titel: g.name || g.id, afsluttet, ukendt: false, kort });
+  }
+
+  const kendte = new Set((games || []).map((g) => g.id));
+  const ukendte = [...new Set(docs.map((d) => d.gameId)
+    .filter((id) => id != null && id !== '' && !kendte.has(id)))].sort();
+  for (const id of ukendte) {
+    grupper.push({
+      key: `ukendt-${id}`, titel: `${id} (findes ikke i spillisten)`, afsluttet: false, ukendt: true,
+      kort: docs.filter((d) => d.gameId === id).sort(efterType).map(somKort),
+    });
+  }
+
+  return grupper.filter((gr) => gr.kort.length > 0);
+}
+
+function Gruppe({ gruppe, nu }) {
+  const overskriftId = `drift-gruppe-${gruppe.key}`.replace(/\s/g, '_');
+  return (
+    <section aria-labelledby={overskriftId} style={{ marginBottom: '0.9rem' }}>
+      <h4 id={overskriftId} style={{ margin: '0.6rem 0 0.4rem' }}>
+        {gruppe.afsluttet ? `${gruppe.titel} ` : gruppe.titel}
+        {gruppe.afsluttet && (
+          <span style={{ color: 'var(--c-muted)', fontWeight: 400 }}>· {GAME_STATUS_LABEL[GAME_STATUS.FINISHED]}</span>
+        )}
+      </h4>
+      {gruppe.ukendt && (
+        <p style={{ margin: '0 0 0.4rem', color: 'var(--c-muted)', fontSize: '0.85rem' }}>
+          Kortene hører til et spil-id, der ikke står i spillisten — typisk et spil, der er taget
+          ud af synken. Kortet skrives ikke igen; slet det i Firestore-konsollen (collection
+          driftlog), når du har set det.
+        </p>
+      )}
+      {gruppe.kort.map(({ forventet, doc }) => (
+        <StatusKort key={noegle(forventet)} forventet={forventet} doc={doc} nu={nu} />
+      ))}
+    </section>
+  );
+}
+
 export default function DriftTab() {
   const { games } = useGames();
   const { status, alarmer, loading, error } = useDriftStatus();
 
-  const forventede = [...globaleKoersler(), ...forventedeKoersler(games)];
-  const docAf = new Map(status.map((d) => [`${d.type}-${d.gameId}`, d]));
+  const nu = Date.now();
+  const grupper = driftGrupper(games, status, nu);
   const aabneAlarmer = alarmer.filter((a) => !a.loestAt);
   const skalKvitteres = ukvitterede(alarmer);
 
@@ -243,6 +373,9 @@ export default function DriftTab() {
         Kører maskineriet — og er der noget, du skal se? Historikken bor i functions-loggen;
         her står kun NU-billedet. Minut-synken skriver kun på kampdage — sweepet er dens alarm.
         Nye alarmer og kørsler, der fejler eller udebliver, mailes til administratorerne inden for 15 min.
+        {' '}Kørslerne står under hvert sit spil, de aktive først og nyeste øverst. Sættes et spil
+        til Afsluttet under 🗓️ Spil-tidsplan, forsvinder det herfra og kommer kun igen, hvis en af
+        dets kørsler fejler, advarer eller ikke har kørt til tiden.
       </p>
 
       {error && <p className="badge badge--red">{error}</p>}
@@ -257,18 +390,12 @@ export default function DriftTab() {
           {aabneAlarmer.map((a) => <AlarmKort key={a.id} alarm={a} />)}
 
           <h3 style={{ margin: '1rem 0 0.5rem' }}>🩺 Kørsler</h3>
-          {forventede.map((f) => (
-            <StatusKort key={`${f.type}-${f.gameId}`} forventet={f} doc={docAf.get(`${f.type}-${f.gameId}`)} />
-          ))}
-          {/* ALLE status-dokumenter uden et forventet kort vises også — ikke
-              kun minut-synkens. Driver klientens afledte liste fra serverens
-              SYNCED_GAMES (QC-fund), må et rødt dokument aldrig kunne gemme
-              sig i hullet: fladen viser hellere et kort for meget end et
-              fejl-kort for lidt. Et fraværende minut-dokument er normalt. */}
-          {status.filter((d) => !forventede.some((f) => `${f.type}-${f.gameId}` === `${d.type}-${d.gameId}`))
-            .map((d) => (
-              <StatusKort key={d.id} forventet={{ type: d.type, gameId: d.gameId, gameNavn: d.gameNavn }} doc={d} />
-            ))}
+          {/* Status-dokumenter UDEN et forventet kort vises også (driftGrupper)
+              — ikke kun minut-synkens. Driver klientens afledte liste fra
+              serverens SYNCED_GAMES (QC-fund), må et rødt dokument aldrig
+              kunne gemme sig i hullet. Kun et ok-kort for et kendt, afsluttet
+              spil udelades. Et fraværende minut-dokument er normalt. */}
+          {grupper.map((gr) => <Gruppe key={gr.key} gruppe={gr} nu={nu} />)}
         </>
       )}
     </div>

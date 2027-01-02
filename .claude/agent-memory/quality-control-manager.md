@@ -52,6 +52,13 @@ PR-teksten, ikke her.
   hukommelsen, skriv ÉN gang med `niveau = værste(...)`.
 - **Et dashboard, der kun tegner kort for dokumenter der FINDES, er blindt for
   den værste fejl.** Tegn kort pr. FORVENTET type + en fallback for uventede.
+- **Et dashboard, der SKJULER noget (afsluttede spil), skal skjule i ÉN
+  regel og kun det grønne:** «vis kun ved fejl/advarsel/forsinket». Spredes
+  reglen over matrixen OG fallback-løkken, lyver matrixen om serveren (den
+  kører stadig). Spørg også: kan en fallback-gruppes overskrift (serverens
+  gameNavn = gameId som default) kollidere med et kendt spils navn? Og
+  afhænger fladens synlige effekt af en admin-ejet status i produktion —
+  så efterprøv den FØR landing, ellers ser ejeren «intet skete».
 - **Tør-kørsel må aldrig kvittere som en rigtig kørsel.**
 - **Tærskler hører dér, hvor sandheden bor** — serveren skriver dem, klienten
   hardkoder ikke en cron.

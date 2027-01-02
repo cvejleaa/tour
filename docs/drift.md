@@ -826,7 +826,18 @@ og bliver flyttet hen over sæsonen — typisk 5–6 uger før kampen.
 Alle alarmer i dette afsnit står OGSÅ under **Admin → 🩺 Driftstatus**:
 seneste status pr. kørsel (sweep, kickoff-synk, minut-synk på kampdage) og
 åbne alarmer (strandede kampe, genåbnings-afvisninger, <48t-flytninger,
-manglende kampdokumenter, og **live-pulsen der står stille**). Alarmer, der ikke kan løse sig selv, kræver en
+manglende kampdokumenter, og **live-pulsen der står stille**).
+Kørslerne står under **én overskrift pr. spil**: først *Platformen*
+(alarm-mailen), så spillene i samme rækkefølge som 🎮 Spil — de aktive først,
+nyeste øverst — og til sidst spil-id'er, der ikke står i spillisten
+(forældreløse kort; slet dem i konsollen). Kortets titel er kun kørslens navn,
+fx *Times-sweep (facit + tabel)*; spillet står i overskriften. Et spil sat til
+**Afsluttet** (🗓️ Spil-tidsplan) har ingen forventede kort: det står der kun,
+mærket *· Afsluttet*, når en af dets kørsler har en fejl, en advarsel eller
+ikke har kørt til tiden. Serveren kører stadig sweep og kickoff for afsluttede
+synkede spil, så et problem dér dukker op igen. Står et færdigt spil der
+stadig med grønne kort, er det ikke sat til Afsluttet.
+Alarmer, der ikke kan løse sig selv, kræver en
 kvittering i fladen — ⚠-markøren på Admin-knappen står, til de er set.
 Functions-loggen er stadig sandheden for historik; fladen viser NU-billedet.
 En strandet-alarm peger selv på sit remedie: **⬇️ Synk resultater nu** under
@@ -1271,7 +1282,7 @@ holdnavne (`matchDocId`); et id-opslag ville lade live-vejen dø tavst. Et token
 **Står live-visningen stille midt i en kamp** ("⏸ Opdatering afbrudt" på
 kortet), er spillets puls (`liveHeartbeatAt`) over 5 minutter gammel. Selve
 stillingen er stadig den sidst kendte — vi sletter aldrig, vi dæmper. Kig i
-**Admin → 🩺 Driftstatus** på *Minut-synk · <spil>*: rødt kort navngiver det
+**Admin → 🩺 Driftstatus** på *Minut-synk (kampdage)* under spillets overskrift: rødt kort navngiver det
 fejlende led (`opslag:` / `resultater:` / `live:`), et gammelt grønt kort
 betyder, at jobbet slet ikke kører. Facit går ikke tabt —
 times-sweep'et henter det, når kilden svarer (for dame-EM er facit og live
@@ -1301,8 +1312,10 @@ af en mutationstest.
 kaldet kan hverken afregne point, flytte Elo eller få Runde-Botten til at
 poste. Knappen tager 40 kampe ad gangen, så en bagfyldning kan drives i hånden.
 
-**Drift-kortet** hedder *Times-sweep · <spil>* og bærer linjen
-`Kampdetaljer: …` med tallet `detaljerMangler`, som skal gå mod nul.
+**Drift-kortet** hedder *Times-sweep (facit + tabel)* under spillets overskrift
+og bærer linjen `Kampdetaljer: …` med tallet `detaljerMangler`, som skal gå mod
+nul. Når spillet sættes til Afsluttet, forsvinder kortet med linjen, så længe
+det er grønt — tallet kan så ikke længere aflæses her, kun i *Kig på en kamp*.
 
 **Efterprøv en konkret kamp uden konsollen:** GitHub → Actions → *Kig på en
 kamp* (læse-only, `scripts/probe-kamp.mjs`) printer facit, live, detaljer og
@@ -1361,7 +1374,7 @@ pr. kampvindue — Security målte det). Efter et 429/403 holder jobbet pause i
 en time (`livescoreLukketTil` på spil-dokumentet). Se
 `functions-platform/liveMaal.js`.
 
-**Drift-kortet** hedder *Live-mål (kampe i gang) · <spil>* og skrives kun på
+**Drift-kortet** hedder *Live-mål (kampe i gang)* under spillets overskrift og skrives kun på
 kampdage (som minut-kortet), med linjen `Live-mål: N kampe i gang, M lister
 skrevet, …`. Gult, når kilden lukkede os ude, eller når vi prøvede og intet
 kom igennem. Alarmen er den samme `detaljerLukket` som ovenfor.
@@ -1558,7 +1571,7 @@ produktionsskrivning: **ejerens ja først**, og tør-kørsel først for hvert sp
 | En runde vises halvt | Kan ikke ske længere — gaten tæller hele runder. Sker det, er `m.round` ikke sat på nogle af kampene |
 | Point er forkerte efter en ændring af selve POINTREGLEN | 🔄 **Genberegn point** hjælper IKKE — se afsnittet nedenfor |
 | Pulje-tippene i en turnering (runde-pulje, «hvem når semifinalerne?») er ikke afregnet, selv om fasen er lagt ind | Triggeren afregner kun, når en kamps facit ændrer sig. Tryk 🎖️ **Afregn puljen** under Spil-tidsplan (tør-kørsel først, callablen `afregnPuljeNu`). Siger den «kan IKKE afgøres», står årsagen der og i drift-alarmen **«Puljen kan ikke afgøres»** (type `puljeFacit`) — mangler fasens kampe, så læg dem ind med 📥 **Læg næste fases kampe ind** (det afregner puljen med det samme, når semifinalerne bliver hele); er de lagt forkert ind, så ret dem (eller pulje/faser i `scripts/games.mjs`) og tryk igen. Alarmen tjekkes i hver Times-sweep (`facitVagt.puljeVagt`, for hvert åbent eller igangværende spil med runde-pulje, synket eller ej) og ved hvert nyt facit (`settlePuljeBets`). En konfigurationsfejl, for mange kampe eller et hold i to kampe meldes straks; for få kampe eller et manglende hold — også en fase, der aldrig blev lagt ind — fra dagen efter fasens startdag (dansk dato, dvs. sweep'et kl. 02:25). Den lukker selv, når puljen kan afgøres (også uden tip), men ikke blot fordi en forkert kamp er slettet. En konfigurationsfejl afregner intet, heller ikke med fasen rigtigt lagt ind. Fejler selve tjekket, står «Pulje-tjekket fejlede» på spillets *facitvagt*-kort (spil uden synk) eller i Cloud-loggen (synket spil); en alarm, der ikke kan skrives, stopper aldrig afregningen |
-| Ingen påmindelser sendt | Se **Admin → 🩺 Driftstatus** → *Daglig tip-påmindelse · <spil>*: spillet kan være sat **på pause** (⏸ under 🔔 Påmindelser), `SMTP_PASSWORD` kan mangle i `spil-89af9`, eller kampene ligger i en runde før `startRound`. Kortet siger hvilken |
+| Ingen påmindelser sendt | Se **Admin → 🩺 Driftstatus** → *Daglig tip-påmindelse* under spillets overskrift: spillet kan være sat **på pause** (⏸ under 🔔 Påmindelser), `SMTP_PASSWORD` kan mangle i `spil-89af9`, eller kampene ligger i en runde før `startRound`. Kortet siger hvilken |
 | Live-stillingen opdateres ikke ("⏸ Opdatering afbrudt" på kampkortene) | Se om der står en **livetavs-alarm** under 🩺 Driftstatus. **Gør der det**, er det serveren; alarmen bliver stående, til du kvitterer — også efter udfaldet er ovre, så et selv-helet udfald ikke sletter sit eget spor. Fejlteksten står på minut-kortet, mens udfaldet står på. **Gør der det IKKE**, er serverens puls frisk, og det er browserens forbindelse — genindlæs siden. Facit og point går ikke tabt; de lander via sweep'et, når kilden svarer (dame-EM: samme kilde som live, så et EHF-udfald holder også facit tilbage). Alarmen tæller kun kampe, der FAKTISK viser en levende stilling — en kamp markeret "Slut · afventer facit" eller en, live aldrig kom i gang for, udløser den ikke |
 | Runde-Botten poster ikke | `ANTHROPIC_API_KEY` mangler, ligaen har under 2 medlemmer, eller runden er allerede recappet (`game.recappedRounds`) |
 
