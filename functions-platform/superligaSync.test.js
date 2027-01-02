@@ -1185,6 +1185,43 @@ describe('medFriskeKampe — trinnene efter facit ser facit', () => {
     const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
     expect(frisk.map((m) => m.id)).toEqual([Y]);
   });
+
+  // Ejerens kamp var PL, ikke Superligaen: genlæsningen skal ske i DET spil,
+  // kaldet gælder. Fakens ovenfor kender kun 'superliga2627', så en
+  // hardkodet `.doc(GAME_ID)` ville stå grøn dér — og i produktion ville
+  // PL-kampen ikke findes, tages ud af listen, og fejlen bestå. Og flere
+  // kampe slutter samtidig en lørdag: ALLE rettede skal genlæses, ikke kun
+  // den første.
+  it('genlæser ALLE netop afgjorte kampe i DET spil, kaldet gælder', async () => {
+    const laest = [];
+    const db = {
+      collection: (c) => ({
+        doc: (spil) => ({
+          collection: (sub) => ({
+            doc: (kampId) => ({
+              async get() {
+                laest.push(`${spil}/${kampId}`);
+                expect([c, sub]).toEqual(['games', 'matches']);
+                return { exists: true, data: () => ({ result: '1', homeGoals: 4, awayGoals: 2, spil }) };
+              },
+            }),
+          }),
+        }),
+      }),
+    };
+    const gammel = [
+      { id: 'a', data: { home: 'Brighton' } },
+      { id: 'c', data: { result: '2' } },
+      { id: 'b', data: { home: 'Chelsea' } },
+    ];
+    const frisk = await medFriskeKampe(db, 'pl2627-foraar', gammel, ['a', 'b']);
+    expect(laest).toEqual(['pl2627-foraar/a', 'pl2627-foraar/b']);
+    expect(frisk.map((m) => m.id)).toEqual(['a', 'c', 'b']);
+    for (const m of [frisk[0], frisk[2]]) {
+      expect(m.data).toEqual({ result: '1', homeGoals: 4, awayGoals: 2, spil: 'pl2627-foraar' });
+    }
+    expect(frisk[1]).toBe(gammel[1]);
+  });
 });
 
 // ---------------------------------------------------------------------------

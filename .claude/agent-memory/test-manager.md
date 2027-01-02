@@ -1984,3 +1984,14 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
   («index.js — rørføringen»). Admin-kort med skriv-knap: mutér `if (!ok) return`
   — findes der en test med `confirm → false` for DET kort? Og en dobbelt vagt
   (plan + gentjek pr. bid) gør mutation af plan-grundlaget usynlig.
+
+## Sweep'ets genlæsning efter facit (`medFriskeKampe`, commit 3d712fd, 2/1 2027)
+
+- **Faken i `superligaSync.test.js` kaster på ethvert andet spil-id end
+  `superliga2627`**, så ingen test dér kan bevise, at et `gameId` føres igennem
+  for PL: `.doc(gameId || GAME_ID)` -> `.doc(GAME_ID)` overlevede 2444/2444.
+  Ny funktion med `gameId`-argument: kræv ét kald med et ANDET spil-id.
+- **Liste-argument testet med ét element**: kun-første (`.slice(0,1)`) overlevede.
+- **Rækkefølge-pin på index.js binder ikke argumenterne**: `only: alle` ->
+  `only: []` i xG- og detalje-kaldet overlevede, selv om pinnen nævner begge
+  trin. Muter altid argumentet, ikke kun placeringen.

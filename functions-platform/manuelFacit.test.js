@@ -667,6 +667,12 @@ describe('index.js: ledningen til kernerne', () => {
     // (`let alle = null;`), opslaget før facit og genlæsningen selv.
     expect(sweep.slice(i + genlaes.length)).not.toMatch(/\balle = /);
     expect(sweep.match(/\balle = /g)).toHaveLength(3);
+    // Rækkefølgen alene beviser intet, hvis trinnene ikke FÅR listen: xG og
+    // kampdetaljer skal have den friske `alle` — ikke `[]` eller en kopi.
+    expect(sweep).toMatch(/\{ \.\.\.opts, only: alle, budgetMs: XG_BUDGET_MS \}/);
+    expect(sweep).toMatch(/only: alle, budgetMs: DETALJE_BUDGET_MS,/);
+    // Tallet OG niveauet på linjen: antal facit (ikke `checked`), og gul.
+    expect(sweep).toMatch(/st\.advarsel\(`\$\{updated\} facit, som minut-synken ikke nåede/);
     // Kortets tekst: ingen påstået årsag, men hvor man kigger, hvis det gentager sig.
     expect(sweep).toMatch(/facit, som minut-synken ikke nåede — sweep'et har hentet dem\. Enkeltstående lige efter slutfløjt kan det være et kapløb med kilden; står linjen i flere kørsler, så se minut-synkens kort\./);
     expect(sweep).not.toMatch(/st\.advarsel\(`\$\{updated\} facit, som minut-synken ikke nåede — undersøg hvorfor\.`\)/);

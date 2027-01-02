@@ -514,6 +514,15 @@ PR-teksten, ikke her.
   ALTID (også null), og kernens `sammeMaal` skal dække den med en test, der
   holder ALLE andre felter ens (ellers redder minut-ændringen testen).
 
+- **Et job med flere trin over ÉN forhånds-læst liste:** et trin, der skriver,
+  gør listen forældet for de næste, og kortet melder «alle … har …» om det gamle
+  billede. Spørg også: hvilke ANDRE veje sætter samme tilstand uden efter-
+  trinnene (⬇️ Synk resultater nu, ✍️ facit i hånden henter hverken xG eller
+  detaljer)? Fremrykkes et berigelses-kald til sekunder efter facit, arver det
+  karantænen og «alt afvist»-alarmen ved ÉN kamp. Og en tæller over egne
+  skrivninger tæller også dem, søsterjobbet nåede først (transaktionen tjekker
+  kun manuel-mærket).
+
 ## Nye tal og ny skala på en eksisterende flade
 
 - **Et nyt aggregat-tal skal komme af den samme KILDE som fladens
