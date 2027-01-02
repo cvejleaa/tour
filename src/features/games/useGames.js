@@ -13,34 +13,13 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
-import { COL, GAME_STATUS } from '../../lib/constants';
+import { COL } from '../../lib/constants';
 import { spilVisning, SPIL_AVATARER } from '../../lib/spilNavn';
 
-/**
- * Ren hjælpefunktion: opdel spil i tre lister, alle sorteret efter game.order.
- *   - external : kører i sin egen app (externalUrl) — vises som link-ud
- *   - mine     : jeg deltager, og spillet er ikke eksternt
- *   - open     : jeg deltager IKKE, spillet er joinable og ikke afsluttet
- * @param {Array<object>} games       – alle spil
- * @param {Set<string>|Array<string>} myGameIds – id'er på mine spil
- * @returns {{ mine: Array<object>, open: Array<object>, external: Array<object> }}
- */
-export function splitGames(games, myGameIds) {
-  const ids = myGameIds instanceof Set ? myGameIds : new Set(myGameIds || []);
-  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
-  // Eksterne spil (kører i deres egen app, fx tour.vejleaa.dk) vises altid som
-  // link-ud — uanset medlemskab OG uanset status. Et afsluttet spil skal stå
-  // med et gråt "Afsluttet"-mærkat, ikke forsvinde: appen er der stadig, og
-  // stillingen er værd at kunne slå op bagefter. At det ikke reklameres som
-  // noget, man kan deltage i, klarer "åbne"-filteret nedenfor.
-  const isExternal = (g) => !!g.externalUrl;
-  const external = (games || []).filter(isExternal).sort(byOrder);
-  const mine = (games || []).filter((g) => ids.has(g.id) && !isExternal(g)).sort(byOrder);
-  const open = (games || [])
-    .filter((g) => !ids.has(g.id) && g.joinable && g.status !== GAME_STATUS.FINISHED && !isExternal(g))
-    .sort(byOrder);
-  return { mine, open, external };
-}
+// splitGames bor i spilOrden.js (ren, uden Firebase) sammen med den delte
+// sortering «nyeste først». Den re-eksporteres her, så eksisterende importører
+// (profilens «Dine spil», tests) er uændrede.
+export { splitGames } from './spilOrden';
 
 /**
  * @returns {{
@@ -71,7 +50,8 @@ export function useGames() {
   const [gamesLoading, setGamesLoading] = useState(true);
   const [membershipLoading, setMembershipLoading] = useState(true);
 
-  // Alle spil, sorteret efter rækkefølge.
+  // Alle spil. orderBy('order') er også filteret: et dokument uden order-felt
+  // udelades af Firestore. Visningsrækkefølgen afgøres af spilOrden.js.
   useEffect(() => {
     const q = query(collection(db, COL.GAMES), orderBy('order'));
     const unsub = onSnapshot(

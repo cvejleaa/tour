@@ -1,16 +1,21 @@
 /**
  * GamesPage – spil-vælger for den samlede platform.
  *
- * To sektioner:
- *  - "Mine spil": spil brugeren deltager i (kort linker til selve spillet).
+ * Fire sektioner, i denne rækkefølge (spilOversigt i features/games/spilOrden.js):
+ *  - "Mine spil": mine AKTIVE spil (kort linker til selve spillet).
+ *  - "Andre spil": AKTIVE spil i deres egen app (link ud). Skjult, når tom.
  *  - "Åbne spil — deltag": spil brugeren kan tilmelde sig (Deltag-knap).
+ *  - "Afsluttede spil": mine afsluttede + afsluttede eksterne, nederst.
+ *    Skjult, når tom.
+ * Alle lister står nyeste først (samme sortering som Admin → Spil-tidsplan).
  *
  * Data hentes live via useGames(); uid kommer fra useAuth().
  */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useGames, splitGames } from '../features/games/useGames';
+import { useGames } from '../features/games/useGames';
+import { spilOversigt } from '../features/games/spilOrden';
 import { joinGame, leaveGame } from '../features/games/gameActions';
 import { forladBekraeftelse, forladPointAdvarsel } from '../features/games/forladTekst';
 import { GAME_STATUS, GAME_STATUS_LABEL as STATUS_LABEL } from '../lib/constants';
@@ -130,7 +135,10 @@ export default function GamesPage() {
   const uid = user?.uid ?? null;
   const navigate = useNavigate();
   const { games, myGameIds, myPoints = {}, myForladt = new Set(), loading } = useGames();
-  const { mine, open, external } = splitGames(games, myGameIds);
+  const { mine, andre, open, afsluttede } = spilOversigt(games, myGameIds);
+  // Har jeg været med i et spil, der nu er afsluttet? Så er «Mine spil» ikke
+  // tom, fordi jeg aldrig har været med — spillene er flyttet ned.
+  const harEgneAfsluttede = afsluttede.some((g) => !g.externalUrl);
 
   const [busyId, setBusyId] = useState(null); // id på spil der behandles
   const [error, setError] = useState('');
@@ -177,12 +185,16 @@ export default function GamesPage() {
       ) : (
         <>
           {/* Mine spil */}
-          <section className="mb-2">
-            <h2 className="card__title mb-2">Mine spil</h2>
+          <section className="mb-2" aria-labelledby="spil-mine">
+            <h2 id="spil-mine" className="card__title mb-2">Mine spil</h2>
             {mine.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-state__icon">🎮</div>
-                <div className="empty-state__title">Du deltager ikke i nogen spil endnu.</div>
+                <div className="empty-state__title">
+                  {harEgneAfsluttede
+                    ? 'Du er ikke med i et aktivt spil lige nu. Dine afsluttede spil står nederst.'
+                    : 'Du deltager ikke i nogen spil endnu.'}
+                </div>
               </div>
             ) : (
               <div className="grid-2">
@@ -198,12 +210,12 @@ export default function GamesPage() {
             )}
           </section>
 
-          {/* Spil i deres egen app (link ud) */}
-          {external.length > 0 && (
-            <section className="mb-2">
-              <h2 className="card__title mb-2">Andre spil</h2>
+          {/* Aktive spil i deres egen app (link ud) */}
+          {andre.length > 0 && (
+            <section className="mb-2" aria-labelledby="spil-andre">
+              <h2 id="spil-andre" className="card__title mb-2">Andre spil</h2>
               <div className="grid-2">
-                {external.map((g) => (
+                {andre.map((g) => (
                   <ExternalGameCard key={g.id} game={g} />
                 ))}
               </div>
@@ -211,8 +223,8 @@ export default function GamesPage() {
           )}
 
           {/* Åbne spil — deltag */}
-          <section>
-            <h2 className="card__title mb-2">Åbne spil — deltag</h2>
+          <section className={afsluttede.length > 0 ? 'mb-2' : undefined} aria-labelledby="spil-aabne">
+            <h2 id="spil-aabne" className="card__title mb-2">Åbne spil — deltag</h2>
             {open.length === 0 ? (
               <div className="empty-state">
                 <div className="empty-state__icon">✅</div>
@@ -232,6 +244,25 @@ export default function GamesPage() {
               </div>
             )}
           </section>
+
+          {/* Afsluttede spil — mine og de eksterne, nederst. MyGameCard tegner
+              selv et eksternt spil som link-ud og viser ingen Forlad for et
+              afsluttet spil. */}
+          {afsluttede.length > 0 && (
+            <section aria-labelledby="spil-afsluttede">
+              <h2 id="spil-afsluttede" className="card__title mb-2">Afsluttede spil</h2>
+              <div className="grid-2">
+                {afsluttede.map((g) => (
+                  <MyGameCard
+                    key={g.id}
+                    game={g}
+                    onLeave={handleLeave}
+                    leaving={busyId === g.id}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

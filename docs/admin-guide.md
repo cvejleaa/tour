@@ -46,6 +46,15 @@ Liga-admin følger med at have oprettet ligaen.
 
 ## Spil-tidsplan (platformen)
 
+Spillene står med de **aktive øverst** (Åben og I gang) og de **afsluttede
+nederst** under overskriften *Afsluttede spil* — begge nyeste først. Samme
+rækkefølge som på 🎮 Spil. «Nyeste» er spillets `order` i `scripts/games.mjs`
+(den rækkefølge, spillene blev oprettet i); Håndbold-VM 2027 har en lavere
+order end Dame-EM 2026, selv om det starter senere — i dag står det over, fordi
+Dame-EM er afsluttet, men når begge er afsluttet, står Håndbold-VM under Dame-EM.
+Skifter du et spils status til eller fra Afsluttet og trykker Gem, flytter
+rækken — siden ruller med, og kvitteringen ved «Gemt ✓» siger hvorhen.
+
 - **Starttidspunkt** afgør, hvornår spillet tæller fra. Kampe før det vises
   ikke, giver ingen point og udløser ingen påmindelser — så en sæson kan starte
   midt i, fx fra runde 2.
@@ -132,10 +141,11 @@ Liga-admin følger med at have oprettet ligaen.
   |---|---|
   | **Åben** | Kan tilmeldes. Spillerne kan også forlade spillet igen, også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres (`forladt: true` på deltagelsen) — kommer de tilbage i sæsonen (eller turneringen), får de stillingen igen. Ejer spilleren en liga i spillet, skal ligaen slettes først. |
   | **I gang** | Forlad-knappen er væk. Påmindelser sendes — medmindre de er sat på pause under 🔔 Påmindelser. |
-  | **Afsluttet** | Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. Den officielle tabel FRYSES (standings-synken springer spillet over) — sæt derfor **aldrig PL-foråret til Afsluttet, før 🏁 Sluttabellen er afregnet** (docs/drift.md, *PL-foråret*). Står det allerede som Afsluttet uden afregning, siger advarslen under vælgeren det: sæt det tilbage til **I gang**, så opdateres tabellen igen. |
+  | **Afsluttet** | Flytter ned under *Afsluttede spil* nederst på 🎮 Spil (for deltagerne — et afsluttet spil vises dér kun for dem, der var med, og for eksterne spil) og i Spil-tidsplan. Ude af "Åbne spil — deltag" og af 🔔 Påmindelser-fanen, og det daglige påmindelses-job springer spillet over. Stilling og historik kan stadig ses, og du kan stadig rette facit (✍️ Sæt eller ret facit i hånden) og genberegne. Strandet-alarmen vogter ikke længere et afsluttet spil uden synk. Den officielle tabel FRYSES (standings-synken springer spillet over) — sæt derfor **aldrig PL-foråret til Afsluttet, før 🏁 Sluttabellen er afregnet** (docs/drift.md, *PL-foråret*). Står det allerede som Afsluttet uden afregning, siger advarslen under vælgeren det: sæt det tilbage til **I gang**, så opdateres tabellen igen. |
 
   Et **eksternt** spil (fx Touren, der kører i sin egen app) bliver stående på
-  oversigten som link-ud, også når det er afsluttet — bare med grå etiket.
+  oversigten som link-ud, også når det er afsluttet — bare med grå etiket,
+  under *Afsluttede spil* (aktive eksterne spil står under *Andre spil*).
   Statussen findes kun på platformen; tour.vejleaa.dk ser uændret ud.
 - **👁️ Vis spillet / 🙈 Skjul spillet** styrer, om spillet står under "Åbne
   spil — deltag". Knappen virker **med det samme** — Gem rører den ikke, og

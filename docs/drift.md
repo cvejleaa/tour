@@ -162,7 +162,8 @@ bindende:
    Spil-tidsplan forsvinder bagefter.
    **Sæt ALDRIG foråret til Afsluttet, før puljen er afregnet** — så fryses
    tabellen, og afregningen kommer aldrig af sig selv. Er det sket, siger
-   Spil-tidsplan det under status-vælgeren: **sæt spillet tilbage til I
+   Spil-tidsplan det under status-vælgeren (spillet står da nederst under
+   *Afsluttede spil*): **sæt spillet tilbage til I
    gang** (så opdateres tabellen igen), og sæt det først til Afsluttet, når
    puljen er afregnet.
 7. **Ligaerne fra efteråret: vælg dem, og kopiér** (Admin → 🗓️

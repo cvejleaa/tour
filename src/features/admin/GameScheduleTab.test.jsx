@@ -2,8 +2,8 @@
 // som "Afsluttet". Statussen har konsekvenser (spillet ryger ud af "Åbne spil",
 // påmindelser stopper), så den må hverken skrives utilsigtet eller kunne sættes
 // til en værdi, visningen ikke kender.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import { createRequire } from 'module';
 
 // Serverens EGEN afvisningstekst — ikke en kopi. Kopierede testen den, kunne
@@ -2251,5 +2251,231 @@ describe('Spil-tidsplan — 🔁 Kopiér ligaerne for spillet med en forgænger'
         .toBe('Noget fejlede efter kaldet: netværket faldt. Tryk «vis hvad der sker» igen — den viser, hvad der faktisk står.');
       expect((await screen.findByRole('button', { name: '🔁 Kopiér ligaerne — vis hvad der sker' })).disabled).toBe(false);
     } finally { bekraeft.mockRestore(); }
+  });
+});
+
+// ── Aktive først, «Afsluttede spil» nederst — begge nyeste først ─────────────
+// Ejeren (2/1 2027): «Nu skal jeg scrolle rigtigt meget for at finde aktuelle
+// spil». Rækkefølgen er den DELTE (spilOrden.js), samme som 🎮 Spil.
+describe('Spil-tidsplan — afsluttede spil for sig selv nederst, nyeste først', () => {
+  // jsdom har ingen scrollIntoView. Stubben husker, HVILKET element der blev
+  // rullet frem — målet skal være kvitteringen, ikke bare «noget».
+  let rullet;
+  beforeEach(() => {
+    cleanup();
+    rullet = [];
+    Element.prototype.scrollIntoView = vi.fn(function (opts) { rullet.push({ el: this, opts }); });
+  });
+  afterEach(() => { delete Element.prototype.scrollIntoView; });
+
+  const STATUS_2_1_2027 = {
+    vm2026: 'finished', tour2026: 'finished', superliga2627: 'open', 'pl2627-efteraar': 'finished',
+    hvm2027: 'open', 'hem2026-damer': 'finished', 'pl2627-foraar': 'open',
+  };
+  /** Fanens direkte børn i DOM-rækkefølge: rækkernes spil-id eller overskriftens tekst. */
+  function raekkefoelge(container) {
+    return [...container.firstChild.children]
+      .map((el) => el.dataset.testid?.replace('spil-raekke-', '') ?? (el.tagName === 'H2' ? `# ${el.textContent}` : null))
+      .filter(Boolean);
+  }
+
+  it('produktionen 2/1 2027: de tre aktive øverst, så overskriften og de fire afsluttede', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    mockGames.mockReturnValue({ games: GAMES.map((g) => ({ ...g, status: STATUS_2_1_2027[g.id] })), loading: false });
+    const { container } = render(<GameScheduleTab />);
+    expect(raekkefoelge(container)).toEqual([
+      'pl2627-foraar', 'hvm2027', 'superliga2627',
+      '# Afsluttede spil',
+      'hem2026-damer', 'pl2627-efteraar', 'tour2026', 'vm2026',
+    ]);
+  });
+
+  it('ingen afsluttede spil: ingen overskrift — de aktive nyeste først', () => {
+    mockGames.mockReturnValue({
+      games: [{ ...TOUR, order: 2 }, { ...PL, order: 4 }],
+      loading: false,
+    });
+    const { container } = render(<GameScheduleTab />);
+    expect(screen.queryByText('Afsluttede spil')).toBeNull();
+    expect(raekkefoelge(container)).toEqual(['pl2627-efteraar', 'tour2026']);
+  });
+
+  // kildeNavn slås op i HELE listen: foråret (aktivt) har efteråret
+  // (afsluttet) som forgænger. Slået op i sektionen ville kortet vise id'et.
+  it('forårets liga-kopi viser efterårets NAVN, også når efteråret står under de afsluttede', async () => {
+    const { GAMES } = await import('../../../scripts/games.mjs');
+    const foraar = { ...GAMES.find((g) => g.id === 'pl2627-foraar'), status: 'open' };
+    const efteraar = { ...GAMES.find((g) => g.id === 'pl2627-efteraar'), status: 'finished' };
+    mockGames.mockReturnValue({ games: [efteraar, foraar], loading: false });
+    render(<GameScheduleTab />);
+    const kort = screen.getByTestId('liga-kopi');
+    expect(kort.textContent).toContain('🔁 Ligaerne fra Premier League 2026/27 — efterår');
+    expect(kort.textContent).not.toContain('pl2627-efteraar');
+  });
+
+  // QC-bør: Gem med Afsluttet flytter rækken under overskriften, når
+  // snapshottet kommer tilbage. Rækken må IKKE tegnes forfra (to containere
+  // ville gøre det) — så forsvinder «Gemt ✓», og admin ser sit spil forsvinde
+  // uden kvittering.
+  it('Gem med Afsluttet: rækken flytter ned og beholder «Gemt ✓» — og siger hvorhen', async () => {
+    const tour = { ...TOUR, order: 2 };
+    const pl = { ...PL, order: 4 };
+    mockGames.mockReturnValue({ games: [tour, pl], loading: false });
+    const { container, rerender } = render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    fireEvent.click(within(screen.getByTestId('spil-raekke-tour2026')).getByRole('button', { name: 'Gem' }));
+    await waitFor(() => expect(mockSetGameStatus).toHaveBeenCalledWith('tour2026', 'finished'));
+    await screen.findByText('Gemt ✓');
+    // Snapshottet kommer tilbage med den nye status.
+    mockGames.mockReturnValue({ games: [{ ...tour, status: 'finished' }, pl], loading: false });
+    rerender(<GameScheduleTab />);
+    expect(raekkefoelge(container)).toEqual(['pl2627-efteraar', '# Afsluttede spil', 'tour2026']);
+    const raekke = screen.getByTestId('spil-raekke-tour2026');
+    expect(raekke.textContent).toContain('Gemt ✓');
+    expect(raekke.textContent).toContain('Spillet står nu under "Afsluttede spil" nederst.');
+    expect(raekke.textContent).not.toContain('oppe blandt de aktive');
+  });
+
+  // QC-bør (målt på telefon 390×750): kvitteringen ligger INDE i den flyttede
+  // række. Uden rul står skærmen stille, og admin ser et andet spils «Gem».
+  // Rækkefølge 1: beskeden sættes, FØR snapshottet flytter rækken — der må
+  // ikke rulles til den gamle plads, kun når rækken står under overskriften.
+  it('flyt ned (beskeden før snapshottet): kvitteringen rulles frem, når rækken står under «Afsluttede spil»', async () => {
+    const tour = { ...TOUR, order: 2 };
+    const pl = { ...PL, order: 4 };
+    mockGames.mockReturnValue({ games: [tour, pl], loading: false });
+    const { rerender } = render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    fireEvent.click(within(screen.getByTestId('spil-raekke-tour2026')).getByRole('button', { name: 'Gem' }));
+    await screen.findByTestId('flyttet-kvittering');
+    expect(rullet).toEqual([]);
+    mockGames.mockReturnValue({ games: [{ ...tour, status: 'finished' }, pl], loading: false });
+    rerender(<GameScheduleTab />);
+    expect(rullet).toHaveLength(1);
+    expect(rullet[0].el).toBe(screen.getByTestId('flyttet-kvittering'));
+    expect(rullet[0].el.textContent).toBe('Spillet står nu under "Afsluttede spil" nederst.');
+    expect(rullet[0].opts).toEqual({ block: 'center' });
+  });
+
+  // Rækkefølge 2: Firestores lokale skriv flytter rækken, MENS Gem venter —
+  // beskeden kommer bagefter og skal selv udløse rullet.
+  it('flyt ned (snapshottet før beskeden): kvitteringen rulles frem én gang', async () => {
+    const tour = { ...TOUR, order: 2 };
+    const pl = { ...PL, order: 4 };
+    mockGames.mockReturnValue({ games: [tour, pl], loading: false });
+    const { container, rerender } = render(<GameScheduleTab />);
+    let svar;
+    mockSetGameStatus.mockReturnValue(new Promise((r) => { svar = r; }));
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    fireEvent.click(within(screen.getByTestId('spil-raekke-tour2026')).getByRole('button', { name: 'Gem' }));
+    await waitFor(() => expect(mockSetGameStatus).toHaveBeenCalledWith('tour2026', 'finished'));
+    // Det lokale skriv: rækken står allerede under overskriften, Gem venter.
+    mockGames.mockReturnValue({ games: [{ ...tour, status: 'finished' }, pl], loading: false });
+    rerender(<GameScheduleTab />);
+    expect(raekkefoelge(container)).toEqual(['pl2627-efteraar', '# Afsluttede spil', 'tour2026']);
+    expect(rullet).toEqual([]);
+    await act(async () => { svar({ ok: true }); });
+    await screen.findByTestId('flyttet-kvittering');
+    expect(rullet).toHaveLength(1);
+    expect(rullet[0].el).toBe(screen.getByTestId('flyttet-kvittering'));
+  });
+
+  it('flyt op fra Afsluttet: kvitteringen rulles frem, når rækken står blandt de aktive', async () => {
+    const tour = { ...TOUR, order: 2, status: 'finished' };
+    const pl = { ...PL, order: 4 };
+    mockGames.mockReturnValue({ games: [pl, tour], loading: false });
+    const { rerender } = render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'live' } });
+    fireEvent.click(within(screen.getByTestId('spil-raekke-tour2026')).getByRole('button', { name: 'Gem' }));
+    await screen.findByTestId('flyttet-kvittering');
+    expect(rullet).toEqual([]);
+    mockGames.mockReturnValue({ games: [pl, { ...tour, status: 'live' }], loading: false });
+    rerender(<GameScheduleTab />);
+    expect(rullet).toHaveLength(1);
+    expect(rullet[0].el.textContent).toBe('Spillet står nu oppe blandt de aktive spil.');
+  });
+
+  // Et statusskift, der ikke krydser Afsluttet, flytter ikke rækken — og
+  // «oppe blandt de aktive» ville påstå en flytning, der aldrig skete.
+  it('Gem fra Åben til I gang: ingen flyttebesked og intet rul', async () => {
+    mockGames.mockReturnValue({ games: [{ ...PL, order: 4 }], loading: false });
+    render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(PL.name), { target: { value: 'live' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await waitFor(() => expect(mockSetGameStatus).toHaveBeenCalledWith('pl2627-efteraar', 'live'));
+    await screen.findByText('Gemt ✓');
+    expect(screen.queryByText(/Spillet står nu/)).toBeNull();
+    expect(screen.queryByTestId('flyttet-kvittering')).toBeNull();
+    expect(rullet).toEqual([]);
+  });
+
+  it('fejlet statusskift til Afsluttet: ingen flyttebesked — kun fejlen', async () => {
+    mockSetGameStatus.mockResolvedValue({ ok: false, error: 'Du har ikke adgang til denne handling.' });
+    mockGames.mockReturnValue({ games: [{ ...TOUR, order: 2 }], loading: false });
+    render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await screen.findByText('Du har ikke adgang til denne handling.');
+    expect(screen.queryByText(/Spillet står nu/)).toBeNull();
+    expect(screen.queryByText('Gemt ✓')).toBeNull();
+    expect(rullet).toEqual([]);
+  });
+
+  // Beskeden hører til ÉT gem. Et senere gem (her et, der fejler) må ikke
+  // stå med den gamle «Spillet står nu …» ved siden af sin egen fejl.
+  it('et senere gem rydder flyttebeskeden', async () => {
+    const tour = { ...TOUR, order: 2 };
+    mockGames.mockReturnValue({ games: [tour], loading: false });
+    const { rerender } = render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await screen.findByTestId('flyttet-kvittering');
+    mockGames.mockReturnValue({ games: [{ ...tour, status: 'finished' }], loading: false });
+    rerender(<GameScheduleTab />);
+    mockSetGameSchedule.mockResolvedValue({ ok: false, error: 'Kunne ikke gemme spillets tidsplan.' });
+    fireEvent.change(screen.getByLabelText(/Spil-start/), { target: { value: '2026-07-04T12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await screen.findByText('Kunne ikke gemme spillets tidsplan.');
+    expect(screen.queryByText(/Spillet står nu/)).toBeNull();
+  });
+
+  it('Gem tilbage fra Afsluttet: kvitteringen siger, at spillet står blandt de aktive', async () => {
+    const tour = { ...TOUR, order: 2, status: 'finished' };
+    mockGames.mockReturnValue({ games: [tour], loading: false });
+    render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'live' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await waitFor(() => expect(mockSetGameStatus).toHaveBeenCalledWith('tour2026', 'live'));
+    const raekke = screen.getByTestId('spil-raekke-tour2026');
+    await waitFor(() => expect(raekke.textContent).toContain('Spillet står nu oppe blandt de aktive spil.'));
+    expect(raekke.textContent).not.toContain('nederst');
+  });
+
+  it('Gem uden statusskift: «Gemt ✓» uden flyttebesked', async () => {
+    mockGames.mockReturnValue({ games: [{ ...TOUR, order: 2 }], loading: false });
+    render(<GameScheduleTab />);
+    fireEvent.change(screen.getByLabelText(/Spil-start/), { target: { value: '2026-07-04T12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await screen.findByText('Gemt ✓');
+    expect(screen.queryByText(/Spillet står nu/)).toBeNull();
+    expect(rullet).toEqual([]);
+  });
+
+  // Et spil, der ALLEREDE står som Afsluttet, flytter ikke af et gem uden
+  // statusskift — kvitteringen må ikke påstå, at det gjorde.
+  it('Gem af et afsluttet spil uden statusskift: ingen flyttebesked', async () => {
+    mockGames.mockReturnValue({ games: [{ ...TOUR, order: 2, status: 'finished' }], loading: false });
+    render(<GameScheduleTab />);
+    fireEvent.change(screen.getByLabelText(/Spil-start/), { target: { value: '2026-07-04T12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }));
+    await screen.findByText('Gemt ✓');
+    expect(mockSetGameStatus).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Spillet står nu/)).toBeNull();
+  });
+
+  it('hjælpeteksten for Afsluttet siger, hvor spillet flytter hen', () => {
+    render(<GameScheduleTab />);
+    fireEvent.change(statusSelect(), { target: { value: 'finished' } });
+    expect(screen.getByText(/Spillet flytter ned under "Afsluttede spil" nederst på 🎮 Spil \(for deltagerne\) og her\./)).toBeInTheDocument();
   });
 });

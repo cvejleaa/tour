@@ -2408,6 +2408,18 @@
   16 ms. live-feltet ≈ 200 B uanset kilde. Skrivning højst 1 pr. kamp pr.
   kørsel; samme svar → 0. matches skrives kun af globalAdmin (regel 907-911).
 
+- **Spil-oversigtens sektioner (spilOrden.js, lokal-sortering 47f6dff/89a07a5,
+  jan 2027) — ren visning, ingen ny synlighed.** `games` er læsbar for alle
+  godkendte (`firestore.rules` games `allow read: if isApproved()`), så
+  /spil-listerne er ALDRIG en adgangsgrænse — kun `joinable` ("Synligt")
+  styrer "Åbne spil", og det filter er uændret. Property-test (20k tilfældige
+  sæt): foreningen mine∪andre∪open∪afsluttede == gamle mine∪open∪external,
+  ingen dubletter, intet afsluttet ikke-eksternt ikke-mit spil; kontrol med
+  lækkende `afsluttede` gav 13152 fejl. Harness: vite-node-script der importerer
+  `src/features/games/spilOrden.js` direkte (node ESM kan ikke — importer uden
+  .js-endelse). Gentag kun hvis `games`-læsereglen strammes, så listen bliver
+  en reel grænse.
+
 ## Åbne observationer (ikke sårbarheder, men kend tallene)
 
 - **`verificerTotaler.mjs` (D1) printer perRound-NØGLER råt** i `RUNDE ${k} MANGLER` og

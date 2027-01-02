@@ -7,8 +7,9 @@
  * Skriver til games/{gameId} (kun admin må skrive — se security rules). Tom
  * dato rydder feltet (ingen deadline / ingen fast start).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGames } from '../games/useGames';
+import { delAfsluttede, erAfsluttet } from '../games/spilOrden';
 import { useGameRounds } from './useGameRounds';
 import { startRundeFor } from '../../lib/startGate';
 import { setGameSchedule, setGameStatus, setGameJoinable } from '../games/gameActions';
@@ -39,7 +40,7 @@ export function statusHjaelp(status, game) {
   return {
     [GAME_STATUS.OPEN]: `Åbent for tilmelding. Vises under "Åbne spil — deltag", hvis spillet er sat til Synligt nedenfor. Spillerne kan forlade spillet igen — også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres, og kommer de tilbage i ${o.saesonen}, får de stillingen igen.`,
     [GAME_STATUS.LIVE]: 'I gang. Påmindelser sendes (medmindre de er sat på pause under 🔔 Påmindelser), og Forlad-knappen er væk.',
-    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses.'
+    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses. Spillet flytter ned under "Afsluttede spil" nederst på 🎮 Spil (for deltagerne) og her.'
       + (afslutFoerAfregning(game) ? ` ${afslutAdvarsel(game)}` : ''),
   }[status] ?? null;
 }
@@ -202,6 +203,25 @@ function GameRow({ game, kildeNavn }) {
   const [gameStatus, setGameStatusField] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveMsg, setSaveMsg] = useState(null); // 'saved' | 'error' | dansk fejltekst
+  // Skiftede Gem spillet ind i eller ud af «Afsluttede spil»? Så flytter
+  // rækken, når snapshottet kommer tilbage — og kvitteringen siger hvorhen,
+  // så admin ikke ser sit spil forsvinde uden forklaring.
+  // { tekst, tilAfsluttet } — målet huskes, så kvitteringen kan rulles frem,
+  // når rækken faktisk STÅR i den sektion, beskeden siger.
+  const [flyttet, setFlyttet] = useState(null);
+  const kvitteringRef = useRef(null);
+  const afsluttetNu = erAfsluttet(game);
+  // Kvitteringen ligger INDE i rækken, og rækken flytter — uden rul står
+  // skærmen stille, og admin ser et andet spils knapper (målt på telefon:
+  // den øverste række landede ~2500 px under skærmkanten). Rul derfor, når
+  // rækken står i målsektionen. Rækkefølgen er ikke fast: Firestores lokale
+  // skriv kan flytte rækken, FØR beskeden sættes, eller snapshottet kan komme
+  // bagefter — betingelsen dækker begge og ruller kun én gang pr. flytning.
+  useEffect(() => {
+    if (flyttet && afsluttetNu === flyttet.tilAfsluttet) {
+      kvitteringRef.current?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [flyttet, afsluttetNu]);
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [recalcMsg, setRecalcMsg] = useState(null); // { kind, text }
   // Pulje-afregning med vilje (kun runde-puljer). Tør → skriv: skrive-knappen
@@ -316,7 +336,7 @@ function GameRow({ game, kildeNavn }) {
   const manglerHaandDeadline = harPulje && !harPuljeRunde && puljeMs == null;
 
   async function save() {
-    setBusy(true); setSaveMsg(null);
+    setBusy(true); setSaveMsg(null); setFlyttet(null);
     const patch = byggSchedulePatch({ game, startAt, startRound, puljeLockAt, harPulje, harPuljeRunde });
     const res = Object.keys(patch).length ? await setGameSchedule(game.id, patch) : { ok: true };
     // Status skrives kun når den faktisk er ændret — så en gemt tidsplan ikke
@@ -326,6 +346,12 @@ function GameRow({ game, kildeNavn }) {
       : { ok: true };
     const failed = !res.ok ? res : (!statusRes.ok ? statusRes : null);
     setSaveMsg(failed ? (failed.error || 'error') : 'saved');
+    // ÉN vagt for flyttebeskeden: kun et lykket statusskift ind i eller ud af
+    // Afsluttet. Render-stedet viser blot det, der står i state.
+    if (!failed && statusChanged) {
+      if (gameStatus === GAME_STATUS.FINISHED) setFlyttet({ tekst: 'Spillet står nu under "Afsluttede spil" nederst.', tilAfsluttet: true });
+      else if (game.status === GAME_STATUS.FINISHED) setFlyttet({ tekst: 'Spillet står nu oppe blandt de aktive spil.', tilAfsluttet: false });
+    }
     setBusy(false);
   }
 
@@ -875,6 +901,9 @@ function GameRow({ game, kildeNavn }) {
           {busy ? 'Gemmer…' : 'Gem'}
         </button>
         {saveMsg === 'saved' && <span className="badge badge--green">Gemt ✓</span>}
+        {flyttet && (
+          <span ref={kvitteringRef} data-testid="flyttet-kvittering" style={{ fontSize: '0.8rem', color: 'var(--c-muted)' }}>{flyttet.tekst}</span>
+        )}
         {saveMsg && saveMsg !== 'saved' && <span className="badge badge--red">{saveMsg === 'error' ? 'Kunne ikke gemme.' : saveMsg}</span>}
         <span style={{ fontSize: '0.8rem', color: 'var(--c-muted)' }}>
           Tomt felt = ingen {harPulje ? 'deadline/start' : 'fast start'}.
@@ -1100,6 +1129,26 @@ function GameRow({ game, kildeNavn }) {
 
 export default function GameScheduleTab() {
   const { games, loading } = useGames();
+  // Aktive først, så «Afsluttede spil» nederst — begge nyeste først (den delte
+  // sortering i spilOrden.js, samme som 🎮 Spil). Ikke foldet sammen: advarslen
+  // AFSLUTTET_UDEN_AFREGNING på et afsluttet spil må ikke gemmes bag et klik.
+  const { aktive, afsluttede } = delAfsluttede(games);
+  // kildeNavn slås op i HELE listen, ikke i sektionen: PL-foråret (aktivt) har
+  // efteråret (afsluttet) som forgænger.
+  const raekke = (g) => (
+    <GameRow key={g.id} game={g} kildeNavn={games.find((x) => x.id === g.forgaenger)?.name} />
+  );
+  // ÉT array med keys under SAMME forælder — ikke to containere. Skifter Gem
+  // et spils status til/fra Afsluttet, flytter rækken over/under overskriften;
+  // med samme forælder bevarer React rækkens state («Gemt ✓», tør-kørsler),
+  // mens to containere ville tegne den forfra og tabe kvitteringen.
+  const raekker = [
+    ...aktive.map(raekke),
+    ...(afsluttede.length > 0
+      ? [<h2 key="afsluttede-overskrift" className="card__title" style={{ margin: '1.5rem 0 0.75rem' }}>Afsluttede spil</h2>]
+      : []),
+    ...afsluttede.map(raekke),
+  ];
 
   if (loading) return <div className="spinner" role="status" aria-label="Indlæser" />;
   if (!games?.length) return <p style={{ color: 'var(--c-muted)' }}>Ingen spil fundet.</p>;
@@ -1111,9 +1160,7 @@ export default function GameScheduleTab() {
         uafhængig af kamp-programmet — så du kan holde bonus-tippet åbent efter runde 1, indtil flere
         spillere er kommet med.
       </p>
-      {games.map((g) => (
-        <GameRow key={g.id} game={g} kildeNavn={games.find((x) => x.id === g.forgaenger)?.name} />
-      ))}
+      {raekker}
     </div>
   );
 }

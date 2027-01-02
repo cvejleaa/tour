@@ -7,7 +7,8 @@
 import { Link } from 'react-router-dom';
 import PointRules from '../components/PointRules';
 import { PLATFORM_MODE } from '../lib/platform';
-import { useGames, splitGames } from '../features/games/useGames';
+import { useGames } from '../features/games/useGames';
+import { spilOversigt } from '../features/games/spilOrden';
 import { GAME_STATUS_LABEL } from '../lib/constants';
 import { puljeKonfig } from '../lib/superligaScoring';
 import { harKnockout } from '../lib/faser';
@@ -78,16 +79,18 @@ const BLURBS = {
   ),
 };
 
-/** "Spillene lige nu" — AFLEDT af den levende games-collection via splitGames,
+/** "Spillene lige nu" — AFLEDT af den levende games-collection via spilOversigt,
  *  så hjælpen pr. konstruktion viser præcis de spil, brugeren også ser under
  *  🎮 Spil: aldrig et skjult spil, aldrig en forkert status. Den hardkodede
  *  liste her stod med Touren som "i gang" efter sin afslutning og uden PL —
- *  det var netop den "lige nu"-løgn, reglen i CLAUDE.md er opkaldt efter. */
+ *  det var netop den "lige nu"-løgn, reglen i CLAUDE.md er opkaldt efter.
+ *  Også RÆKKEFØLGEN er oversigtens: sektionerne i samme orden som på 🎮 Spil
+ *  (mine, andre, åbne, afsluttede), hver nyeste først — ingen egen sortering
+ *  her, der kan drive fra den. */
 function SpilleneLigeNu() {
   const { games, myGameIds, loading } = useGames();
-  const { mine, open, external } = splitGames(games, myGameIds);
-  const synlige = [...mine, ...open, ...external]
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const { mine, andre, open, afsluttede } = spilOversigt(games, myGameIds);
+  const synlige = [...mine, ...andre, ...open, ...afsluttede];
 
   if (loading) return <p style={{ margin: 0 }}>Henter spillene …</p>;
   if (synlige.length === 0) {
