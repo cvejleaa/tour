@@ -6,7 +6,9 @@ const {
   outcomeFromScore, matchDocId, resultsUrl, syncResultsCore, pendingMatches, WINDOW_MS,
   liveUrl, liveStatus, syncLiveCore,
   standingsUrl, syncStandingsCore, runScheduledSync, strandedMatches,
+  allMatches, medFriskeKampe, syncXgCore,
 } = require('./superligaSync');
+const { syncKampDetaljerCore } = require('./kampDetaljer');
 
 // '@delete' står for FieldValue.delete(). Faken fjerner ikke feltet, men
 // sentinel-værdien gør det synligt i testene, at rydningen FAKTISK sendes med.
@@ -44,7 +46,17 @@ function makeDb(matchDocs, gameData = {}) {
   const matchesCol = {
     async get() { return { docs: alle() }; },
     where: (felt, op, vaerdi) => medFiltre([{ felt, op, vaerdi }]),
-    doc: (id) => ({ __id: id }),
+    // get() på et enkelt kampdokument læser det LEVENDE map — det, en
+    // transaktion lige har skrevet — ikke en kopi fra et tidligere opslag.
+    // `_docGet` tæller kaldene; `_docGetFejl` får det næste kald til at kaste.
+    doc: (id) => ({
+      __id: id,
+      async get() {
+        db._docGet += 1;
+        if (db._docGetFejl) throw db._docGetFejl;
+        return { exists: docs.has(id), data: () => docs.get(id) };
+      },
+    }),
   };
   const gameDoc = {
     collection: () => matchesCol,
@@ -57,8 +69,10 @@ function makeDb(matchDocs, gameData = {}) {
       Object.assign(spil, patch);
     },
   };
-  return {
+  const db = {
     _spil: spil,
+    _docGet: 0,
+    _docGetFejl: null,
     collection(name) {
       if (name !== 'games') throw new Error(`uventet ${name}`);
       return {
@@ -111,6 +125,7 @@ function makeDb(matchDocs, gameData = {}) {
     },
     _docs: docs,
   };
+  return db;
 }
 
 function fakeFetch(events, ok = true) {
@@ -1028,6 +1043,184 @@ describe('runScheduledSync — fejl i hvert led', () => {
     expect(out.updated).toBe(1);              // facit landede
     expect(out.fejl).toMatch(/stilling/);     // men vi hører om stillingen
     expect(db._docs.get('r1-viborgff-ob').result).toBe('1');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// medFriskeKampe — sweep'ets kampliste EFTER facit.
+//
+// Fejlen, der blev rettet (Brighton–United 2/1 2027): sweep'et hentede `alle`
+// FØR facit-trinnet og gav SAMME liste videre til xG og kampdetaljer. Tog
+// sweep'et selv et facit (kapløb med minut-synken ved :25), så de to trin
+// kampen uden `result`, sprang den over og meldte «alle færdige kampe har …».
+// Kampen stod en time uden målscorere, halvleg og xG.
+//
+// Kæde-testene nedenfor kører de ÆGTE kerner i sweep'ets rækkefølge
+// (allMatches → syncResultsCore → medFriskeKampe → xG/detaljer) mod én fake,
+// hvor genlæsningen læser det, transaktionen skrev — ikke en kopi.
+// ---------------------------------------------------------------------------
+describe('medFriskeKampe — trinnene efter facit ser facit', () => {
+  const NU = Date.parse('2027-01-02T14:25:07Z');
+  const X = 'r1-viborgff-ob'; // afsluttes af sweep'et i denne kørsel
+  const Y = 'r1-agf-brondbyif'; // allerede afgjort, har xG og detaljer
+  const kampe = () => [
+    {
+      id: X,
+      data: {
+        round: 1, home: 'Viborg FF', away: 'OB', kickoff: new Date(NU - 4 * 3600e3),
+        live: { status: 'inprogress', home: 4, away: 2 },
+      },
+    },
+    {
+      id: Y,
+      data: {
+        round: 1, home: 'AGF', away: 'Brøndby IF', kickoff: new Date(NU - 30 * 3600e3),
+        result: '1', homeGoals: 2, awayGoals: 0, xgHome: 1.2, xgAway: 0.4,
+        detaljerSyncedAt: new Date(NU - 29 * 3600e3), detaljerVersion: 99,
+      },
+    },
+  ];
+  const slut = [
+    { statusType: 'finished', round: 1, homeName: 'Viborg FF', awayName: 'OB', score: { home: 4, away: 2 } },
+    { statusType: 'finished', round: 1, homeName: 'AGF', awayName: 'Brøndby IF', score: { home: 2, away: 0 } },
+  ];
+  /** Sweep'ets første to trin, som i index.js: opslag FØR facit, så facit. */
+  async function sweepFacit(db) {
+    const gammel = await allMatches(db, {});
+    const { rettede } = await syncResultsCore(db, FieldValue, { fetchFn: fakeFetch(slut), only: gammel });
+    return { gammel, rettede };
+  }
+  const xgProvider = (spion) => ({
+    async hentXg(sync, fetchFn, docIds) { spion.push(docIds); return []; },
+    resolveDocs: () => new Map(),
+  });
+
+  it('genlæser den netop afgjorte kamp MED facit og lader de andre være', async () => {
+    const db = makeDb(kampe());
+    const { gammel, rettede } = await sweepFacit(db);
+    expect(rettede).toEqual([X]);
+    // Forudsætningen for fejlen: den gamle liste er UDEN facit for X.
+    expect(gammel.find((m) => m.id === X).data.result).toBeUndefined();
+
+    const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
+    expect(frisk.map((m) => m.id)).toEqual([X, Y]); // længde og rækkefølge
+    const x = frisk.find((m) => m.id === X).data;
+    expect(x.result).toBe('1');
+    expect(x.homeGoals).toBe(4);
+    expect(x.awayGoals).toBe(2);
+    // Facit rydder live-stillingen (fakens '@delete' = FieldValue.delete()).
+    expect(x.live).toBe('@delete');
+    // Y er SAMME objekt — ingen læsning, ingen kopi.
+    expect(frisk[1]).toBe(gammel[1]);
+    expect(db._docGet).toBe(1);
+  });
+
+  // DET, EJEREN SÅ: xG for en kamp, sweep'et selv afgjorde.
+  it('xG-trinnet regner den netop afgjorte kamp med (og spørger kilden om den)', async () => {
+    const db = makeDb(kampe());
+    const { gammel, rettede } = await sweepFacit(db);
+
+    // Fejlen, gengivet: med listen fra FØR facit mangler ingen kamp xG, og
+    // kilden bliver aldrig spurgt. Det var index.js' opførsel indtil nu.
+    const spionGammel = [];
+    const foer = await syncXgCore(db, FieldValue, { provider: xgProvider(spionGammel), sync: {}, only: gammel });
+    expect(foer.manglede).toBe(0);
+    expect(spionGammel).toEqual([]);
+
+    const spion = [];
+    const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
+    const r = await syncXgCore(db, FieldValue, { provider: xgProvider(spion), sync: {}, only: frisk });
+    expect(r.manglede).toBe(1);
+    expect(spion).toEqual([[X]]);
+  });
+
+  it('kampdetalje-trinnet regner den netop afgjorte kamp med', async () => {
+    const db = makeDb(kampe()); // ingen `teams` på spillet → kernen stopper efter filteret
+    const { gammel, rettede } = await sweepFacit(db);
+    const livescore = { land: 'denmark', liga: 'superliga' };
+
+    // Fejlen, gengivet: «alle færdige kampe har halvleg og målscorere».
+    const foer = await syncKampDetaljerCore(db, FieldValue, { gameId: 'superliga2627', livescore, only: gammel });
+    expect(foer.manglede).toBe(0);
+
+    const frisk = await medFriskeKampe(db, 'superliga2627', gammel, rettede);
+    const d = await syncKampDetaljerCore(db, FieldValue, { gameId: 'superliga2627', livescore, only: frisk });
+    expect(d.manglede).toBe(1);
+  });
+
+  it('strandede-alarmen melder ikke den kamp, sweep\'et lige har reddet', async () => {
+    const db = makeDb(kampe());
+    const { gammel, rettede } = await sweepFacit(db);
+    // Uden genlæsning VILLE X blive meldt strandet (4 t efter kickoff, ingen facit).
+    expect(strandedMatches(gammel, NU).map((m) => m.id)).toEqual([X]);
+    const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
+    expect(strandedMatches(frisk, NU)).toEqual([]);
+  });
+
+  it('intet rettet: samme liste tilbage og ingen læsning', async () => {
+    const db = makeDb(kampe());
+    const gammel = await allMatches(db, {});
+    expect(await medFriskeKampe(db, undefined, gammel, [])).toBe(gammel);
+    expect(await medFriskeKampe(db, undefined, gammel, undefined)).toBe(gammel);
+    expect(db._docGet).toBe(0);
+  });
+
+  // Kan de friske data ikke skaffes, må kampen IKKE gå videre med den gamle
+  // (facit-løse) udgave — den tages ud og venter til næste sweep. Det er den
+  // garanti, fradraget `netopRettet` gav strandede-alarmen før.
+  it('fejler genlæsningen, tages den netop afgjorte kamp ud — aldrig den gamle udgave', async () => {
+    const db = makeDb(kampe());
+    const { gammel, rettede } = await sweepFacit(db);
+    db._docGetFejl = new Error('UNAVAILABLE');
+    const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
+    expect(frisk.map((m) => m.id)).toEqual([Y]);
+    expect(frisk[0]).toBe(gammel[1]);
+    expect(strandedMatches(frisk, NU)).toEqual([]);
+  });
+
+  it('er dokumentet væk, tages kampen ud', async () => {
+    const db = makeDb(kampe());
+    const { gammel, rettede } = await sweepFacit(db);
+    db._docs.delete(X);
+    const frisk = await medFriskeKampe(db, undefined, gammel, rettede);
+    expect(frisk.map((m) => m.id)).toEqual([Y]);
+  });
+
+  // Ejerens kamp var PL, ikke Superligaen: genlæsningen skal ske i DET spil,
+  // kaldet gælder. Fakens ovenfor kender kun 'superliga2627', så en
+  // hardkodet `.doc(GAME_ID)` ville stå grøn dér — og i produktion ville
+  // PL-kampen ikke findes, tages ud af listen, og fejlen bestå. Og flere
+  // kampe slutter samtidig en lørdag: ALLE rettede skal genlæses, ikke kun
+  // den første.
+  it('genlæser ALLE netop afgjorte kampe i DET spil, kaldet gælder', async () => {
+    const laest = [];
+    const db = {
+      collection: (c) => ({
+        doc: (spil) => ({
+          collection: (sub) => ({
+            doc: (kampId) => ({
+              async get() {
+                laest.push(`${spil}/${kampId}`);
+                expect([c, sub]).toEqual(['games', 'matches']);
+                return { exists: true, data: () => ({ result: '1', homeGoals: 4, awayGoals: 2, spil }) };
+              },
+            }),
+          }),
+        }),
+      }),
+    };
+    const gammel = [
+      { id: 'a', data: { home: 'Brighton' } },
+      { id: 'c', data: { result: '2' } },
+      { id: 'b', data: { home: 'Chelsea' } },
+    ];
+    const frisk = await medFriskeKampe(db, 'pl2627-foraar', gammel, ['a', 'b']);
+    expect(laest).toEqual(['pl2627-foraar/a', 'pl2627-foraar/b']);
+    expect(frisk.map((m) => m.id)).toEqual(['a', 'c', 'b']);
+    for (const m of [frisk[0], frisk[2]]) {
+      expect(m.data).toEqual({ result: '1', homeGoals: 4, awayGoals: 2, spil: 'pl2627-foraar' });
+    }
+    expect(frisk[1]).toBe(gammel[1]);
   });
 });
 

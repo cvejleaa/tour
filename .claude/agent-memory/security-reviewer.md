@@ -2498,6 +2498,18 @@
   .js-endelse). Gentag kun hvis `games`-læsereglen strammes, så listen bliver
   en reel grænse.
 
+- **Sweep'ets genlæsning efter facit (3d712fd, `medFriskeKampe`) er RENT —
+  læst + 266 tests kørt, ingen emulator (ingen regler/callable/auth).** Ren
+  læsning (`games/{g.gameId}/matches/{id}`, gameId er server-konstant fra
+  SYNCED_GAMES), kun for `rettede` (transaktions-vundne, kapret manuel facit
+  er trukket fra). Ingen ny skrivesti; xG/detaljer bruger uændrede kerner med
+  eget loft (XG_LOFT 30, detaljer 1+2×8) og afbryder. Nettoeffekt på
+  tredjepartskald: NUL — kampen hentes blot i denne kørsel i stedet for
+  næste; transaktionen gør, at kun den synk, der skrev facit, får den i
+  `rettede`, så minut-synk og sweep ikke begge henter den. Strandede-
+  auto-luk er ækvivalent med det gamle `netopRettet`-fradrag (fejlet/slettet
+  genlæsning → kampen ude af listen, som før). Gentag ikke.
+
 ## Åbne observationer (ikke sårbarheder, men kend tallene)
 
 - **`verificerTotaler.mjs` (D1) printer perRound-NØGLER råt** i `RUNDE ${k} MANGLER` og

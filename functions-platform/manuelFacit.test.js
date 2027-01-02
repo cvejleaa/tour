@@ -641,13 +641,41 @@ describe('index.js: ledningen til kernerne', () => {
     expect(kald).toMatch(/naesteForventetFoerMs: \(\) => naesteKoerselFoerMs\(Date\.now\(\), \{ timer: SWEEP_TIMER \}\),/);
   });
 
-  // Kampene, sweep'et LIGE har reddet, står stadig uden facit i listen fra
-  // før gen-synken. Uden fradraget meldtes de strandede i samme kørsel, som
-  // reddede dem.
-  it('sweep\'ets strandede-sti trækker de netop rettede kampe fra', () => {
+  // Kamplisten `alle` hentes FØR gen-synken. De kampe, sweep'et LIGE har
+  // afgjort, skal genlæses (medFriskeKampe) FØR de trin, der læser listen:
+  // ellers meldes de strandede, og xG og kampdetaljer springer dem over i en
+  // time (Brighton–United 2/1 2027). Vendt med vilje: testen låste før
+  // fradraget `netopRettet`, der kun dækkede strandede-alarmen — symptomet.
+  // Kernen er bevist i superligaSync.test.js (medFriskeKampe); HER bindes
+  // koblingen, som index.js ikke kan unit-testes for.
+  it('sweep\'et genlæser de netop afgjorte kampe før strandede, xG og kampdetaljer', () => {
     const sweep = krop('syncSuperligaSweep');
-    expect(sweep).toMatch(/netopRettet = new Set\(rettede\);/);
-    expect(sweep).toMatch(/gameId: g\.gameId, kampe: alle\.filter\(\(m\) => !netopRettet\.has\(m\.id\)\), harSynk: true,/);
+    const genlaes = 'alle = await medFriskeKampe(db, g.gameId, alle, rettede);';
+    const i = sweep.indexOf(genlaes);
+    expect(i).toBeGreaterThan(-1);
+    expect(i).toBeGreaterThan(sweep.indexOf('await syncResultsCore('));
+    // I SAMME try som facit: kaster syncResultsCore, er intet skrevet, og
+    // den gamle liste er den rigtige for strandede-alarmen.
+    expect(i).toBeLessThan(sweep.indexOf('Sweep ${g.gameId} fejlede (ignoreret)'));
+    for (const trin of ['meldStrandede(', 'syncXgCore(', 'sweepKampDetaljer(']) {
+      expect(sweep.indexOf(trin)).toBeGreaterThan(i);
+    }
+    // Ét sted, én vagt: strandede får listen som den er, intet særskilt fradrag.
+    expect(sweep).toMatch(/gameId: g\.gameId, kampe: alle, harSynk: true,/);
+    expect(sweep).not.toMatch(/netopRettet/);
+    // Ingen anden tildeling af listen efter genlæsningen: kun erklæringen
+    // (`let alle = null;`), opslaget før facit og genlæsningen selv.
+    expect(sweep.slice(i + genlaes.length)).not.toMatch(/\balle = /);
+    expect(sweep.match(/\balle = /g)).toHaveLength(3);
+    // Rækkefølgen alene beviser intet, hvis trinnene ikke FÅR listen: xG og
+    // kampdetaljer skal have den friske `alle` — ikke `[]` eller en kopi.
+    expect(sweep).toMatch(/\{ \.\.\.opts, only: alle, budgetMs: XG_BUDGET_MS \}/);
+    expect(sweep).toMatch(/only: alle, budgetMs: DETALJE_BUDGET_MS,/);
+    // Tallet OG niveauet på linjen: antal facit (ikke `checked`), og gul.
+    expect(sweep).toMatch(/st\.advarsel\(`\$\{updated\} facit, som minut-synken ikke nåede/);
+    // Kortets tekst: ingen påstået årsag, men hvor man kigger, hvis det gentager sig.
+    expect(sweep).toMatch(/facit, som minut-synken ikke nåede — sweep'et har hentet dem\. Enkeltstående lige efter slutfløjt kan det være et kapløb med kilden; står linjen i flere kørsler, så se minut-synkens kort\./);
+    expect(sweep).not.toMatch(/st\.advarsel\(`\$\{updated\} facit, som minut-synken ikke nåede — undersøg hvorfor\.`\)/);
   });
 
   it('sweep\'et fører synkens manuelleUenige videre til sit Drift-kort', () => {

@@ -487,3 +487,40 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
   i en liga i gameLeagues.js/index.js) — kun Security.
 - `scripts/scan-liga-felter.mjs` + `scripts/lib/ligaFelter.mjs` = læs-only liga-scanner i begge
   projekter; udvid den til forudtjek før en regelændring på leagues.
+
+## Sweep-løkken og kamplisten (fundet ved "ingen målscorere på Brighton 4-2", jan 2027)
+- Sweep-løkken: functions-platform/index.js:710-968. `alle = allMatches()` (:725) læses FØR
+  `syncResultsCore(only: alle)` (:728); efterfølgende læsere af `alle`: meldStrandede (:781,
+  reddet via `netopRettet`-fradrag), syncXgCore (:834), sweepKampDetaljer (:876). Tabel (:749)
+  og kvote (:799) læser IKKE `alle`. Kilde-fejl i syncResultsCore ⇒ intet skrevet ⇒ gammel liste
+  er korrekt; derfor må allMatches IKKE flyttes ind i en helper, der kaster samlet.
+- syncResultsCore skriver med FieldValue-sentinels (serverTimestamp, delete ×2-3,
+  superligaSync.js:258-276) → en in-memory-fletning af "dokumentet efter facit" er en kopi af
+  Firestore-merge-semantik. Genlæs i stedet (præcedens: efterFacitDetaljer, kampDetaljer.js:849-864).
+- detaljerAf krydsvaliderer mod homeGoals/awayGoals (kampDetaljer.js:379ff) → en delvis
+  facit-fletning giver 'uenig' ⇒ detaljerAfvistAt ⇒ 7 døgns karantæne (AFVIST_KARANTAENE_MS :210).
+- Kilde-pins af sweep-kroppen: manuelFacit.test.js:622-660 (`krop('syncSuperligaSweep')`) —
+  index.js' onSchedule-krop kan kun testes sådan. makeDb i superligaSync.test.js:17 har
+  `doc(id)` UDEN get(); kampDetaljer.test.js:426 har get().
+- FÆLDE: driftlog `skriv` bruger set(merge:true) med `tal` som map (driftlog.js:156-170) →
+  Firestore DYB-fletter `tal`; nøgler fra tidligere kørsler (efterFacit/efterFacitAf) bliver
+  stående. Læs aldrig et tal-felt som "fra denne kørsel".
+
+## Facit-synk: minut vs. sweep (fundet ved "Brighton 4-2 uden detaljer", jan 2027)
+- Minut-synk og sweep har IDENTISK facit-vej: begge `syncResultsCore` (superligaSync.js:167) →
+  samme `provider.hentFaerdige`. Pulselive: filter `period==='fulltime'` + endelige scores
+  (syncProviders.js:587-600). Eneste forskel er `only` (vindue vs. alle) og tidspunktet.
+- pulselive v2/matches ligger bag CloudFront `max-age=5, stale-while-revalidate=120`
+  (docs/PL_*.har; "age 9 | Hit" set) → første kald efter udløb får en FORÆLDET kopi.
+  Minut-jobbet (ét kald/min) er typisk "første efter udløb"; sweep'et få sek. senere får den friske.
+- Sweep-løkken (index.js:710-) kører HELE kroppen (facit, tabel, strandede, xG, detaljer) pr. spil
+  før næste spil → PL-forår (3. i SYNCED_GAMES) rammes ~6 s efter minut-jobbet ved :25.
+- Kickoff HH:30 London slutter ≈ HH+1:55 = :25 København = sweep-minuttet. Kapløbet er strukturelt.
+- Sweep-advarslen "N facit, som minut-synken ikke nåede" (index.js:730-732) fyrer på ENHVER
+  updated>0 — ingen skelnen mellem kapløb og død minut-synk. Advarsel mailes ikke (postbud.js:126,177).
+- Vinder sweep'et, kører minut-jobbets efterFacitDetaljer (index.js:523-563) ALDRIG (næste minut er
+  pending=0). `efterFacitDetaljer` (kampDetaljer.js:849) genlæser docs friskt — genbrugsgreb.
+- FÆLDE: driftlog `tal` deep-merges (driftlog.js:170 set merge:true) → nøgler fra tidligere kørsler
+  overlever (minut-kort med updated:0 OG efterFacitAf:1). DriftTab viser ikke tal, men probes lyver.
+- Game-dok `liveHeartbeatAt` + `liveUr[{id,minut}]` (superligaSync.js:526-537) = sidste minut-kørsel,
+  der så en kamp I GANG. Læs-only bevis for hvad minut-jobbet så.

@@ -951,6 +951,19 @@ mangler tallet, og skriver én linje pr. spil på sweep-kortet:
 | `⚠ xG: M færdige kampe mangler tal, og ingen blev hentet.` | kampe mangler, og kilden gav intet | kun hvis den står i FLERE kørsler i træk — spillerne ser hullet |
 | `xG-synken fejlede: …` | kaldet kastede | se Functions-loggen |
 
+**Tager sweep'et selv et facit** (linjen `⚠ N facit, som minut-synken ikke
+nåede — sweep'et har hentet dem …` øverst på kortet), henter det xG og
+kampdetaljer for kampen i **samme** kørsel: de netop afgjorte kampe læses igen
+efter facit (`superligaSync.medFriskeKampe`), før xG, kampdetaljer og
+strandet-alarmen kører. Før stod sådan en kamp en time uden målscorere,
+halvleg og xG, mens kortet sagde «alle færdige kampe har …» (Brighton–United
+2/1 2027). Linjen er gul, ikke rød: slutter en kamp lige før sweep'et (:25 —
+typisk et kickoff kl. :30 engelsk tid), kan sweep'et komme få sekunder før
+minut-synken, eller kilden kan svare forskelligt på de to kald (PL's endpoint
+ligger bag en CDN-cache). Én gang er ikke en fejl. **Står linjen i flere
+kørsler i træk**, er minut-synken syg — se dens kort (*Minut-synk · <spil>*)
+og Functions-loggen for `syncSuperligaResults`.
+
 **Den er selvhelende, og det er meningen.** Der findes ikke et bagfyldnings-
 script: en kamp fra i august mangler xG på præcis samme måde som en fra i
 aftes, og sweep'et kan ikke se forskel. Den henter højst `XG_LOFT` (30) kampe
@@ -1272,9 +1285,11 @@ Kommer fra en **tredje kilde** — livescore.com — og ikke fra den kilde, faci
 kommer fra. Hentes **straks efter facit** af minut-synken, men KUN for de kampe,
 der netop blev afgjort i samme kørsel, allersidst i jobbet (efter driftlog og
 puls-vagt) og med eget budget på 15 s pr. spil — så kilden aldrig kan koste
-facit eller næste spil. Times-sweep'et er bagfyldningen: højst 8 kampe pr.
-kørsel, og dets kort viser efterslæbet. Se `functions-platform/kampDetaljer.js`
-(`efterFacitDetaljer`).
+facit eller næste spil. Får times-sweep'et facit før minut-synken, henter
+sweep'et detaljerne for kampen i samme kørsel (se *xG-linjen på sweep-kortet*).
+Times-sweep'et er desuden bagfyldningen: højst 8 kampe pr. kørsel, og dets
+kort viser efterslæbet. Se `functions-platform/kampDetaljer.js`
+(`efterFacitDetaljer`) og `superligaSync.medFriskeKampe`.
 
 **Den skriver aldrig facit.** Ikke `result`, `homeGoals`, `awayGoals` eller
 `kickoff`. Det er ikke en høflighed: `matchOutcome()` udleder facit af målene,

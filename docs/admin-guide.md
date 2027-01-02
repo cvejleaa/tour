@@ -779,8 +779,17 @@ med `seedGames`.
 Under slutresultatet på kampkortet står **stillingen ved pausen**, og under
 kortet står **hvem der scorede** og **hvor mange der var på stadion**. De tal
 kommer fra en helt anden kilde end resultaterne og hentes, så snart facit er
-landet (minut-synken tager de netop afgjorte kampe; times-sweep'et samler op)
-— derfor kan et kort i et par minutter have facit uden endnu at have detaljerne.
+landet, når det er en af de automatiske synke, der henter facit: minut-synken
+eller times-sweep'et henter også detaljerne i samme kørsel, og times-sweep'et
+samler resten op — derfor kan et kort i et par minutter have facit uden endnu
+at have detaljerne.
+
+Kommer facit fra **⬇️ Synk resultater nu** eller fra **✍️ facit i hånden**,
+hentes detaljerne IKKE med. Så venter målscorere, halvleg, tilskuertal og xG
+til næste times-sweep (kl. 13.25–23.25 hver time og 02.25 dansk tid — om
+natten altså op til elleve timer). Vil du ikke vente, så tryk
+**⚽ Synk kampdetaljer nu** (se nedenfor): den henter målscorere, halvleg og
+tilskuertal med det samme. xG har ingen knap og kommer med næste sweep.
 
 **De kan ikke ændre point.** Synken har ikke lov til at røre facit, målene
 eller kickoff-tiden; den skriver kun de nye felter. Du behøver altså ikke
