@@ -585,10 +585,11 @@ export default function FootballTip({ game, me, matches }) {
   // kan «nr. 2 af 6» og «nr. 11 af 48» ikke skelnes.
   const kredsNavn = !feltRow ? '' : (enesteLiga ? ` i ${enesteLiga.name || 'ligaen'}` : ' i dine ligaer');
   // Kampkortets tips: med ligaen for alle er kolonnen hele feltet — vennerne
-  // (de egne ligaers medlemmer) sorteres først (LeagueBets.sorterHvem).
-  const vennerUids = alleLiga
-    ? leagueMateUids(vennekredsLigaer(leagues).filter((l) => l.id !== alleLiga.id), me?.uid)
-    : null;
+  // (de egne ligaers medlemmer) sorteres først (LeagueBets.sorterHvem), og
+  // «kun du så det komme» regnes på dem (QC på 45c21f0). Har man KUN ligaen
+  // for alle, er der ingen vennekreds: null, og linjen handler om hele feltet.
+  const egneLigaer = alleLiga ? vennekredsLigaer(leagues).filter((l) => l.id !== alleLiga.id) : [];
+  const vennerUids = egneLigaer.length ? leagueMateUids(egneLigaer, me?.uid) : null;
   // En spiller uden brugbar runde-vektor kan ikke rangeres. Uden filteret
   // stod han med 0 point nederst og talte med i "af N" — et felt, han ikke er
   // placeret i. Er det ÉN SELV, forsvinder blokken (`myRow` bliver undefined),

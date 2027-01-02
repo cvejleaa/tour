@@ -4311,6 +4311,65 @@ describe('games/{g}/leagues/alle — ligaen for alle', () => {
     await assertFails(updateDoc(ligaDoc('ny'), { memberUids: ['a', 'ny'] }));
   });
 
+  it('SELV-INDMELDING gælder kun id\'et `alle` — en ejerløs, kodeløs liga under et ANDET id afvises (R6)', async () => {
+    await createUser('ny', 'player', 'approved');
+    await createGame('sl');
+    await seedMembership('sl', 'ny');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const lg = ctx.firestore().collection('games').doc('sl').collection('leagues');
+      await lg.doc('ejerloes').set(ALLE(['a']));
+    });
+    await assertFails(updateDoc(ligaDoc('ny', 'ejerloes'), { memberUids: ['a', 'ny'] }));
+    // Kontrol: samme dokument under `alle` lykkes.
+    await seedAlle(['a']);
+    await assertSucceeds(updateDoc(ligaDoc('ny'), { memberUids: ['a', 'ny'] }));
+  });
+
+  it('KUN memberUids må ændres: polstring og createdAt afvises ved både selv-indmelding og forlad (Security på 45c21f0)', async () => {
+    await createUser('ny', 'player', 'approved');
+    await createUser('a', 'player', 'approved');
+    await seedAlle(['a']);
+    await seedMembership('sl', 'ny');
+    await seedMembership('sl', 'a');
+    const { arrayUnion, arrayRemove } = await import('firebase/firestore');
+    // Selv-indmelding med ekstra felt / ny createdAt.
+    await assertFails(updateDoc(ligaDoc('ny'), { memberUids: arrayUnion('ny'), pad: 'x'.repeat(1000) }));
+    await assertFails(updateDoc(ligaDoc('ny'), { memberUids: arrayUnion('ny'), createdAt: Timestamp.now() }));
+    await assertSucceeds(updateDoc(ligaDoc('ny'), { memberUids: arrayUnion('ny') }));
+    // Forlad med ekstra felt / ny createdAt.
+    await assertFails(updateDoc(ligaDoc('a'), { memberUids: arrayRemove('a'), pad: 'x'.repeat(1000) }));
+    await assertFails(updateDoc(ligaDoc('a'), { memberUids: arrayRemove('a'), createdAt: Timestamp.now() }));
+    await assertSucceeds(updateDoc(ligaDoc('a'), { memberUids: arrayRemove('a') }));
+  });
+
+  it('forlad en PRIVAT liga med et ekstra felt afvises — forlad alene lykkes (gren b har samme hvidliste)', async () => {
+    await createUser('a', 'player', 'approved');
+    await createUser('b', 'player', 'approved');
+    await createGame('sl');
+    await seedMembership('sl', 'b');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').collection('leagues').doc('privat')
+        .set({ name: 'Privat', ownerUid: 'a', code: 'PRIV12', memberUids: ['a', 'b'], createdAt: Timestamp.now() });
+    });
+    const { arrayRemove } = await import('firebase/firestore');
+    await assertFails(updateDoc(ligaDoc('b', 'privat'), { memberUids: arrayRemove('b'), pad: 'x' }));
+    await assertSucceeds(updateDoc(ligaDoc('b', 'privat'), { memberUids: arrayRemove('b') }));
+  });
+
+  it('SELV-INDMELDING i et AFSLUTTET spil afvises (D5) — samme kald i et åbent spil lykkes', async () => {
+    await createUser('ny', 'player', 'approved');
+    await seedAlle(['a']);
+    await seedMembership('sl', 'ny');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').set({ status: 'finished' }, { merge: true });
+    });
+    await assertFails(updateDoc(ligaDoc('ny'), { memberUids: ['a', 'ny'] }));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('games').doc('sl').set({ status: 'live' }, { merge: true });
+    });
+    await assertSucceeds(updateDoc(ligaDoc('ny'), { memberUids: ['a', 'ny'] }));
+  });
+
   it('ingen kan oprette liga-spørgsmål i ligaen for alle — den har ingen ejer', async () => {
     await createUser('a', 'player', 'approved');
     await seedAlle(['a']);

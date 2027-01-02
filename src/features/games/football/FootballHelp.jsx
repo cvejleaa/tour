@@ -219,8 +219,16 @@ export default function FootballHelp({ game }) {
               <>jeres indbyrdes</>
             )}
             {' '}<Tab fane="stilling">🏆 Stilling</Tab>. Når en kamp er <strong>gået i gang</strong>, står det
-            {' '}under hver 1/X/2-knap på <Tab fane="tip">Tip</Tab>, hvem i dine ligaer der valgte hvad (du selv
-            {' '}som <em>Dig</em>) — og de kan se dit. Efter kampen står de, der ramte, med fed grøn. Du kan også
+            {' '}under hver 1/X/2-knap på <Tab fane="tip">Tip</Tab>, {/* Ligaen for alle (QC på 45c21f0):
+                «i dine ligaer … de kan se dit» lovede mere fortrolighed, end
+                reglerne giver — med ligaen for alle er det HELE spillet. */}
+            {harAlleLiga(game) ? (
+              <span data-testid="hjaelp-alle-hvem">hvem der valgte hvad — dine egne ligakammerater først
+                {' '}(du selv som <em>Dig</em>). Er du med i «{ALLE_LIGA_NAVN}», er det hele spillet: alle i
+                {' '}spillet kan se dit, og du kan se deres.</span>
+            ) : (
+              <>hvem i dine ligaer der valgte hvad (du selv som <em>Dig</em>) — og de kan se dit.</>
+            )} Efter kampen står de, der ramte, med fed grøn. Du kan også
             {' '}klikke på et navn i
             {' '}<Tab fane="stilling">🏆 Stilling</Tab> og se den spillers tip på <strong>alle</strong> afgjorte
             kampe — og de kan se dine på samme måde. Før kampstart er alles tips skjult, så ingen kan
@@ -556,8 +564,10 @@ export default function FootballHelp({ game }) {
         {harAlleLiga(game) && (
           <span data-testid="hjaelp-alle-liga">
             {' '}Alle i spillet er desuden med i ligaen <strong>«{ALLE_LIGA_NAVN}»</strong> — du kommer med
-            {' '}automatisk, når du tilmelder dig. Den tæller ikke med, når der står «én liga» eller «dine ligaer»:
-            {' '}stillingen viser stadig dine egne ligaer først, og hele feltet vælger du øverst. Vil du ikke
+            {' '}automatisk, når du tilmelder dig. Så længe du er med i den, kan <strong>alle i spillet</strong>
+            {' '}se dit navn, dine point og — efter kampstart — dine tips. I sætningerne om «én liga» og «flere
+            {' '}ligaer» ovenfor tæller den ikke med: stillingen viser stadig dine egne ligaer først, og hele
+            {' '}feltet vælger du øverst. Vil du ikke
             {' '}være med, forlader du den under <Tab fane="ligaer">👥 Ligaer</Tab> og kan melde dig ind igen
             {' '}samme sted. Dens væg er Runde-Bottens — dér skriver kun botten.
           </span>
@@ -625,7 +635,12 @@ export default function FootballHelp({ game }) {
           <li>
             <strong>Klik på et navn</strong> — så folder du den spillers tips ud {o.runde} for {o.runde}, med facit
             og udbytte, for alle kampe der er <strong>afgjort og gået i gang</strong>. Det virker begge
-            veje: de andre i dine ligaer kan se dine på samme måde.
+            veje: {harAlleLiga(game) ? (
+              <span data-testid="hjaelp-alle-begge-veje">alle, du deler en liga med, kan se dine på samme
+                {' '}måde — er du med i «{ALLE_LIGA_NAVN}», er det hele spillet.</span>
+            ) : (
+              <>de andre i dine ligaer kan se dine på samme måde.</>
+            )}
           </li>
         </ul>
         {/* SÆTNINGEN BAR TO PÅSTANDE, og kun den ene var stadig sand.

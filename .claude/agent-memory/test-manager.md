@@ -1975,3 +1975,12 @@ faser, facit, synk, aftryk, flade); de overlevende er mønstre værd at kende:
 - Et ét-kliks «udfyld formularen» skal testes fra en SNAVSET formular:
   `setLeagueId('')` kunne fjernes grønt, fordi alle tests klikkede på en tom
   formular — med forvalgt liga ville mailen få liga-linket.
+
+- **Liga for alle (commit 45c21f0, 2027-01): rørføringen i `index.js` og
+  confirm-nej var udækket trods 39 byggermutationer.**
+  `alleLigaVedTilmelding`-triggeren kunne kobles helt fra (`const out = null`),
+  og callablens `dryRunFraKald` byttes til `=== true`, med functions-platform
+  grøn. Ny trigger/callable: kræv en kilde-test i stil med `ligaKopi.test.js`
+  («index.js — rørføringen»). Admin-kort med skriv-knap: mutér `if (!ok) return`
+  — findes der en test med `confirm → false` for DET kort? Og en dobbelt vagt
+  (plan + gentjek pr. bid) gør mutation af plan-grundlaget usynlig.

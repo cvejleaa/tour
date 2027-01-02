@@ -1201,6 +1201,13 @@ function alleLigaRefs(db, gameId) {
  * Læs grundlaget: ligaen, afgangen og spillerne (aktive, afviste og — for
  * knappen — hver aktiv spillers leagueIds, til spejlMangler). Med kunUid kun
  * den ene spiller: fire dokumenter i ét getAll.
+ *
+ * FORLADT OG UDMELDT HER ER IKKE VAGTEN (Test Manager på 45c21f0, S2/S6):
+ * grundlaget afgør kun, hvad planen VISER (tør-kørslens navne, «springes
+ * over») og om triggeren overhovedet kalder udfør. Vagten, der holder
+ * skrivningen, er gentjekBid — læst igen lige før hver bid, ét sted. Fjernes
+ * filtrene her, melder gentjekket stadig ingen forladt eller udmeldt ind;
+ * derfor kan en mutation af dem overleve, og det er meningen.
  */
 async function hentAlleLigaGrundlag(db, { gameId, kunUid = null }) {
   const r = alleLigaRefs(db, gameId);

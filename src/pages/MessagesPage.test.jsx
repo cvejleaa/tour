@@ -100,6 +100,10 @@ describe('MessagesPage (platform) — mini-liga-kontakter + gameId på beskeden'
 
     // Dansk tekst der nævner (mini-)ligaen — og IKKE Firestores rå besked.
     expect(await screen.findByText(/deler måske ikke længere en mini-liga/i)).toBeInTheDocument();
+    // QC på 45c21f0: to, der begge står i «Alle i spillet», deler stadig en liga —
+    // teksten skal sige, at den ikke tæller.
+    expect(screen.getByText(/deler måske ikke længere en mini-liga/i).textContent)
+      .toBe('Beskeden kunne ikke sendes — I deler måske ikke længere en mini-liga. «Alle i spillet» tæller ikke — den giver ikke privatbeskeder.');
     expect(screen.queryByText(/insufficient permissions/i)).not.toBeInTheDocument();
   });
 
@@ -110,6 +114,11 @@ describe('MessagesPage (platform) — mini-liga-kontakter + gameId på beskeden'
     // Ærlig invitation, ikke blindgyden.
     expect(screen.getByTestId('dm-no-contacts')).toBeInTheDocument();
     expect(screen.getByText(/kom med i en pulje/i)).toBeInTheDocument();
+    // QC på 45c21f0: en ny spiller står altid i «Alle i spillet» — teksten må
+    // ikke modsige Ligaer-fanen.
+    expect(screen.getByTestId('dm-no-contacts').textContent.replace(/\s+/g, ' ')).toBe(
+      'Du deler endnu ikke en mini-liga med nogen. Du kan skrive privat med spillere, du deler en mini-liga med — kom med i en pulje under Spil. «Alle i spillet» tæller ikke — den giver ikke privatbeskeder.',
+    );
     expect(screen.getByRole('link', { name: 'Spil' })).toHaveAttribute('href', '/spil');
     expect(screen.queryByText(/Vælg en spiller ovenfor/i)).not.toBeInTheDocument();
     // Ingen modtagere i dropdownen.
@@ -131,6 +140,9 @@ describe('MessagesPage (platform) — mini-liga-kontakter + gameId på beskeden'
 
     expect(screen.getByTestId('dm-conversation')).toBeInTheDocument();
     expect(screen.getByText('gammel besked')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('dm-conversation'));
+    expect(screen.getByText(/I deler ikke længere en mini-liga/).textContent.replace(/\s+/g, ' ').trim())
+      .toBe('I deler ikke længere en mini-liga, så du kan ikke skrive nye beskeder her. «Alle i spillet» tæller ikke — den giver ikke privatbeskeder.');
     // Invitationen må IKKE overtage, når der er en samtale at vise.
     expect(screen.queryByTestId('dm-no-contacts')).not.toBeInTheDocument();
   });

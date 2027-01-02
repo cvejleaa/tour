@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-02T09:55:50.919Z",
+ "generatedAt": "2027-01-02T11:02:50.284Z",
  "noegler": [
   "src/components/Layout.jsx|Layout|NavLink|#1",
   "src/components/Layout.jsx|Layout|NavLink|#2",
@@ -237,7 +237,6 @@
   "src/pages/LoginPage.jsx|LoginPage|button|Tilbage til login#1",
   "src/pages/LoginPage.jsx|LoginPage|input|din@email.dk#2",
   "src/pages/MessagesPage.jsx|MessagesPage|Link|Spil#1",
-  "src/pages/MessagesPage.jsx|MessagesPage|button|dm-conversation#1",
   "src/pages/MessagesPage.jsx|Thread|button|Slet besked#1",
   "src/pages/MyBetsPage.jsx|MyBetsPage|Link|Gå til etaper#1",
   "src/pages/MyBetsPage.jsx|MyBetsPage|Link|Rediger tip#1",

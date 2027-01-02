@@ -762,9 +762,27 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     return h.replace(ALLE_LIGA, '');
   };
 
+  //   8. Ligaen for alle — synligheden (QC på 45c21f0): to sætninger lovede
+  //      «i dine ligaer … de kan se dit», men med ligaen for alle er det hele
+  //      spillet. Begge er gatet på harAlleLiga (data-testid hjaelp-alle-hvem
+  //      og hjaelp-alle-begge-veje) og rulles tilbage til den gamle ordlyd —
+  //      præcis én gang hver; indholdet bindes af «guiden forklarer ligaen for
+  //      alle» nedenfor. Skal køre FØR hvemTilbage (den ruller den gamle
+  //      sætning videre tilbage).
+  const ALLE_HVEM = /<span data-testid="hjaelp-alle-hvem">.*?<\/span>/;
+  const ALLE_BEGGE = /<span data-testid="hjaelp-alle-begge-veje">.*?<\/span>/;
+  const alleSynTilbage = (h0) => {
+    expect(h0.match(new RegExp(ALLE_HVEM.source, 'g'))).toHaveLength(1);
+    expect(h0.match(new RegExp(ALLE_BEGGE.source, 'g'))).toHaveLength(1);
+    return h0
+      .replace(ALLE_HVEM, 'hvem i dine ligaer der valgte hvad (du selv som <em>Dig</em>) — og de kan se dit.')
+      .replace(ALLE_BEGGE, 'de andre i dine ligaer kan se dine på samme måde.');
+  };
+
   it('Superligaen: kun pulje-rubrikken, hvem-tippede-sætningen, chance-mærket og kampuret er ændret', () => {
     let h = tilbage(html({ ...spil('superliga2627'), standings: { rows: [] } }), RUBRIK_NY, RUBRIK_GAMMEL);
     h = tilbage(h, KAMPUR_NY, KAMPUR_GAMMEL);
+    h = alleSynTilbage(h);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     h = navnTilbage(h);
@@ -779,6 +797,7 @@ describe('ligaens guide er byte-uændret (Superligaen og Premier League)', () =>
     // BEVIDST 27/12 2026 (PL-forårets tillæg): «tippet før» er afledt af
     // spillets deadline-runde (puljeLockRound 3), ikke altid «sæsonen».
     h = tilbage(h, 'den blev tippet før runde 3, så nye medlemmer', 'den blev tippet før sæsonen, så nye medlemmer');
+    h = alleSynTilbage(h);
     h = hvemTilbage(h);
     h = maerkeTilbage(h);
     h = navnTilbage(h);
@@ -798,13 +817,36 @@ describe('guiden forklarer ligaen for alle', () => {
   it('med evnen: automatisk med, egne ligaer først, hele feltet er et valg, vejen ud og ind, bot-væggen', () => {
     vis({ id: 'x', status: 'live' });
     expect(screen.getByTestId('hjaelp-alle-liga').textContent.replace(/\s+/g, ' ')).toBe(
-      ' Alle i spillet er desuden med i ligaen «Alle i spillet» — du kommer med automatisk, når du tilmelder dig. Den tæller ikke med, når der står «én liga» eller «dine ligaer»: stillingen viser stadig dine egne ligaer først, og hele feltet vælger du øverst. Vil du ikke være med, forlader du den under 👥 Ligaer og kan melde dig ind igen samme sted. Dens væg er Runde-Bottens — dér skriver kun botten.',
+      ' Alle i spillet er desuden med i ligaen «Alle i spillet» — du kommer med automatisk, når du tilmelder dig. Så længe du er med i den, kan alle i spillet se dit navn, dine point og — efter kampstart — dine tips. I sætningerne om «én liga» og «flere ligaer» ovenfor tæller den ikke med: stillingen viser stadig dine egne ligaer først, og hele feltet vælger du øverst. Vil du ikke være med, forlader du den under 👥 Ligaer og kan melde dig ind igen samme sted. Dens væg er Runde-Bottens — dér skriver kun botten.',
     );
     expect(screen.getByTestId('hjaelp-alle-liga').textContent).not.toMatch(/ingen kan se/i);
+    // QC på 45c21f0: «tæller ikke med, når der står … dine ligaer» gjaldt også
+    // synligheden — og den er netop hele spillet.
+    expect(screen.getByTestId('hjaelp-alle-liga').textContent).not.toMatch(/dine ligaer»/);
   });
-  it('afsluttet spil: intet stykke', () => {
-    vis({ id: 'x', status: 'finished' });
+  it('med evnen: hvem-tippede-sætningen og «begge veje» siger HELE SPILLET — ikke «i dine ligaer … de kan se dit» (QC)', () => {
+    const { container } = vis({ id: 'x', status: 'live' });
+    const flad = (el) => el.textContent.replace(/\s+/g, ' ');
+    expect(flad(screen.getByTestId('hjaelp-alle-hvem'))).toBe(
+      'hvem der valgte hvad — dine egne ligakammerater først (du selv som Dig). Er du med i «Alle i spillet», er det hele spillet: alle i spillet kan se dit, og du kan se deres.',
+    );
+    expect(flad(screen.getByTestId('hjaelp-alle-begge-veje'))).toBe(
+      'alle, du deler en liga med, kan se dine på samme måde — er du med i «Alle i spillet», er det hele spillet.',
+    );
+    const alt = flad(container);
+    expect(alt).not.toContain('hvem i dine ligaer der valgte hvad');
+    expect(alt).not.toContain('de andre i dine ligaer kan se dine på samme måde');
+    expect(alt).not.toMatch(/ingen kan se/i);
+  });
+  it('afsluttet spil: intet stykke — og de to sætninger står i den gamle ordlyd', () => {
+    const { container } = vis({ id: 'x', status: 'finished' });
     expect(screen.queryByTestId('hjaelp-alle-liga')).toBeNull();
+    expect(screen.queryByTestId('hjaelp-alle-hvem')).toBeNull();
+    expect(screen.queryByTestId('hjaelp-alle-begge-veje')).toBeNull();
+    const alt = container.textContent.replace(/\s+/g, ' ');
+    expect(alt).toContain('hvem i dine ligaer der valgte hvad (du selv som Dig) — og de kan se dit.');
+    expect(alt).toContain('de andre i dine ligaer kan se dine på samme måde.');
+    expect(alt).not.toContain('Alle i spillet');
   });
 });
 

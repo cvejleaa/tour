@@ -1260,6 +1260,11 @@ service cloud.firestore {
             // dermed smide andre ud eller lukke fremmede ind i ligaen.
             (request.auth.uid in resource.data.memberUids
               && request.resource.data.memberUids == resource.data.memberUids.removeAll([request.auth.uid])
+              // KUN memberUids må ændres (Security på 45c21f0): uden
+              // hvidlisten kunne et medlem polstre dokumentet (op mod 1 MiB)
+              // eller overskrive createdAt, mens det forlod — og i ligaen for
+              // alle, som ingen ejer kan rydde op i, rammer det hele spillet.
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
               && request.resource.data.ownerUid == resource.data.ownerUid
               && request.resource.data.code == resource.data.code
               && request.resource.data.name == resource.data.name
@@ -1271,6 +1276,13 @@ service cloud.firestore {
               && erAktivDeltager()
               && !(request.auth.uid in resource.data.memberUids)
               && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+              // KUN memberUids (Security på 45c21f0 — se gren b). Hvidlisten
+              // dækker ownerUid, code, name, startRound og createdAt på én gang.
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids'])
+              // D5 (Security på 45c21f0): et afsluttet spil har ingen liga for
+              // alle at melde sig ind i — serveren (harAlleLiga) lukker for det,
+              // og players-create har ingen status-gate, så reglen skal også.
+              && get(/databases/$(database)/documents/games/$(gameId)).data.get('status', null) != 'finished'
               && request.resource.data.ownerUid == resource.data.ownerUid
               && request.resource.data.code == resource.data.code
               && request.resource.data.name == resource.data.name

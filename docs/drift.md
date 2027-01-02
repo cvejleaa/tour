@@ -1499,16 +1499,32 @@ produktionsskrivning: **ejerens ja først**, og tør-kørsel først for hvert sp
    ryddes i Firebase-konsollen med ejerens ja, ellers skriver triggeren og
    knappen intet i det spil. **Kør scanningen igen lige før udrulningen**:
    indtil reglerne er ude, kan en ny opstå.
-2. **Udrul i rækkefølgen** rules → functions → hosting. Reglerne først, så
-   id'et er låst, før triggeren begynder at oprette. Functions før hosting,
-   så selv-indmeldingsknappen har en liga at melde ind i.
-3. **Skriv til spillerne FØR bagfyldningen** (Admin → 📣 Send mail →
-   vælg spillet, så modtagerne er spillets deltagere). De bagfyldte har aldrig
-   set løftet på Deltag-kortet. Bagfyldningen gør deres navn, point og
-   startede tips synlige for hele feltet, med tilbagevirkende kraft. Mailen
-   skal sige det, og at de kan forlade ligaen på Ligaer-fanen.
-4. **For hvert aktivt spil:** 👥 Meld alle ind — vis hvad der sker → læs
-   navnene → skriv-knappen (bekræftelsen gentager rådet om mailen).
+2. **Hav mailen klar** (Admin → 📣 Send mail → vælg spillet, så modtagerne
+   er spillets deltagere). De bagfyldte har aldrig set løftet på
+   Deltag-kortet. Bagfyldningen gør deres navn, point og startede tips
+   synlige for hele feltet, med tilbagevirkende kraft. Mailen skal sige det,
+   og at de kan forlade ligaen på Ligaer-fanen. Den skal være sendt, FØR
+   bagfyldningen skriver (trin 4). Til ejerens ja hører også, at alle i
+   spillet kan læse hinandens players-dokument — også `leagueIds`, dvs.
+   id'erne på hinandens private ligaer (ikke ligaernes navne eller indhold):
+   man kan se, hvem der er i liga med hvem (Security på 45c21f0).
+3. **Udrul med ÉN kørsel af «Deploy platform» med `deployFunctions` slået
+   til.** Workflowet (`.github/workflows/deploy-platform.yml`) udruller
+   hosting og regler i samme trin og functions bagefter; en anden rækkefølge
+   kan workflowet ikke. Det, der betyder noget, holder: **reglerne er ude,
+   før functions kan oprette den første `alle`**, så id'et er låst, før
+   triggeren begynder. (Kør derfor aldrig functions alene før reglerne.)
+   Hosting før functions giver ikke selv-indmeldingsknappen en liga — den
+   oprettes først ved en ny tilmelding eller af bagfyldningen.
+   **Vinduet indtil bagfyldningen:** alle eksisterende spillere ser
+   kortet «Du er ikke med i «Alle i spillet»» øverst på Ligaer-fanen, og
+   guiden siger, at alle er med. Knappen fejler («ikke oprettet i spillet
+   endnu»), eller — har en ny tilmelding allerede oprettet ligaen — viser kun
+   de få nye. Derfor går trin 4 **straks efter udrulningen, i samme omgang**;
+   sig til ejeren før udrulningen, at vinduet er minutter, ikke dage.
+4. **Send mailen, og bagfyld så for hvert aktivt spil:** 👥 Meld alle ind —
+   vis hvad der sker → læs navnene → skriv-knappen (bekræftelsen gentager
+   rådet om mailen).
 5. **Tør-kør igen:** «meldes ind» skal være 0, og «mangler i adgangen»
    skal være 0 (se ovenfor, hvis ikke).
 

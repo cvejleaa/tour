@@ -19,6 +19,7 @@ import GameTabLink from '../GameTabLink';
 import { fmtDec } from '../../../lib/daNum';
 import { OUTCOMES } from '../../../lib/superligaScoring';
 import { ensomRet } from './holdStatistik';
+import { erAlleLiga } from '../../../lib/alleLiga';
 
 /**
  * Under så få tips er "kun én ramte" ikke en historie, men en mønt.
@@ -46,20 +47,45 @@ export const MAKS_VIST = 5;
  * skrives som brøk. Ens eget tip tæller MED — "kun du så det komme" er hele
  * pointen for den, der havde den.
  *
- * @param {Array<object>} bets   ALLE ligaens tips, også ens eget
+ * KREDSEN (QC på 45c21f0): med ligaen for alle er panelet hele feltet, og
+ * «ligaen» er ikke længere ét ord for noget. Sætningen siger derfor HVILKEN
+ * kreds den handler om:
+ *   - 'venner': kun mig + vennerne (de private ligaer) — «i dine ligaer».
+ *     Det er vennerne, historien handler om; i hele feltet druknede den.
+ *   - 'felt':   kun ligaen for alle — «i hele spillet».
+ *   - null:     en almindelig liga — som før («i ligaen»).
+ *
+ * @param {Array<object>} bets   kredsens tips, også ens eget
  * @param {string} result        kampens facit
  * @param {string} myUid
+ * @param {'venner'|'felt'|null} [kreds]
  * @returns {string|null}
  */
-export function ensomRetLinje(bets, result, myUid) {
+export function ensomRetLinje(bets, result, myUid, kreds = null) {
   const { antal, ialt, ensom, ingen, ramte } = ensomRet(bets, result);
   if (ialt < ENSOM_MINIMUM) return null;
+  const hvor = kreds === 'venner' ? 'i dine ligaer' : (kreds === 'felt' ? 'i hele spillet' : 'i ligaen');
   if (ensom) {
     const hvem = ramte[0]?.uid === myUid ? 'du' : (ramte[0]?.name || 'én');
-    return `Kun ${hvem} så det komme — ${antal} af ${ialt} ramte.`;
+    return kreds
+      ? `Kun ${hvem} ${hvor} så det komme — ${antal} af ${ialt} ramte.`
+      : `Kun ${hvem} så det komme — ${antal} af ${ialt} ramte.`;
   }
-  if (ingen) return `Ingen i ligaen så den her — 0 af ${ialt} ramte.`;
+  if (ingen) return `Ingen ${hvor} så den her — 0 af ${ialt} ramte.`;
   return null;
+}
+
+/**
+ * Kredsen, den ensomme ret regnes på (se ensomRetLinje): vennerne, når de
+ * er sat (FootballTip sætter dem kun med ligaen for alle OG en privat liga);
+ * hele feltet, når ligaen for alle er min eneste; ellers ligaen som før.
+ * @returns {{ tips: Array<object>, kreds: 'venner'|'felt'|null }}
+ */
+export function ensomKreds(alle, venner, leagueIds) {
+  if (venner) return { tips: alle.filter((r) => r.erMig || venner.has(r.uid)), kreds: 'venner' };
+  const ids = Array.isArray(leagueIds) ? leagueIds : [];
+  if (ids.length && ids.every(erAlleLiga)) return { tips: alle, kreds: 'felt' };
+  return { tips: alle, kreds: null };
 }
 
 /**
@@ -71,7 +97,8 @@ export function ensomRetLinje(bets, result, myUid) {
  * Mangler kortets bet, bruges forespørgslens række som reserve.
  *
  * Kolonnerne OG ensomRetLinje regnes af denne ene liste, så «1 af 11» altid er
- * summen af kolonnernes tal.
+ * summen af kolonnernes tal — undtagen med vennekredsen (ensomKreds): dér
+ * regnes linjen på vennerne, og sætningen siger «i dine ligaer».
  *
  * @returns {{ andre: Array<object>, alle: Array<object> }}
  */
@@ -217,8 +244,9 @@ export default function LeagueBets({
 
   const { andre, alle } = samletListe(bets, myBet, myUid);
   const facit = OUTCOMES.includes(match?.result) ? match.result : null;
-  // Samme liste som kolonnerne — se samletListe.
-  const ensomLinje = ensomRetLinje(alle, facit, myUid);
+  // Samme liste som kolonnerne — se samletListe — eller vennerne af den.
+  const { tips: kredsTips, kreds } = ensomKreds(alle, venner, leagueIds);
+  const ensomLinje = ensomRetLinje(kredsTips, facit, myUid, kreds);
   const kolonner = OUTCOMES.map((o) => ({
     udfald: o,
     rows: alle.filter((b) => b.pick === o).sort(sorterHvem(venner)),

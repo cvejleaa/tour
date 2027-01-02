@@ -11,19 +11,22 @@ vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'me
 const mockLeagues = vi.fn();
 vi.mock('./useGameLeagues', () => ({ useGameLeagues: () => mockLeagues() }));
 
-const state = { me: null, queries: [] };
+const state = { me: null, queries: [], fejlIds: null };
 vi.mock('firebase/firestore', () => ({
   collection: (_db, ...p) => ({ path: p.join('/') }),
   doc: (_db, ...p) => ({ doc: p.join('/') }),
   documentId: () => '__id__',
   where: (felt, op, v) => ({ felt, op, v }),
   query: (c, w) => ({ ...c, w }),
-  onSnapshot: (ref, cb) => {
+  onSnapshot: (ref, cb, fejl) => {
     if (ref.doc) {
       cb({ exists: () => !!state.me, id: 'me', data: () => state.me });
     } else {
       state.queries.push(ref);
-      cb({ docs: [] });
+      // En bid, der indeholder et id fra state.fejlIds, afvises (som reglen gør).
+      if (ref.w?.felt === 'leagueIds' && state.fejlIds && ref.w.v.some((x) => state.fejlIds.includes(x))) {
+        fejl(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }));
+      } else cb({ docs: [] });
     }
     return () => {};
   },
@@ -36,6 +39,7 @@ const spillerQueries = () => state.queries.filter((q) => q.w?.felt === 'leagueId
 beforeEach(() => {
   state.me = null;
   state.queries = [];
+  state.fejlIds = null;
   // Ligaerne (memberUids) siger noget ANDET end mit dokument — forespørgslen må ikke bruge dem.
   mockLeagues.mockReturnValue({ leagues: [{ id: 'L1', memberUids: ['me'] }, { id: 'alle', memberUids: ['me'] }], loading: false });
 });
@@ -64,5 +68,22 @@ describe('useGameStandings', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(spillerQueries()).toEqual([]);
     expect(result.current.standings.map((r) => r.uid)).toEqual(['me']);
+  });
+
+  it('en afvist bid giver en dansk fejlbesked — og loading slutter (TM K45)', async () => {
+    state.me = { leagueIds: ['L1', 'alle'] };
+    state.fejlIds = ['alle'];
+    const fejl = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useGameStandings('sl'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe('Kunne ikke hente stillingen.');
+    fejl.mockRestore();
+  });
+
+  it('uden afvisning: ingen fejlbesked', async () => {
+    state.me = { leagueIds: ['L1', 'alle'] };
+    const { result } = renderHook(() => useGameStandings('sl'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeNull();
   });
 });

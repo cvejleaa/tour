@@ -16,12 +16,21 @@ import { sendMessage, deleteMessage } from '../features/comments/commentActions'
 import { formatTimestamp } from '../features/comments/formatTimestamp';
 import { markConversationSeen } from '../features/comments/dmRead';
 import { PLATFORM_MODE } from '../lib/platform';
+import { ALLE_LIGA_NAVN } from '../lib/alleLiga';
 import EmojiPicker from '../features/comments/EmojiPicker';
 import Avatar from '../components/Avatar';
 
 // På platformen ligger ligaer under det enkelte spil og hedder "mini-ligaer";
 // i det gamle Tour-spil er det bare "ligaer". Teksten følger verdenen.
 const LIGA_ORD = PLATFORM_MODE ? 'mini-liga' : 'liga';
+// Ligaen for alle er en liga, men giver INGEN privatbeskeder (D3 —
+// firestore.rules ikkeAlleLiga, contactLeagues.js). Uden sætningen sagde
+// Beskeder «du deler ikke en mini-liga med nogen» til en spiller, hvis
+// Ligaer-fane samtidig viste ham i en liga med alle (QC på 45c21f0). Kun
+// platformen — Tour har ingen liga for alle.
+export const ALLE_UNDTAGET = PLATFORM_MODE
+  ? ` «${ALLE_LIGA_NAVN}» tæller ikke — den giver ikke privatbeskeder.`
+  : '';
 
 // ── Trådvisning ───────────────────────────────────────────────────────────────
 // Beskederne kommer fra forælderens samlede abonnement (useMyMessages) og
@@ -46,7 +55,7 @@ function Thread({ meUid, otherUid, nameOf, otherUser, messages, loading, leagueI
       // engelsk besked. Match på code'en — samme robuste konvention som resten
       // af kodebasen — og oversæt til en dansk, handlingsanvisende besked.
       setError(err?.code === 'permission-denied'
-        ? `Beskeden kunne ikke sendes — I deler måske ikke længere en ${LIGA_ORD}.`
+        ? `Beskeden kunne ikke sendes — I deler måske ikke længere en ${LIGA_ORD}.${ALLE_UNDTAGET}`
         : (err?.message || 'Beskeden kunne ikke sendes.'));
     } finally {
       setBusy(false);
@@ -130,7 +139,7 @@ function Thread({ meUid, otherUid, nameOf, otherUser, messages, loading, leagueI
         </form>
       ) : (
         <p style={{ marginTop: '0.75rem', color: 'var(--c-muted)', fontSize: '0.85rem' }}>
-          I deler ikke længere en {LIGA_ORD}, så du kan ikke skrive nye beskeder her.
+          I deler ikke længere en {LIGA_ORD}, så du kan ikke skrive nye beskeder her.{ALLE_UNDTAGET}
         </p>
       )}
     </div>
@@ -227,7 +236,7 @@ export default function MessagesPage() {
               <p style={{ color: 'var(--c-muted)', fontSize: '0.9rem' }} data-testid="dm-no-contacts">
                 Du deler endnu ikke en {LIGA_ORD} med nogen. Du kan skrive privat med
                 spillere, du deler en {LIGA_ORD} med
-                {PLATFORM_MODE ? <> — kom med i en pulje under <Link to="/spil">Spil</Link>.</> : '.'}
+                {PLATFORM_MODE ? <> — kom med i en pulje under <Link to="/spil">Spil</Link>.{ALLE_UNDTAGET}</> : '.'}
               </p>
             ) : (
               <p style={{ color: 'var(--c-muted)', fontSize: '0.9rem' }}>

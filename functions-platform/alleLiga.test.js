@@ -540,3 +540,144 @@ describe('liga-kopien springer forgængerens liga for alle over', () => {
     expect(nyeLigaer.some((s) => s.f?.name === 'Vennerne')).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Rettelser efter rollernes gennemgang (Test Manager på 45c21f0)
+// ---------------------------------------------------------------------------
+/**
+ * Lad liga-dokumentets create/update kaste. `gange` pr. operation: hvor mange
+ * kald der kaster, før det virker (Infinity = altid).
+ */
+function medFejlendeLiga(db, { create = 0, update = 0 } = {}) {
+  const tilbage = { create, update };
+  const ægte = db.collection;
+  db.collection = (n) => {
+    const c = ægte(n);
+    if (n !== 'games') return c;
+    return {
+      ...c,
+      doc: (id) => {
+        const r = c.doc(id);
+        return {
+          ...r,
+          collection: (sub) => {
+            const cc = r.collection(sub);
+            if (sub !== 'leagues') return cc;
+            return {
+              ...cc,
+              doc: (lid) => {
+                const lr = cc.doc(lid);
+                const fejl = (op) => async (...a) => {
+                  if (tilbage[op] > 0) { tilbage[op] -= 1; throw new Error(`${op} faldt`); }
+                  return lr[op](...a);
+                };
+                return { ...lr, create: fejl('create'), update: fejl('update') };
+              },
+            };
+          },
+        };
+      },
+    };
+  };
+  return db;
+}
+
+describe('index.js — rørføringen for ligaen for alle', () => {
+  const kilde = readFileSync(new URL('./index.js', import.meta.url), 'utf8');
+  const udsnitAf = (navn) => kilde.split(`exports.${navn}`)[1].split('exports.')[0]
+    .split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+
+  it('alleLigaVedTilmelding er en create-trigger på games/{gameId}/players/{uid} og kalder alleLigaVedTilmeldingCore med gameId og uid', () => {
+    // TM-fund S13/S14: `const out = null` og onDocumentWritten gav begge grøn
+    // suite. onWritten ville melde tilbagevendende spillere ind igen (bryder D1).
+    expect(kilde).toMatch(/exports\.alleLigaVedTilmelding = onDocumentCreated\(\s*\{ document: 'games\/\{gameId\}\/players\/\{uid\}'/);
+    const udsnit = udsnitAf('alleLigaVedTilmelding');
+    expect(udsnit).not.toContain('onDocumentWritten');
+    expect(udsnit).not.toContain('onDocumentUpdated');
+    expect(udsnit).toContain('const { gameId, uid } = event.params;');
+    expect(udsnit).toContain('const out = await alleLigaVedTilmeldingCore(getFirestore(), FieldValue, { gameId, uid });');
+    expect(udsnit.match(/\buid\s*=/g)).toBeNull();
+    expect(udsnit.match(/\bgameId\s*=/g)).toBeNull();
+    expect(udsnit.match(/\bout\s*=/g)).toHaveLength(1);
+    expect(kilde).toMatch(/meldAlleIndCore, alleLigaVedTilmeldingCore, huskAlleLigaAfgangCore,[\s\S]*?\} = require\('\.\/gameLeagues'\);/);
+  });
+
+  it('meldAlleIndIAlleLiga går gennem dryRunFraKald og giver kun gameId, uid og dryRun videre til meldAlleIndCore', () => {
+    // TM-fund S12: `request.data?.dryRun === true` ville skrive ved et kald
+    // uden dryRun — med grøn suite.
+    expect(kilde).toMatch(/exports\.meldAlleIndIAlleLiga = onCall\(\{ region: REGION, timeoutSeconds: 300 \}/);
+    const udsnit = udsnitAf('meldAlleIndIAlleLiga');
+    expect(udsnit).toContain('const dryRun = dryRunFraKald(request.data);');
+    expect(udsnit.match(/\bdryRun\s*=/g)).toHaveLength(1);
+    expect(udsnit).toContain('const uid = request.auth?.uid;');
+    expect(udsnit).toContain("const gameId = String(request.data?.gameId || '').trim();");
+    expect(udsnit).toContain('return await meldAlleIndCore(getFirestore(), FieldValue, { uid, gameId, dryRun });');
+    // Kaldet tager KUN gameId og dryRun — ingen uid-liste fra klienten.
+    expect([...udsnit.matchAll(/request\.data\?\.(\w+)/g)].map((m) => m[1])).toEqual(['gameId']);
+  });
+});
+
+describe('meldAlleIndCore — fejl lukker aldrig alarmen', () => {
+  it('våd kørsel med en fejlet skrivning lukker IKKE alarmerne (update kaster)', async () => {
+    const loes = vi.fn(async () => ({ lukket: 3 }));
+    const db = medFejlendeLiga(fakeDb(verden({ [LIGA]: VORES(['a']) })), { update: Infinity });
+    const res = await knap(db, { dryRun: false, loes });
+    expect(res.skrevet.fejl).toHaveLength(1);
+    expect(res.skrevet.meldtInd).toBe(0);
+    expect(loes).not.toHaveBeenCalled();
+    expect(res.lukkedeAlarmer).toBe(0);
+  });
+
+  it('våd kørsel med en fejlet oprettelse lukker IKKE alarmerne (create kaster)', async () => {
+    const loes = vi.fn(async () => ({ lukket: 3 }));
+    const db = medFejlendeLiga(fakeDb(verden()), { create: Infinity });
+    const res = await knap(db, { dryRun: false, loes });
+    expect(res.skrevet.fejl.length).toBeGreaterThan(0);
+    expect(db._data.has(LIGA)).toBe(false);
+    expect(loes).not.toHaveBeenCalled();
+    expect(res.lukkedeAlarmer).toBe(0);
+  });
+});
+
+describe('udfoerAlleLigaPlan — gentjek og gen-forsøg', () => {
+  it('gentjek: en uid UDEN players-dokument (slettet siden planen) meldes ikke ind', async () => {
+    const db = fakeDb(verden({ [LIGA]: VORES([]) }));
+    db._data.delete('games/sl/players/b');
+    const res = await udfoerAlleLigaPlan(db, FieldValue, { gameId: 'sl', plan: { status: 'tilfoej', nye: ['a', 'b', 'spøgelse'] }, af: 'adm' });
+    expect(res).toMatchObject({ meldtInd: 1, sprunget: 2, fejl: [] });
+    expect(db._data.get(LIGA).memberUids).toEqual(['a']);
+  });
+
+  it('«opret», hvor første bids create fejler: næste bid prøver create IGEN — ingen update på et dokument, der ikke findes', async () => {
+    const ekstra = {};
+    for (let i = 0; i < 13; i += 1) {
+      ekstra[`users/p${i}`] = { status: 'approved' };
+      ekstra[`games/t/players/p${i}`] = { uid: `p${i}` };
+    }
+    const db = medFejlendeLiga(fakeDb({ 'games/t': { name: 'T', status: 'open' }, ...ekstra }), { create: 1 });
+    const nye = Array.from({ length: 13 }, (_, i) => `p${i}`);
+    const res = await udfoerAlleLigaPlan(db, FieldValue, { gameId: 't', plan: { status: 'opret', nye }, af: 'adm' });
+    expect(res.fejl).toEqual(['create faldt']);
+    expect(res.oprettet).toBe(true);
+    expect(res.meldtInd).toBe(3);
+    const w = db.log.skriv.filter((s) => s.path === 'games/t/leagues/alle');
+    expect(w.map((x) => x.op)).toEqual(['create']);
+    expect(w[0].f).toMatchObject({ ownerUid: null, code: null, memberUids: ['p10', 'p11', 'p12'] });
+  });
+});
+
+describe('huskAlleLigaAfgangCore — fejl kastes videre', () => {
+  it('en fejlet skrivning af afgangen kaster — så syncPlayerLeagues står som fejlet', async () => {
+    const db = fakeDb({});
+    const ægte = db.collection;
+    db.collection = (n) => {
+      const c = ægte(n);
+      if (n !== 'games') return c;
+      return { ...c, doc: (id) => ({ ...c.doc(id), collection: (sub) => { const cc = c.doc(id).collection(sub); return sub === 'alleLigaAfgang' ? { ...cc, doc: (d) => ({ ...cc.doc(d), set: async () => { throw new Error('afgang faldt'); } }) } : cc; } }) };
+    };
+    const fejl = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(huskAlleLigaAfgangCore(db, FieldValue, { gameId: 'sl', leagueId: 'alle', removed: ['a'] })).rejects.toThrow('afgang faldt');
+    expect(fejl.mock.calls.some((c) => String(c[0]).includes('afgang IKKE husket'))).toBe(true);
+    fejl.mockRestore();
+  });
+});

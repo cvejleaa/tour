@@ -944,6 +944,51 @@ describe('GameLeagueMembersTab — ligaen for alle', () => {
     }
   });
 
+  it('Annuller i bekræftelsen sender intet vådt kald — for både «Meld N spillere ind» og «Luk N alarmer» (TM K38)', async () => {
+    const intet = { ...TOER_ALLE, ligaFindes: true, status: 'uaendret', melderInd: 0, nye: [], sprunget: { forlodLigaen: [], afviste: 0 }, aabneAlarmer: 2 };
+    for (const [data, knapNavn] of [[TOER_ALLE, 'Meld 3 spillere ind'], [intet, 'Luk 2 alarmer — ingen mangler']]) {
+      mockMeldAlle.mockReset();
+      mockMeldAlle.mockResolvedValue({ ok: true, data });
+      window.confirm.mockReturnValue(false);
+      const { unmount } = render(<GameLeagueMembersTab />);
+      fireEvent.click(await toerKnap());
+      fireEvent.click(await screen.findByRole('button', { name: knapNavn }));
+      expect(window.confirm).toHaveBeenCalled();
+      // Giv et evt. kald tid til at ske, før fraværet asserteres.
+      await new Promise((r) => { setTimeout(r, 0); });
+      expect(mockMeldAlle).toHaveBeenCalledTimes(1);
+      expect(mockMeldAlle).not.toHaveBeenCalledWith({ gameId: 'sl', dryRun: false });
+      // Planen og knappen står der stadig — intet er skrevet.
+      expect(screen.getByRole('button', { name: knapNavn })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('kontraktvagt ved VÅD kørsel: et svar med dryRun:true siger «skrev INTET» — ikke «meldt ind» (TM K37)', async () => {
+    mockMeldAlle
+      .mockResolvedValueOnce({ ok: true, data: TOER_ALLE })
+      .mockResolvedValueOnce({ ok: true, data: { ...TOER_ALLE, dryRun: true, skrevet: { oprettet: true, meldtInd: 3, sprunget: 0, fejl: [] } } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    fireEvent.click(await screen.findByRole('button', { name: 'Meld 3 spillere ind' }));
+    await waitFor(() => expect(screen.getByTestId('alle-liga-besked').textContent).toBe('Serveren tørkørte og skrev INTET. Prøv igen.'));
+    expect(screen.queryByText(/meldt ind/)).toBeNull();
+    expect(screen.getByTestId('alle-liga-besked').getAttribute('role')).toBe('alert');
+    expect(mockHent).toHaveBeenCalledTimes(1);
+  });
+
+  it('skift af spil fjerner planen og skriv-knappen — ingen skrivning i spil B på spil A\'s tør-kørsel (TM K43)', async () => {
+    mockMeldAlle.mockResolvedValue({ ok: true, data: TOER_ALLE });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect(await screen.findByRole('button', { name: 'Meld 3 spillere ind' })).toBeInTheDocument();
+    expect(screen.getByTestId('alle-liga-tabel')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Vælg spil' }), { target: { value: 'pl' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Meld 3 spillere ind' })).toBeNull());
+    expect(screen.queryByTestId('alle-liga-tabel')).toBeNull();
+    expect(screen.queryByTestId('alle-liga-besked')).toBeNull();
+  });
+
   it('spejlMangler: beskeden peger på genopbygningen ved navn og fane', () => {
     expect(alleToerBesked({ ...TOER_ALLE, melderInd: 0, aabneAlarmer: 0, spejlMangler: 2 })).toBe(
       'Tør-kørsel: ingen mangler — alle aktive spillere er med, eller har selv forladt ligaen. 2 spillere står i ligaen, men mangler den i deres adgang til stilling og tips — tryk «🔐 Genopbyg liga-adgang til stilling og tips» under 🗓️ Spil-tidsplan.',

@@ -11,7 +11,7 @@
 // facit-blokkens placeringslinje aldrig renderes dér. Derfor en egen fil med
 // et felt, hvor serverens tal er bevidst forkert.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 vi.mock('../../../firebase', () => ({ db: {} }));
@@ -26,7 +26,10 @@ vi.mock('../betActions', () => ({
   setBet: vi.fn().mockResolvedValue({ ok: true }),
   setChance: vi.fn().mockResolvedValue({ ok: true, indsats: 0, flyttetFra: [] }),
 }));
-vi.mock('./LeagueBets', () => ({ default: () => <div /> }));
+// Kampkortets LeagueBets erstattes, men dens props fanges: koblingen af
+// venner og alleLigaMulig skal kunne ses (Test Manager K34/K35 på 45c21f0).
+const mockLeagueBetsProps = vi.hoisted(() => vi.fn());
+vi.mock('./LeagueBets', () => ({ default: (p) => { mockLeagueBetsProps(p); return <div />; } }));
 vi.mock('../../../components/ClubBadge', () => ({ default: () => <span /> }));
 vi.mock('../../../lib/share', () => ({ shareText: vi.fn().mockResolvedValue({ ok: true }) }));
 
@@ -79,7 +82,7 @@ const MED_BEVAEGELSE = [
   { uid: 'c', name: 'Carl', totalPoints: 21, rank: 4, previousRank: 4, perRound: { 1: 1, 0: 20 }, bonusPoints: 0 },
 ];
 
-function vis(felt = UDEN_BEVAEGELSE, ligaer = []) {
+function vis(felt = UDEN_BEVAEGELSE, ligaer = [], spilEkstra = {}) {
   mockStandings.mockReturnValue({
     // `leagues` var før ALTID tom, mens `leagueCount` sagde 1 — en umulig
     // tilstand, og grunden til at facit-blokkens liga-skala aldrig blev kørt
@@ -97,7 +100,7 @@ function vis(felt = UDEN_BEVAEGELSE, ligaer = []) {
           path="/spil/:gameId"
           element={(
             <FootballTip
-              game={{ id: 'sl', type: 'football', teams: TEAMS, eloHistory: [] }}
+              game={{ id: 'sl', type: 'football', teams: TEAMS, eloHistory: [], ...spilEkstra }}
               me={{ uid: 'me', totalPoints: 39 }}
               matches={MATCHES}
             />
@@ -113,6 +116,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-08-02T12:00:00Z'));
   mockStandings.mockReset();
   mockBets.mockReset();
+  mockLeagueBetsProps.mockReset();
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -347,6 +351,32 @@ describe('facit-kortet med ligaen for alle', () => {
     const { container } = vis(UDEN_BEVAEGELSE, [ALLE]);
     expect(container.querySelector('.facit__rank').textContent).toMatch(/^Du er nr\. 3 af 4 ·/);
     expect(screen.queryByTestId('facit-hele-feltet')).toBeNull();
+  });
+
+  it('kampkortet får VENNERNE (de private ligaers medlemmer) med — ikke hele feltet, og ikke null (TM K34)', () => {
+    vis(UDEN_BEVAEGELSE, [KONTORET, ALLE]);
+    expect(mockLeagueBetsProps).toHaveBeenCalled();
+    const p = mockLeagueBetsProps.mock.calls.at(-1)[0];
+    expect(p.venner).toBeInstanceOf(Set);
+    expect([...p.venner].sort()).toEqual(['c', 'me']);
+    // KUN `alle` eller ingen `alle`: ingen vennekreds at sortere efter.
+    cleanup();
+    mockLeagueBetsProps.mockReset();
+    vis(UDEN_BEVAEGELSE, [ALLE]);
+    expect(mockLeagueBetsProps.mock.calls.at(-1)[0].venner).toBeNull();
+    cleanup();
+    mockLeagueBetsProps.mockReset();
+    vis(UDEN_BEVAEGELSE, [KONTORET]);
+    expect(mockLeagueBetsProps.mock.calls.at(-1)[0].venner).toBeNull();
+  });
+
+  it('kampkortets tom-tilstand peger kun på ligaen for alle, når spillet HAR den — ikke i et afsluttet spil (TM K35)', () => {
+    vis(UDEN_BEVAEGELSE, [KONTORET], { status: 'live' });
+    expect(mockLeagueBetsProps.mock.calls.at(-1)[0].alleLigaMulig).toBe(true);
+    cleanup();
+    mockLeagueBetsProps.mockReset();
+    vis(UDEN_BEVAEGELSE, [KONTORET], { status: 'finished' });
+    expect(mockLeagueBetsProps.mock.calls.at(-1)[0].alleLigaMulig).toBe(false);
   });
 
   it('uden ligaen for alle: som før — ingen ekstra linje, intet kredsnavn', () => {

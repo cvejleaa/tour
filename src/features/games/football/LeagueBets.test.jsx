@@ -20,7 +20,7 @@ vi.mock('./useMatchLeagueBets', () => ({
 }));
 
 import LeagueBets, {
-  ensomRetLinje, ENSOM_MINIMUM, MAKS_VIST, samletListe, bindEmoji, synligeNavne, sorterHvem,
+  ensomRetLinje, ensomKreds, ENSOM_MINIMUM, MAKS_VIST, samletListe, bindEmoji, synligeNavne, sorterHvem,
 } from './LeagueBets';
 
 const MATCH = { id: 'm1', home: 'VIB', away: 'ODE', result: null };
@@ -443,6 +443,42 @@ describe('LeagueBets — ligaen for alle', () => {
     svar([b('b1', 'u1', 'Anne', '1'), b('b2', 'u2', 'Bo', '1'), b('b3', 'u3', 'Carl', '1')]);
     renderIt({ venner: new Set(['u3']) });
     expect(linjer('1')).toEqual(['Carl', 'Anne', 'Bo']);
+  });
+
+  // QC på 45c21f0: med en privat liga + `alle` er kolonnerne hele feltet, men
+  // «kun du så det komme» skal handle om VENNERNE — og sige det.
+  it('ensom ret med venner: regnes på mig + vennerne og siger «i dine ligaer» — ikke på hele feltet', () => {
+    // Hele feltet: Mig og Dorte tippede 2 (2 ramte) → ingen ensom ret dér.
+    // Vennerne (u1, u2): kun Mig ramte blandt 3.
+    svar([
+      b('b0', 'me', 'Mig', '2'), b('b1', 'u1', 'Anne', '1'), b('b2', 'u2', 'Bo', '1'),
+      b('b3', 'u9', 'Dorte', '2'), b('b4', 'u8', 'Erik', 'X'),
+    ]);
+    renderIt({ match: { ...MATCH, result: '2' }, venner: new Set(['me', 'u1', 'u2']), leagueIds: ['L1', 'alle'] });
+    expect(screen.getByText('Kun du i dine ligaer så det komme — 1 af 3 ramte.')).toBeInTheDocument();
+    expect(screen.queryByText(/af 5 ramte/)).toBeNull();
+    expect(screen.queryByText(/Ingen i ligaen/)).toBeNull();
+  });
+
+  it('ingen ramte blandt vennerne: «Ingen i dine ligaer» — selv om en fremmed ramte', () => {
+    svar([
+      b('b0', 'me', 'Mig', '1'), b('b1', 'u1', 'Anne', '1'), b('b2', 'u2', 'Bo', 'X'),
+      b('b3', 'u9', 'Dorte', '2'),
+    ]);
+    renderIt({ match: { ...MATCH, result: '2' }, venner: new Set(['me', 'u1', 'u2']), leagueIds: ['L1', 'alle'] });
+    expect(screen.getByText('Ingen i dine ligaer så den her — 0 af 3 ramte.')).toBeInTheDocument();
+    expect(screen.queryByText(/Kun Dorte/)).toBeNull();
+  });
+
+  it('KUN ligaen for alle: linjen handler om hele spillet og siger det — ikke «i ligaen»', () => {
+    svar([b('b1', 'u1', 'Anne', '1'), b('b2', 'u2', 'Bo', '1'), b('b3', 'u3', 'Carl', '1')]);
+    renderIt({ match: { ...MATCH, result: '2' }, leagueIds: ['alle'] });
+    expect(screen.getByText('Ingen i hele spillet så den her — 0 af 3 ramte.')).toBeInTheDocument();
+    expect(screen.queryByText(/Ingen i ligaen/)).toBeNull();
+    const k = ensomKreds([{ uid: 'me', erMig: true }, { uid: 'x' }], null, ['alle']);
+    expect(k.kreds).toBe('felt');
+    expect(ensomKreds([], null, ['L1', 'alle']).kreds).toBeNull();
+    expect(ensomKreds([], null, []).kreds).toBeNull();
   });
 
   it('uden liga MED ligaen for alle: linket peger på den — og siger IKKE «Bliv med i en liga»', () => {
