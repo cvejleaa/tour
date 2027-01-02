@@ -516,7 +516,9 @@ kl. 6.10 fra samme kilder (og for dame-EM fra EHF's ticker — se nedenfor). Nå
 alle tips på kampen scores, holdenes Elo og fremtidige odds opdateres, og —
 hvis det var rundens sidste kamp — poster Runde-Botten et resumé på
 liga-væggene. Kører en synk skævt, står det på **Admin → 🩺 Driftstatus** —
-du skal ikke sætte PL-facit i hånden. Du behøver heller ikke kigge selv:
+du skal ikke sætte PL-facit i hånden. Kørslerne står dér under hvert sit spil,
+de aktive først; et spil, du har sat til Afsluttet, står der kun, hvis en af
+dets kørsler fejler, advarer eller ikke har kørt til tiden. Du behøver heller ikke kigge selv:
 nye alarmer og kørsler, der fejler eller udebliver, **mailes** til ejer og
 globale administratorer inden for et kvarter (knapperne **📨 Send alarm-mail
 nu** og **🧪 Send en test-alarm** på Driftstatus starter det med vilje).

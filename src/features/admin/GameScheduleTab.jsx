@@ -40,7 +40,7 @@ export function statusHjaelp(status, game) {
   return {
     [GAME_STATUS.OPEN]: `Åbent for tilmelding. Vises under "Åbne spil — deltag", hvis spillet er sat til Synligt nedenfor. Spillerne kan forlade spillet igen — også med point: de forsvinder fra stillingen og deres ligaer, tips på kommende kampe slettes, men point og historik arkiveres, og kommer de tilbage i ${o.saesonen}, får de stillingen igen.`,
     [GAME_STATUS.LIVE]: 'I gang. Påmindelser sendes (medmindre de er sat på pause under 🔔 Påmindelser), og Forlad-knappen er væk.',
-    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses. Spillet flytter ned under "Afsluttede spil" nederst på 🎮 Spil (for deltagerne) og her.'
+    [GAME_STATUS.FINISHED]: 'Afsluttet: forsvinder fra "Åbne spil — deltag", og der sendes ikke flere påmindelser. Stilling og historik kan stadig ses. Spillet flytter ned under "Afsluttede spil" nederst på 🎮 Spil (for deltagerne) og her. På 🩺 Driftstatus forsvinder dets kørsler, medmindre en af dem fejler, advarer eller ikke har kørt til tiden.'
       + (afslutFoerAfregning(game) ? ` ${afslutAdvarsel(game)}` : ''),
   }[status] ?? null;
 }

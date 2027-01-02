@@ -524,3 +524,19 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
   overlever (minut-kort med updated:0 OG efterFacitAf:1). DriftTab viser ikke tal, men probes lyver.
 - Game-dok `liveHeartbeatAt` + `liveUr[{id,minut}]` (superligaSync.js:526-537) = sidste minut-kørsel,
   der så en kamp I GANG. Læs-only bevis for hvad minut-jobbet så.
+
+## Drift-fladen og afsluttede spil (fundet ved "ryd op i Drift", jan 2027)
+- Serveren kører sweep/kickoff/livemaal/minut for HELE SYNCED_GAMES uden statusgate
+  (index.js:602, :710, :996). Kun reminder/facitvagt/fasekampe har statusgate, og de LUKKER
+  deres kort med ok + naesteForventetFoer null (index.js:2129-2144, facitVagt.js:284-315),
+  hvorefter fallback-løkken (DriftTab.jsx:268) viser lukke-kortet for evigt.
+- minut/livemaal skrives kun ved aktivitet (index.js:487, :612). Et afsluttet spils SIDSTE
+  dokument bliver aldrig overskrevet, så en gammel advarsel der bliver aldrig rask.
+- "Forsinket" står inline i StatusKort (DriftTab.jsx:43) og er spejlet i postbud.js:121-131.
+  Postbudet mailer fra driftlog direkte, så fladens filtre påvirker IKKE alarm-mailen.
+- TYPE_NAVN-blokkens FORM er bundet af en regex i postbud.test.js:505. Ændr ikke formen.
+- Læs driftlog i produktion uden at skrive: .github/workflows/probe-kamp.yml
+  (scripts/probe-kamp.mjs:113) pr. spil-id.
+- games.mjs `status` er kun oprettelsesstatus (ADMIN_OWNED, seed-payload.mjs:25). Produktionsstatus
+  kan ikke læses af repoet, kun via probe eller ejeren.
+- Grupperingsmønster aktive→afsluttede: GameScheduleTab.jsx:1135 (delAfsluttede, ét array).
