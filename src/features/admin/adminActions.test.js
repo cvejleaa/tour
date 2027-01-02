@@ -67,6 +67,7 @@ import {
   formatTimestamp,
   datetimeToTimestamp,
   callKopierLigaer,
+  callMeldAlleInd,
 } from './adminActions';
 
 describe('adminActions', () => {
@@ -886,5 +887,28 @@ describe('callKopierLigaer', () => {
     const { fileURLToPath } = await import('node:url');
     const kilde = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../functions-platform/index.js'), 'utf8');
     expect(kilde).toMatch(/^exports\.kopierLigaerFraForgaenger = onCall\(\{ region: REGION, timeoutSeconds: 120 \}/m);
+  });
+});
+
+describe('callMeldAlleInd', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  it('kalder meldAlleIndIAlleLiga med 300 s timeout, KUN gameId og dryRun — og tørkører som standard', async () => {
+    const fn = vi.fn().mockResolvedValue({ data: { dryRun: true, nye: [] } });
+    mockHttpsCallable.mockReturnValue(fn);
+    expect(await callMeldAlleInd({ gameId: 'sl' })).toEqual({ ok: true, data: { dryRun: true, nye: [] } });
+    expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'meldAlleIndIAlleLiga', { timeout: 300000 });
+    expect(fn).toHaveBeenCalledWith({ gameId: 'sl', dryRun: true });
+    for (const v of [undefined, null, 0, 'false']) {
+      await callMeldAlleInd({ gameId: 'g', dryRun: v });
+      expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: true });
+    }
+    await callMeldAlleInd({ gameId: 'g', dryRun: false });
+    expect(fn).toHaveBeenLastCalledWith({ gameId: 'g', dryRun: false });
+  });
+  it('en ikke-udrullet funktion siger det ved navn; andre fejl giver serverens besked', async () => {
+    mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(Object.assign(new Error('not-found'), { code: 'functions/not-found' })));
+    expect(await callMeldAlleInd({ gameId: 'g' })).toEqual({ ok: false, error: 'Cloud Function "meldAlleIndIAlleLiga" er ikke udrullet endnu.' });
+    mockHttpsCallable.mockReturnValue(vi.fn().mockRejectedValue(Object.assign(new Error('Kun en administrator kan ændre liga-medlemmer.'), { code: 'functions/permission-denied' })));
+    expect(await callMeldAlleInd({ gameId: 'g' })).toEqual({ ok: false, error: 'Kun en administrator kan ændre liga-medlemmer.' });
   });
 });

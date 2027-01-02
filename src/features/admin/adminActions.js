@@ -943,6 +943,28 @@ export async function callKopierLigaer({ gameId, dryRun = true, valg }) {
 }
 
 /**
+ * «👥 Meld alle ind i «Alle i spillet»» (callable meldAlleIndIAlleLiga) —
+ * bagfyldningen af spillets liga for alle og reparationen efter en
+ * alleLiga-alarm. TØR-KØRSEL ER STANDARD: kun et eksplicit dryRun:false
+ * skriver (samme regel som serverens dryRunFraKald). Kaldet bærer KUN gameId —
+ * hvem der meldes ind, regner serveren. 300 s (serverens timeout).
+ * @param {{gameId:string, dryRun?:boolean}} p
+ */
+export async function callMeldAlleInd({ gameId, dryRun = true }) {
+  try {
+    const fn = httpsCallable(functions, 'meldAlleIndIAlleLiga', { timeout: 300000 });
+    const res = await fn({ gameId, dryRun: dryRun !== false });
+    return { ok: true, data: res.data };
+  } catch (err) {
+    const ikkeUdrullet = err?.code === 'functions/not-found' && (!err?.message || err.message === 'not-found');
+    const msg = ikkeUdrullet
+      ? 'Cloud Function "meldAlleIndIAlleLiga" er ikke udrullet endnu.'
+      : err?.message || 'Kunne ikke melde spillerne ind.';
+    return { ok: false, error: msg };
+  }
+}
+
+/**
  * «Nulstil spil-navn» — admins nødbremse for et krænkende kaldenavn i ét spil.
  * Spilleren vender tilbage til sit fælles navn. Runde-Botten melder det IKKE
  * (et navneskift ville gentage det fjernede navn på ligavæggene). Samme

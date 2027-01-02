@@ -17,7 +17,7 @@ tør-kørslen først og læs loggen, før du slår den fra.
 | **Deploy** (`deploy.yml`) | Samme for tour.vejleaa.dk | Når Tour-appen ændres | `FIREBASE_SERVICE_ACCOUNT` |
 | **Backfill liga-adgang** (`backfill-player-leagues.yml`) | Genopbygger `leagueIds` på både `players/{uid}` og `bets/{uid_matchId}` ud fra ligaernes `memberUids` | Hvis stillingen står tom, hvis ligaens tips ikke vises efter kickoff, eller efter en dataimport | `FIREBASE_SERVICE_ACCOUNT_SPIL` |
 | **Tjek for dublet-tips** (`audit-duplicate-bets.yml`) | LÆS-ONLY: finder flere tips fra samme spiller på samme kamp | Ved mistanke om snyd | `FIREBASE_SERVICE_ACCOUNT_SPIL` |
-| **Scan ligaer for frosne felter** (`scan-liga-felter.yml`) | LÆS-ONLY, begge projekter: liga-dokumenter med `id`-felt eller navn, der ikke er en streng (frosset af reglen), og liga-spørgsmål, svar og væg-beskeder, som reglerne fra #234 afviser. Exit 2 = noget fundet (rødt), exit 1 = scriptet døde. Linjer mærket MURET INDE kan kun rettes i Firebase-konsollen — notér værdien fra loggen først; konsol-rettelser kan ikke rulles tilbage, og de er en skrivning i produktionsdata. `::warning::` om 0 læste dokumenter betyder, at scanningen ikke har kigget | Efter en regel-stramning og ved sæsoneftersynet | `FIREBASE_SERVICE_ACCOUNT`, `…_SPIL` |
+| **Scan ligaer for frosne felter** (`scan-liga-felter.yml`) | LÆS-ONLY, begge projekter: liga-dokumenter med `id`-felt eller navn, der ikke er en streng (frosset af reglen), og liga-spørgsmål, svar og væg-beskeder, som reglerne fra #234 afviser. Forudtjekker også ligaen for alle: et dokument under `games/*/leagues/alle`, som ikke har `ownerUid` og `code` præcis `null`, er en KONFLIKT (exit 2). Exit 2 = noget fundet (rødt), exit 1 = scriptet døde. Linjer mærket MURET INDE kan kun rettes i Firebase-konsollen — notér værdien fra loggen først; konsol-rettelser kan ikke rulles tilbage, og de er en skrivning i produktionsdata. `::warning::` om 0 læste dokumenter betyder, at scanningen ikke har kigget | Efter en regel-stramning, før udrulningen af ligaen for alle (og igen lige før), og ved sæsoneftersynet | `FIREBASE_SERVICE_ACCOUNT`, `…_SPIL` |
 | **Scan navne** (`scan-navne.yml`) | LÆS-ONLY, kun spil-89af9, ingen inputs: (a) antal users/spil/players, (b) fælles navne, den kommende validering (S2, reservation pr. ord) afviser, med grund — navne som «Bo Thomsen», som kun den nu afskaffede delstrengs-regel ville afvise, står for sig som «frigives af S2» og tælles ikke med, (b') mulige forfalskninger med homoglyffer, sammenlignet med alle fælles navne og alle kaldenavne i alle spil, (c) users uden navn, (d) dubletter af fælles navne (afviste for sig), (e) kaldenavn = en anden spillers fælles navn i samme spil, (f) kaldenavn = fælles navn hos en, der ikke er med i spillet (afviste for sig). **Loggen er offentlig, så workflowet printer ingen navne** — kun uid'er, status, grunde, fremmede tegn som U+XXXX, ligaer og tidspunkter. Den fulde rapport med navne: `SA=/sti/til/sa.json node scripts/scan-navne.mjs --med-navne` lokalt (flaget afvises i Actions). Fund må ikke klistres ind i en PR eller et issue. Exit 2 = fund i (b'), (d), (e) eller (f), som forelægges ejeren (S3); exit 1 = scriptet døde. Rettelser er en særskilt opgave med tør-kørsel og ejerens ja | Før det fælles navn flyttes til serveren, og igen efter rules-låsen | `FIREBASE_SERVICE_ACCOUNT_SPIL` |
 | **Kontrollér Liga-quizzen** (`scripts/quiz-tjek.mjs`, ingen egen workflow) | LÆS-ONLY: printer quizzens grundlag (VM/Tour-top 5 med platform-uid og navn, ligaernes stilling i SL/PL) og hele quizzen med svar, lavet af samme `lavQuiz` som fanen. Køres med `SPIL_SA=… LIGA=Dreamteam npx vite-node scripts/quiz-tjek.mjs` | Når et quiz-svar ser forkert ud | `FIREBASE_SERVICE_ACCOUNT_SPIL` |
 | **Ryd e-mails fra offentlige profiler** (`strip-public-user-emails.yml`) | Fjerner `email` fra `users/{uid}`; sikrer først adressen i `userContacts` | Engangs — kørt 27/7 2026 | `FIREBASE_SERVICE_ACCOUNT_SPIL` |
@@ -1438,6 +1438,96 @@ Gør man det omvendt, er der et vindue, hvor brugerne ser tomme lister.
   midt i sæsonen: alle kampe har odds, så alle springes over. Uden dette input
   ville en flyttet kamp kræve en produktionsnøgle på en bærbar.
 
+## Ligaen for alle («Alle i spillet»)
+
+Hvert spil, der ikke er afsluttet, har ligaen `games/{g}/leagues/alle`
+(`{name: 'Alle i spillet', ownerUid: null, code: null, memberUids}`). Evnen er
+`harAlleLiga(game)` (`functions-platform/alleLiga.js` ⇄ `src/lib/alleLiga.js`):
+sand for ethvert spil-dokument med en status, der ikke er `finished`. Intet
+skal slås til.
+
+- **Nye spillere** meldes ind af triggeren `alleLigaVedTilmelding`
+  (onCreate på `games/{g}/players/{uid}`). Ligaen oprettes ved den første
+  tilmelding (create på det faste id, så to samtidige tilmeldinger ikke kan
+  lave to). Aktive spillere (ikke forladt, ikke afvist) kommer med. Den, der
+  har **forladt ligaen**, står i `games/{g}/alleLigaAfgang/udmeldte`
+  (server-only, skrevet af `syncPlayerLeagues`) og meldes aldrig ind af sig
+  selv igen, heller ikke efter at have forladt og genvundet spillet. Hun kan
+  selv melde sig ind med knappen **👥 Meld mig ind i «Alle i spillet»**
+  (Stilling/Ligaer-fanen). Det er reglens gren (c): præcis `memberUids +
+  [mig]`, kun for aktive deltagere.
+- **Kan ikke fejle tavst:** fejler indmeldingen (også en *konflikt*: et andet
+  dokument under id'et `alle`), melder triggeren alarmen **«En ny spiller kom
+  ikke med i «Alle i spillet»»** (type `alleLiga`) på 🩺 Driftstatus og i
+  alarm-mailen. Fejler skrivningen af en afgang, står det kun i Cloud Logging
+  som «Liga for alle: afgang IKKE husket» (fra `syncPlayerLeagues`). Så viser
+  næste tør-kørsel hende under «meldes ind», og du skal IKKE trykke skriv.
+- **Kan startes med vilje:** Admin → 🧑‍🤝‍🧑 Liga-medlemmer → vælg spillet →
+  **👥 Meld alle ind — vis hvad der sker** (callable
+  `meldAlleIndIAlleLiga`, tør-kørsel som standard). Kortet står for ethvert
+  spil. Den viser navnene på dem, der meldes ind, og dem, der springes over
+  (har selv forladt ligaen / afvist). Den våde kørsel regner forfra på
+  serveren og gentjekker hver bid à 10 lige før skrivningen. En våd kørsel
+  uden fejl lukker `alleLiga`-alarmerne; med 0 nye og åbne alarmer hedder
+  knappen **Luk N alarmer — ingen mangler**. Et afsluttet spil og en konflikt
+  giver ingen skriv-knap.
+- **Alarmtallet «mod nul» findes ikke som timejob** (bevidst fravalgt: en
+  fuld læsning af alle spillere pr. spil hver time). Tallet er tør-kørslens
+  «meldes ind» og «mangler i adgangen». **Kør tør-kørslen for hvert aktivt
+  spil efter hver udrulning, der rører ligaerne**. Begge tal skal være 0.
+- **«N spillere står i ligaen, men mangler den i deres adgang»**
+  (`spejlMangler`): `players/{uid}.leagueIds` er ikke spejlet endnu (eller
+  spejlingen fejlede). Vent et minut og tør-kør igen. Står tallet stadig, så
+  tryk **🔐 Genopbyg liga-adgang til stilling og tips** under 🗓️
+  Spil-tidsplan.
+- **Admin «Meld ud» af ligaen for alle er ikke en udelukkelse.** Spilleren
+  kan selv melde sig ind igen med knappen. Automatikken gør det ikke (hun
+  står i `udmeldte`).
+- **Ligaen kan hverken slettes eller omdøbes**, heller ikke af en
+  global admin. Den har ingen kode og ingen liga-spørgsmål. Dens væg er
+  Runde-Bottens alene, og den giver ingen adgang til private beskeder.
+
+### Runbook: første udrulning (bagfyldningen)
+
+Den eksisterende spillerskare meldes ind ÉN gang. Det er en
+produktionsskrivning: **ejerens ja først**, og tør-kørsel først for hvert spil.
+
+1. **Forudtjek** (læs-only): kør **Scan ligaer for frosne felter**
+   (`scan-liga-felter.yml`). Linjen `games/*/leagues/alle: X er ligaen for
+   alle, Y er en konflikt` skal vise **Y = 0**. En konflikt er en privat
+   liga, nogen har oprettet under id'et `alle`, før reglen låste det. Den
+   ryddes i Firebase-konsollen med ejerens ja, ellers skriver triggeren og
+   knappen intet i det spil. **Kør scanningen igen lige før udrulningen**:
+   indtil reglerne er ude, kan en ny opstå.
+2. **Hav mailen klar** (Admin → 📣 Send mail → vælg spillet, så modtagerne
+   er spillets deltagere). De bagfyldte har aldrig set løftet på
+   Deltag-kortet. Bagfyldningen gør deres navn, point og startede tips
+   synlige for hele feltet, med tilbagevirkende kraft. Mailen skal sige det,
+   og at de kan forlade ligaen på Ligaer-fanen. Den skal være sendt, FØR
+   bagfyldningen skriver (trin 4). Til ejerens ja hører også, at alle i
+   spillet kan læse hinandens players-dokument — også `leagueIds`, dvs.
+   id'erne på hinandens private ligaer (ikke ligaernes navne eller indhold):
+   man kan se, hvem der er i liga med hvem (Security på 45c21f0).
+3. **Udrul med ÉN kørsel af «Deploy platform» med `deployFunctions` slået
+   til.** Workflowet (`.github/workflows/deploy-platform.yml`) udruller
+   hosting og regler i samme trin og functions bagefter; en anden rækkefølge
+   kan workflowet ikke. Det, der betyder noget, holder: **reglerne er ude,
+   før functions kan oprette den første `alle`**, så id'et er låst, før
+   triggeren begynder. (Kør derfor aldrig functions alene før reglerne.)
+   Hosting før functions giver ikke selv-indmeldingsknappen en liga — den
+   oprettes først ved en ny tilmelding eller af bagfyldningen.
+   **Vinduet indtil bagfyldningen:** alle eksisterende spillere ser
+   kortet «Du er ikke med i «Alle i spillet»» øverst på Ligaer-fanen, og
+   guiden siger, at alle er med. Knappen fejler («ikke oprettet i spillet
+   endnu»), eller — har en ny tilmelding allerede oprettet ligaen — viser kun
+   de få nye. Derfor går trin 4 **straks efter udrulningen, i samme omgang**;
+   sig til ejeren før udrulningen, at vinduet er minutter, ikke dage.
+4. **Send mailen, og bagfyld så for hvert aktivt spil:** 👥 Meld alle ind —
+   vis hvad der sker → læs navnene → skriv-knappen (bekræftelsen gentager
+   rådet om mailen).
+5. **Tør-kør igen:** «meldes ind» skal være 0, og «mangler i adgangen»
+   skal være 0 (se ovenfor, hvis ikke).
+
 ## Hvis noget ser tomt ud
 
 | Symptom | Sandsynlig årsag |
@@ -1446,7 +1536,8 @@ Gør man det omvendt, er der et vindue, hvor brugerne ser tomme lister.
 | "Ingen tips at vise fra dine ligaer" på en spillet kamp | `bets.leagueIds` mangler (tip skrevet før feltet fandtes) → samme backfill |
 | «–» under en 1/X/2-knap på kampkortet, selv om nogen i ligaen tippede det | Samme årsag: kun tips med `leagueIds` kan ses af liga-kammeraterne → samme backfill |
 | "Kunne ikke hente ligaens tips" | Composite-indexet `bets` (matchId + leagueIds) er ikke bygget færdigt → tjek Firestore → Indexes |
-| Stillingen viser kun dig selv | Du er ikke med i en liga endnu — det er den forventede visning |
+| Stillingen viser kun dig selv | Du er ikke med i en liga endnu — det er den forventede visning. I et spil, der ikke er afsluttet, står knappen **👥 Meld mig ind i «Alle i spillet»** lige under |
+| En ny spiller står ikke i «Alle i spillet» | Se alarmen `alleLiga` på 🩺 Driftstatus, og kør **👥 Meld alle ind** (tør først) under Liga-medlemmer. Har spilleren selv forladt ligaen, står hun under «springes over» — det er meningen |
 | Runde 1 mangler i spillet | `game.startRound` er 2 eller højere. Det er tilsigtet; vælg "ingen gate" for at vise alt |
 | Point mangler for tidlige runder | Samme gate. Efter et skift i `startRound`: tryk 🔄 **Genberegn point** |
 | En runde vises halvt | Kan ikke ske længere — gaten tæller hele runder. Sker det, er `m.round` ikke sat på nogle af kampene |

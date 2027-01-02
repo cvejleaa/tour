@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import GameLeagueMembersTab, { KOPI_STATUS_TEKST } from './GameLeagueMembersTab';
+import GameLeagueMembersTab, {
+  KOPI_STATUS_TEKST, alleBekraeftelse, alleLukBekraeftelse, alleToerBesked, alleMeldUdTekst,
+} from './GameLeagueMembersTab';
 
 const mockGames = vi.fn();
 vi.mock('../games/useGames', () => ({ useGames: () => mockGames() }));
@@ -9,11 +11,13 @@ const mockHent = vi.fn();
 const mockSaet = vi.fn();
 const mockNulstil = vi.fn();
 const mockKopier = vi.fn();
+const mockMeldAlle = vi.fn();
 vi.mock('./adminActions', () => ({
   callHentLigaMedlemmer: (...a) => mockHent(...a),
   callSaetLigaMedlem: (...a) => mockSaet(...a),
   callNulstilSpilNavn: (...a) => mockNulstil(...a),
   callKopierLigaer: (...a) => mockKopier(...a),
+  callMeldAlleInd: (...a) => mockMeldAlle(...a),
 }));
 
 const SPIL = [{ id: 'sl', name: 'Superligaen' }, { id: 'pl', name: 'Premier League' }];
@@ -830,3 +834,182 @@ describe('GameLeagueMembersTab — valget af ligaer', () => {
     expect(skrivKnap()).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE — «👥 Meld alle ind». Vises for ETHVERT spil (evnen gælder
+// alle), tør først, NAVNENE, kontraktvagt, skriv-knap kun efter tør-kørsel,
+// luk-knap ved 0 nye med åbne alarmer (QC), og en bekræftelse der siger hvem
+// ser hvad — og at der IKKE sendes mails.
+// ---------------------------------------------------------------------------
+describe('GameLeagueMembersTab — ligaen for alle', () => {
+  const TOER_ALLE = {
+    dryRun: true, spil: { id: 'sl', navn: 'Superligaen', status: 'live' }, lukket: false,
+    ligaFindes: false, konflikt: false, status: 'opret', medlemmer: 3, aktive: 5, melderInd: 3,
+    nye: ['Anne', 'Bo', 'Carl'], sprunget: { forlodLigaen: ['Dorte'], afviste: 1 }, spejlMangler: 0, aabneAlarmer: 0,
+  };
+  const kort = () => screen.getByTestId('alle-liga-kort');
+  const toerKnap = () => screen.findByRole('button', { name: '👥 Meld alle ind — vis hvad der sker' });
+
+  it('vises for ethvert spil — også uden forgænger — og skriv-knappen findes IKKE før tør-kørslen', async () => {
+    render(<GameLeagueMembersTab />);
+    await toerKnap();
+    expect(kort().textContent).toContain('Hvert spil har en liga for alle. Nye deltagere meldes ind af sig selv, når de tilmelder sig.');
+    expect(kort().textContent).toContain('Den, der selv har forladt ligaen, meldes ikke ind igen.');
+    expect(screen.queryByTestId('liga-kopi')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Meld \d+ spiller/ })).toBeNull();
+    expect(mockMeldAlle).not.toHaveBeenCalled();
+  });
+
+  it('tør-kørsel: navnene, de sprungne, beskeden ordret — og så skriv-knappen', async () => {
+    mockMeldAlle.mockResolvedValue({ ok: true, data: TOER_ALLE });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect(mockMeldAlle).toHaveBeenCalledWith({ gameId: 'sl', dryRun: true });
+    const tabel = await screen.findByTestId('alle-liga-tabel');
+    expect([...tabel.querySelectorAll('dt')].map((x) => x.textContent)).toEqual([
+      'Meldes ind (3)', 'Springes over — har selv forladt ligaen (1)', 'Springes over — afvist bruger',
+    ]);
+    expect([...tabel.querySelectorAll('dd')].map((x) => x.textContent)).toEqual(['Anne, Bo, Carl', 'Dorte', '1 spiller']);
+    expect(screen.getByTestId('alle-liga-besked').textContent).toBe('Tør-kørsel: 3 spillere meldes ind, og ligaen oprettes. Intet er skrevet endnu.');
+    expect(screen.getByRole('button', { name: 'Meld 3 spillere ind' })).toBeInTheDocument();
+  });
+
+  it('kontraktvagt: et svar uden dryRun:true vises IKKE som en plan, og giver ingen skriv-knap', async () => {
+    mockMeldAlle.mockResolvedValue({ ok: true, data: { ...TOER_ALLE, dryRun: false } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect((await screen.findByTestId('alle-liga-besked')).textContent).toBe('Serveren svarede ikke med en tør-kørsel. Intet vises — prøv igen.');
+    expect(screen.queryByTestId('alle-liga-tabel')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Meld \d+ spiller/ })).toBeNull();
+  });
+
+  it('våd kørsel: bekræftelsen ordret, dryRun:false, resultatet — og listen hentes igen', async () => {
+    mockMeldAlle
+      .mockResolvedValueOnce({ ok: true, data: TOER_ALLE })
+      .mockResolvedValueOnce({ ok: true, data: { ...TOER_ALLE, dryRun: false, skrevet: { oprettet: true, meldtInd: 3, sprunget: 0, fejl: [] }, lukkedeAlarmer: 1 } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    fireEvent.click(await screen.findByRole('button', { name: 'Meld 3 spillere ind' }));
+    expect(window.confirm).toHaveBeenLastCalledWith(alleBekraeftelse({ spilNavn: 'Superligaen', melderInd: 3, opretter: true }));
+    await waitFor(() => expect(mockMeldAlle).toHaveBeenLastCalledWith({ gameId: 'sl', dryRun: false }));
+    expect((await screen.findByText(/meldt ind, og ligaen er oprettet/)).textContent)
+      .toBe('3 spillere meldt ind, og ligaen er oprettet. 1 alarm om ligaen lukket i 🩺 Drift.');
+    await waitFor(() => expect(mockHent).toHaveBeenCalledTimes(2));
+  });
+
+  it('bekræftelsen siger, hvem der ser hvad, rådet om mail FØRST — og at INGEN mails sendes', () => {
+    const t = alleBekraeftelse({ spilNavn: 'Superligaen', melderInd: 1, opretter: false });
+    expect(t.startsWith('Meld 1 spiller ind i «Alle i spillet» i Superligaen?\n\n')).toBe(true);
+    expect(t).toContain('Det gælder hele spillets historik, ikke kun kommende runder.');
+    expect(t).toContain('Har du ikke allerede skrevet til spillets deltagere om ligaen, så gør det først under 📣 Send mail.');
+    expect(t).toContain('Den, der har forladt ligaen, meldes ikke ind igen.');
+    expect(t).toContain('Ingen meldes ind i selve spillet, og der sendes ingen mails.');
+    expect(t).not.toContain('Ligaen oprettes nu');
+    expect(alleBekraeftelse({ spilNavn: 'X', melderInd: 2, opretter: true })).toContain('Ligaen oprettes nu — den findes ikke i spillet endnu.');
+  });
+
+  it('0 nye, men åbne alarmer: luk-knappen kører den våde kørsel (QC)', async () => {
+    const intet = { ...TOER_ALLE, ligaFindes: true, status: 'uaendret', melderInd: 0, nye: [], sprunget: { forlodLigaen: [], afviste: 0 }, aabneAlarmer: 2 };
+    mockMeldAlle.mockResolvedValueOnce({ ok: true, data: intet })
+      .mockResolvedValueOnce({ ok: true, data: { ...intet, dryRun: false, skrevet: { oprettet: false, meldtInd: 0, sprunget: 0, fejl: [] }, lukkedeAlarmer: 2 } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect((await screen.findByTestId('alle-liga-besked')).textContent).toBe('Tør-kørsel: ingen mangler, men 2 alarmer om ligaen står åbne i 🩺 Drift. Luk dem her.');
+    expect(screen.queryByTestId('alle-liga-tabel')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Luk 2 alarmer — ingen mangler' }));
+    expect(window.confirm).toHaveBeenLastCalledWith(alleLukBekraeftelse({ aabneAlarmer: 2 }));
+    await waitFor(() => expect(mockMeldAlle).toHaveBeenLastCalledWith({ gameId: 'sl', dryRun: false }));
+  });
+
+  it('0 nye og ingen alarmer: ingen skriv-knap', async () => {
+    mockMeldAlle.mockResolvedValue({ ok: true, data: { ...TOER_ALLE, ligaFindes: true, melderInd: 0, nye: [], sprunget: { forlodLigaen: [], afviste: 0 } } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect((await screen.findByTestId('alle-liga-besked')).textContent).toBe('Tør-kørsel: ingen mangler — alle aktive spillere er med, eller har selv forladt ligaen.');
+    expect(screen.queryByRole('button', { name: /^(Meld \d+|Luk \d+)/ })).toBeNull();
+  });
+
+  it('konflikt og afsluttet spil: ingen skriv-knap, beskeden siger hvorfor — også med åbne alarmer', async () => {
+    for (const [data, besked] of [
+      [{ ...TOER_ALLE, konflikt: true, status: 'konflikt', nye: [], melderInd: 0, aabneAlarmer: 3 }, /Et andet dokument står under ligaens id/],
+      [{ ...TOER_ALLE, lukket: true, aabneAlarmer: 3 }, /^Superligaen er afsluttet — ligaen for alle bagfyldes ikke\.$/],
+    ]) {
+      mockMeldAlle.mockResolvedValue({ ok: true, data });
+      const { unmount } = render(<GameLeagueMembersTab />);
+      fireEvent.click(await toerKnap());
+      expect((await screen.findByTestId('alle-liga-besked')).textContent).toMatch(besked);
+      expect(screen.queryByRole('button', { name: /^(Meld \d+|Luk \d+)/ })).toBeNull();
+      expect(screen.queryByTestId('alle-liga-tabel')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('Annuller i bekræftelsen sender intet vådt kald — for både «Meld N spillere ind» og «Luk N alarmer» (TM K38)', async () => {
+    const intet = { ...TOER_ALLE, ligaFindes: true, status: 'uaendret', melderInd: 0, nye: [], sprunget: { forlodLigaen: [], afviste: 0 }, aabneAlarmer: 2 };
+    for (const [data, knapNavn] of [[TOER_ALLE, 'Meld 3 spillere ind'], [intet, 'Luk 2 alarmer — ingen mangler']]) {
+      mockMeldAlle.mockReset();
+      mockMeldAlle.mockResolvedValue({ ok: true, data });
+      window.confirm.mockReturnValue(false);
+      const { unmount } = render(<GameLeagueMembersTab />);
+      fireEvent.click(await toerKnap());
+      fireEvent.click(await screen.findByRole('button', { name: knapNavn }));
+      expect(window.confirm).toHaveBeenCalled();
+      // Giv et evt. kald tid til at ske, før fraværet asserteres.
+      await new Promise((r) => { setTimeout(r, 0); });
+      expect(mockMeldAlle).toHaveBeenCalledTimes(1);
+      expect(mockMeldAlle).not.toHaveBeenCalledWith({ gameId: 'sl', dryRun: false });
+      // Planen og knappen står der stadig — intet er skrevet.
+      expect(screen.getByRole('button', { name: knapNavn })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('kontraktvagt ved VÅD kørsel: et svar med dryRun:true siger «skrev INTET» — ikke «meldt ind» (TM K37)', async () => {
+    mockMeldAlle
+      .mockResolvedValueOnce({ ok: true, data: TOER_ALLE })
+      .mockResolvedValueOnce({ ok: true, data: { ...TOER_ALLE, dryRun: true, skrevet: { oprettet: true, meldtInd: 3, sprunget: 0, fejl: [] } } });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    fireEvent.click(await screen.findByRole('button', { name: 'Meld 3 spillere ind' }));
+    await waitFor(() => expect(screen.getByTestId('alle-liga-besked').textContent).toBe('Serveren tørkørte og skrev INTET. Prøv igen.'));
+    expect(screen.queryByText(/meldt ind/)).toBeNull();
+    expect(screen.getByTestId('alle-liga-besked').getAttribute('role')).toBe('alert');
+    expect(mockHent).toHaveBeenCalledTimes(1);
+  });
+
+  it('skift af spil fjerner planen og skriv-knappen — ingen skrivning i spil B på spil A\'s tør-kørsel (TM K43)', async () => {
+    mockMeldAlle.mockResolvedValue({ ok: true, data: TOER_ALLE });
+    render(<GameLeagueMembersTab />);
+    fireEvent.click(await toerKnap());
+    expect(await screen.findByRole('button', { name: 'Meld 3 spillere ind' })).toBeInTheDocument();
+    expect(screen.getByTestId('alle-liga-tabel')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Vælg spil' }), { target: { value: 'pl' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Meld 3 spillere ind' })).toBeNull());
+    expect(screen.queryByTestId('alle-liga-tabel')).toBeNull();
+    expect(screen.queryByTestId('alle-liga-besked')).toBeNull();
+  });
+
+  it('spejlMangler: beskeden peger på genopbygningen ved navn og fane', () => {
+    expect(alleToerBesked({ ...TOER_ALLE, melderInd: 0, aabneAlarmer: 0, spejlMangler: 2 })).toBe(
+      'Tør-kørsel: ingen mangler — alle aktive spillere er med, eller har selv forladt ligaen. 2 spillere står i ligaen, men mangler den i deres adgang til stilling og tips — tryk «🔐 Genopbyg liga-adgang til stilling og tips» under 🗓️ Spil-tidsplan.',
+    );
+  });
+
+  it('listen: `alle` er mærket, og «Meld ud» siger, at det IKKE er en udelukkelse', async () => {
+    mockHent.mockResolvedValue({ ok: true, data: {
+      ligaer: [{ id: 'alle', navn: 'Alle i spillet', ownerUid: null, medlemmer: [{ uid: 'med', navn: 'Bo' }] }, DATA.ligaer[0]],
+      deltagere: DATA.deltagere,
+    } });
+    render(<GameLeagueMembersTab />);
+    expect((await screen.findByTestId('admin-alle-liga')).textContent).toBe('liga for alle · ingen ejer, ingen kode');
+    expect(screen.getAllByTestId('admin-alle-liga')).toHaveLength(1);
+    const [udAfAlle] = screen.getAllByRole('button', { name: 'Meld ud' });
+    fireEvent.click(udAfAlle);
+    expect(window.confirm).toHaveBeenLastCalledWith(alleMeldUdTekst('Bo'));
+    const t = alleMeldUdTekst('Bo');
+    expect(t).toContain('Det er IKKE en udelukkelse: han kan selv melde sig ind igen med knappen.');
+    expect(t).not.toMatch(/TOM stilling\s+uden fejlbesked/);
+    await waitFor(() => expect(mockSaet).toHaveBeenCalledWith({ gameId: 'sl', leagueId: 'alle', maalUid: 'med', medlem: false }));
+  });
+});
+

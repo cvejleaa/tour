@@ -1195,7 +1195,9 @@ describe('index.js — rørføringen', () => {
   });
 
   it('syncPlayerLeagues (onDocumentWritten på leagues — også sletninger) husker afgangen ved siden af leagueIds, uafhængigt', () => {
-    expect(kilde).toMatch(/kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,\n\} = require\('\.\/gameLeagues'\);/);
+    // Importlinjen fik en linje mere med ligaen for alle (2/1 2027) — det, der
+    // bindes, er stadig, at kopi-kernerne hentes fra gameLeagues.
+    expect(kilde).toMatch(/kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,\n(?:\s*[\w, ]+,\n)?\} = require\('\.\/gameLeagues'\);/);
     expect(kilde).toMatch(/exports\.syncPlayerLeagues = onDocumentWritten\(\s*\{ document: 'games\/\{gameId\}\/leagues\/\{leagueId\}'/);
     // Kommentarlinjer fjernes: ellers består toContain også for en
     // udkommenteret linje (Test Manager på 8b3e70c).
@@ -1209,8 +1211,13 @@ describe('index.js — rørføringen', () => {
     expect(udsnit).toContain('await Promise.allSettled([');
     expect(udsnit).toContain('applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),');
     expect(udsnit).toContain('huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),');
-    // Begge fejl kastes videre — ellers står en tabt afgang som et grønt kald.
-    expect(udsnit).toContain("for (const r of [sync, afgang]) if (r.status === 'rejected') throw r.reason;");
+    // ALLE fejl kastes videre — ellers står en tabt afgang som et grønt kald.
+    // VENDT BEVIDST (2/1 2027): ligaen for alle husker sin afgang som tredje
+    // led (huskAlleLigaAfgangCore), og dens fejl skal også kastes.
+    expect(udsnit).toContain('const [sync, afgang, alleAfgang] = await Promise.allSettled([');
+    expect(udsnit).toContain('huskAlleLigaAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),');
+    expect(udsnit).toContain("for (const r of [sync, afgang, alleAfgang]) if (r.status === 'rejected') throw r.reason;");
+    expect(udsnit).not.toContain("for (const r of [sync, afgang]) if");
     expect(udsnit.match(/\bgameId\s*=/g)).toBeNull();
     expect(udsnit.match(/\bleagueId\s*=/g)).toBeNull();
     expect(udsnit.match(/\bdelta\s*=/g)).toHaveLength(1);

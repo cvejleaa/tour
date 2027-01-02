@@ -3,6 +3,14 @@
 // besked-kontekst + i regler). gameId er sat, når ligaen ligger under et spil
 // (platformens mini-ligaer); den er null for de gamle top-niveau-ligaer (Tour),
 // og et null-gameId på beskeden sender serveren ad den uændrede legacy-gren.
+//
+// LIGAEN FOR ALLE GIVER INGEN KONTAKT (D3): games/{g}/leagues/alle rummer hele
+// spillet, og reglen (bothShareLeague i firestore.rules) afviser en besked
+// med den som kontekst. Den springes over HER, FØR «første liga vinder» — ellers
+// kunne den vinde for en ven, man også deler en privat liga med, og beskeden
+// blev afvist. Kun spil-ligaer (gameId sat): Tour har ingen liga for alle.
+
+import { erAlleLiga } from '../../lib/alleLiga';
 
 /**
  * @param {Array<{id:string, memberUids?:string[], gameId?:string}>} leagues – ligaer man er medlem af
@@ -15,6 +23,7 @@ export function buildContactLeagues(leagues, meUid) {
   for (const lg of leagues || []) {
     const members = lg?.memberUids || [];
     if (!members.includes(meUid)) continue;
+    if (lg.gameId != null && erAlleLiga(lg.id)) continue;
     for (const uid of members) {
       // Første delte liga vinder — adgang kræver blot ÉN delt liga, og
       // visningen er par-baseret (én samtale pr. modpart), så hvilket

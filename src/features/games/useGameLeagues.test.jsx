@@ -20,7 +20,7 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-import { useGameLeagues } from './useGameLeagues';
+import { useGameLeagues, sorterLigaer } from './useGameLeagues';
 
 describe('useGameLeagues', () => {
   it('dokument-id\'et vinder over et id-FELT i dokumentet', async () => {
@@ -46,4 +46,34 @@ describe('useGameLeagues', () => {
     // Sorteringen holder også uden String()-krykken: tomme først, så Familien.
     expect(result.current.leagues.map((l) => l.id)).toEqual(['B', 'D', 'C']);
   });
+
+  // LIGAEN FOR ALLE STÅR SIDST — også når dens navn ville sortere først. Før
+  // ligaen fandtes, var sorteringen ren alfabetisk (testen ovenfor); den
+  // holder stadig for de private ligaer indbyrdes.
+  it('ligaen for alle (id `alle`) står sidst — de private alfabetisk foran; en privat liga, der HEDDER «Alle i spillet», sorteres som de andre', async () => {
+    mockDocs.current = [
+      { id: 'alle', data: { name: 'Alle i spillet', ownerUid: null, code: null, memberUids: ['me'] } },
+      { id: 'Z', data: { name: 'Zebraerne', memberUids: ['me'] } },
+      { id: 'kopi', data: { name: 'Alle i spillet', ownerUid: 'x', code: 'K', memberUids: ['me'] } },
+      { id: 'B', data: { name: 'Bænken', memberUids: ['me'] } },
+    ];
+    const { result } = renderHook(() => useGameLeagues('sl'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.leagues.map((l) => l.id)).toEqual(['kopi', 'B', 'Z', 'alle']);
+  });
 });
+
+// Komparatoren BEGGE veje: en halv gate (kun a ELLER kun b tjekket) kan
+// overleve listetesten ovenfor, afhængigt af hvilke par sort() sammenligner
+// (mutationstest: `aa = 0` overlevede).
+describe('sorterLigaer', () => {
+  const alle = { id: 'alle', name: 'Abe' }; // IKKE «Aa…» — på dansk sorteres Aa som Å (sidst)
+  const b = { id: 'B', name: 'Bænken' };
+  it('alle efter en privat liga — uanset argumenternes rækkefølge', () => {
+    expect(sorterLigaer(alle, b)).toBeGreaterThan(0);
+    expect(sorterLigaer(b, alle)).toBeLessThan(0);
+    expect([alle, b].sort(sorterLigaer).map((l) => l.id)).toEqual(['B', 'alle']);
+    expect([b, alle].sort(sorterLigaer).map((l) => l.id)).toEqual(['B', 'alle']);
+  });
+});
+

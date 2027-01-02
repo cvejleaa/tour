@@ -457,3 +457,33 @@ Bekræfter og udvider afsnittet "Test-/CI-infrastruktur" ovenfor.
 - GameScheduleTab `kildeNavn` (:1113) slår op i HELE games-listen — må ikke flyttes til en
   sektionsliste (forårets forgænger er afsluttet).
 - En lukket `<details>` monterer stadig børnene i React → sparer ingen hentninger.
+
+## Liga-regler og ejerløse ligaer (fundet ved "liga for alle", jan 2027)
+- Spil-liga-reglerne (firestore.rules:1175-1240) giver en EJERLØS liga (`ownerUid:null`, `code:null`)
+  præcis "kan forlades, kan ikke omdøbes/slettes/få spørgsmål" UDEN regelændring — men leave-grenen
+  (:1230-1236) sammenligner ownerUid/code/name uændret: felterne SKAL findes (null), et manglende felt
+  er en evalueringsfejl ⇒ ingen kan forlade. Skriv dem altid eksplicit.
+- HUL: en aktiv deltager kan oprette en spil-liga med VILKÅRLIGT id (rules:1208-1215). Et fast
+  system-id kræver `leagueId != '<id>'` i create — eller et tilfældigt id (kopiens valg, gameLeagues.js:464).
+- Væg-moderation findes IKKE: rules:1278 (egen besked eller ejer), ingen admin-gren, og LeagueWall
+  (GameLeagues.jsx:65-141) har ingen slet-knap. En liga uden ejer har ingen moderator.
+- `buildContactLeagues` (src/features/comments/contactLeagues.js:12-27): "første delte liga vinder" →
+  en liga, reglen afviser til DM, skal filtreres FØR mappet bygges, ellers taber en gyldig privat liga.
+- `BroadcastTab.jsx:175-178` leagueOptions tager ALLE spil-ligaer med, også uden kode →
+  `gameJoinLinkFor(gameId, null)`. Gate på `typeof code === 'string'`.
+- `useGameStandings.js:44` `slice(0, 30)` på ligaer sorteret efter navn (useGameLeagues.js:46-49) →
+  en vigtig liga kan skæres fra hos en med >30 ligaer.
+- `applyMembershipDelta` (playerLeagues.js:41-84) er SEKVENTIEL pr. uid og skriver ALLE spillerens
+  bets. En arrayUnion med mange uid'er = én trigger med N×B skrivninger → del i bidder.
+- `huskKopiAfgangCore`-mønstret (gameLeagues.js:1056-1074, kaldt i syncPlayerLeagues index.js:309-314)
+  er DEN generelle vej til "husk hvem der forlod liga X" — afgangen ser alle veje ud.
+- `forladSpilCore` skriver `forladt` SIDST (forladSpil.js:111-114) efter ligarydning → en
+  liga-trigger kan ikke skelne "forlod ligaen" fra "forlod spillet" ud fra players-dok.
+- Tilbagevenden til et spil er en UPDATE (gameActions.js:73-75) → onDocumentCreated-triggere på
+  players fyrer IKKE. GamePage.jsx:144 lover allerede "dine ligaer skal du melde dig ind i igen".
+- Rules deployes sammen med hosting FØR functions (deploy-platform.yml:147 → :286); Tour-deploy
+  (deploy.yml:84) deployer samme regelfil til tour-85928.
+- `paakraevedeRoller` melder IKKE Spilfører for en server-diff, der ændrer synlighed (auto-indmelding
+  i en liga i gameLeagues.js/index.js) — kun Security.
+- `scripts/scan-liga-felter.mjs` + `scripts/lib/ligaFelter.mjs` = læs-only liga-scanner i begge
+  projekter; udvid den til forudtjek før en regelændring på leagues.

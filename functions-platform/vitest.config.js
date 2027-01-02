@@ -53,6 +53,7 @@ export default defineConfig({
       'spilNavn.test.js',
       'spilProfil.test.js',
       'ligaKopi.test.js',
+      'alleLiga.test.js',
     ],
     exclude: ['node_modules/**'],
     testTimeout: 10000,

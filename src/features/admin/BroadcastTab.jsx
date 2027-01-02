@@ -174,7 +174,13 @@ export default function BroadcastTab() {
 
   const leagueOptions = useMemo(() => {
     if (PLATFORM_MODE) {
-      return (gameLeagues ?? []).map((l) => ({ id: l.id, name: l.name, code: l.code }));
+      // KUN ligaer med en kode: en invitation ER koden (gameJoinLinkFor).
+      // Ligaen for alle har code:null — valgt, gav den et link uden kode, der
+      // lovede en liga, modtageren ikke kom ind i (og alle nye kommer med i
+      // den af sig selv).
+      return (gameLeagues ?? [])
+        .filter((l) => typeof l.code === 'string' && l.code !== '')
+        .map((l) => ({ id: l.id, name: l.name, code: l.code }));
     }
     return (topLeagues ?? [])
       .filter((l) => l.status === LEAGUE_STATUS.APPROVED && l.joinCode)

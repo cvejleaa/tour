@@ -142,3 +142,34 @@ describe('GamePage — parametre, der hører til ÉN fane, følger ikke med til 
     expect(url).not.toContain('hold=');
   });
 });
+
+// LIGAEN FOR ALLE på kortet før fanerne — samme gate som triggeren (harAlleLiga).
+describe('GamePage — ligaen for alle på kortet', () => {
+  it('Deltag-kortet bærer løftet ordret — hvem der ser hvad, og at man må forlade', () => {
+    renderSide();
+    expect(screen.getByTestId('alle-liga-loefte').textContent).toBe(
+      'Du kommer automatisk med i «Alle i spillet», ligaen med alle i spillet. Alle dér kan se dit navn, dine point og dine tips på kampe, der er gået i gang — og du kan se deres. Du kan forlade ligaen, når du vil, og stadig være med i spillet og dine andre ligaer.',
+    );
+    expect(screen.queryByTestId('alle-liga-forladt')).toBeNull();
+  });
+
+  it('Vend tilbage-kortet: man melder sig SELV ind igen — intet automatisk løfte', () => {
+    me = { uid: 'me', forladt: true };
+    renderSide();
+    expect(screen.getByTestId('alle-liga-forladt').textContent).toBe(
+      'Det gælder også «Alle i spillet»: når du er tilbage, melder du dig ind igen med knappen på Ligaer-fanen.',
+    );
+    expect(screen.queryByTestId('alle-liga-loefte')).toBeNull();
+    expect(screen.queryByText(/Du kommer automatisk med/)).toBeNull();
+  });
+
+  it('afsluttet spil: intet løfte på nogen af kortene', () => {
+    spil = { ...SL, status: 'finished' };
+    const { unmount } = renderSide();
+    expect(screen.queryByTestId('alle-liga-loefte')).toBeNull();
+    unmount();
+    me = { uid: 'me', forladt: true };
+    renderSide();
+    expect(screen.queryByTestId('alle-liga-forladt')).toBeNull();
+  });
+});

@@ -9,13 +9,14 @@
  * ligaer — kun via en gyldig kode.
  */
 import {
-  collection, doc, setDoc, updateDoc, deleteDoc, addDoc, arrayRemove, serverTimestamp,
+  collection, doc, setDoc, updateDoc, deleteDoc, addDoc, arrayRemove, arrayUnion, serverTimestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../firebase';
 import { COL } from '../../lib/constants';
 import { generateJoinCode } from '../leagues/leagueUtils';
 import { LQ_TYPES } from './leagueQuestionScoring';
+import { ALLE_LIGA_ID, ALLE_LIGA_NAVN } from '../../lib/alleLiga';
 
 /** Maks. længde på en liga-væg-besked. */
 export const LEAGUE_MSG_MAX = 280;
@@ -108,6 +109,39 @@ export async function leaveLeague({ uid, gameId, leagueId }) {
     return { ok: true };
   } catch (err) {
     return { ok: false, error: danishError(err, 'Kunne ikke forlade ligaen.') };
+  }
+}
+
+/**
+ * Meld MIG SELV ind i spillets liga for alle igen (games/{g}/leagues/alle).
+ * Ligaen har ingen kode, så «man må forlade den som enhver liga» kræver en
+ * vej ind igen. Én regelgren tillader præcis dette (firestore.rules): en aktiv
+ * deltager, der ikke er medlem, tilføjer sin egen uid — arrayUnion giver
+ * præcis den gamle liste + mig (emulator-bekræftet). syncPlayerLeagues skriver
+ * leagueIds bagefter; listen over dem, der har forladt ligaen, røres ikke (den
+ * spærrer kun for de automatiske indmeldinger).
+ *
+ * Et afslag kan betyde tre ting, klienten ikke kan skelne: allerede medlem
+ * (dobbeltklik, en anden fane), ligaen findes ikke endnu, eller spilleren er
+ * ikke aktiv. Beskeden siger alle tre — aldrig en rå fejlkode.
+ * @param {{uid:string, gameId:string}} o
+ */
+export async function meldMigIndIAlleLiga({ uid, gameId }) {
+  if (!uid || !gameId) return { ok: false, error: 'Mangler oplysninger.' };
+  try {
+    await updateDoc(doc(db, COL.GAMES, gameId, COL.GAME_LEAGUES, ALLE_LIGA_ID), {
+      memberUids: arrayUnion(uid),
+    });
+    return { ok: true };
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'permission-denied' || code === 'not-found') {
+      return {
+        ok: false,
+        error: `Du kunne ikke meldes ind i «${ALLE_LIGA_NAVN}». Er du allerede med, står ligaen på Ligaer-fanen om et øjeblik; ellers er den ikke oprettet i spillet endnu — spørg en administrator.`,
+      };
+    }
+    return { ok: false, error: danishError(err, 'Kunne ikke melde dig ind i ligaen.') };
   }
 }
 

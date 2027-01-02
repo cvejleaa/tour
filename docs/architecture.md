@@ -197,9 +197,28 @@ leagues.memberUids  ──syncPlayerLeagues (trigger)──▶  players/{uid}.le
 firestore.rules: læs players kun hvis leagueIds overlapper mine
                  læs andres bets kun EFTER kickoff og med samme overlap
                                                         │
-useGameStandings:     where('leagueIds','array-contains-any', mine)
+useGameStandings:     where('leagueIds','array-contains-any', mine)   ← «mine» = MIT players-dokuments
+                                                                          leagueIds, i bidder à 30
 useMatchLeagueBets:   where('matchId','==',…) + samme array-contains-any
 ```
+
+`useGameStandings` bygger forespørgslen af **mit eget** `players/{uid}.leagueIds`
+(samme kilde som reglens `myLeagueIds()`), ikke af ligaernes `memberUids`: i
+vinduet, før `syncPlayerLeagues` har spejlet en ny liga, ville ét ukendt id
+afvise hele forespørgslen.
+
+**Ligaen for alle** (`games/{g}/leagues/alle`, «Alle i spillet») er en liga
+som de andre i kæden ovenfor: `memberUids` spejles til `leagueIds`, så hele
+feltet ser hinandens point og startede tips. Den har ingen ejer og ingen
+kode, og den kan ikke oprettes, slettes eller omdøbes fra klienten
+(`leagueId != 'alle'` i create). En aktiv deltager må selv melde sig ind,
+med præcis `memberUids + [mig]`. Den giver ingen vægskrivning (kun botten)
+og ingen adgang til private beskeder (`ikkeAlleLiga` i `bothShareLeague`).
+Indmeldingen sker ved tilmelding (`alleLigaVedTilmelding`) og ved den
+bagfyldende callable `meldAlleIndIAlleLiga`. Afgange huskes i
+`games/{g}/alleLigaAfgang/udmeldte`. I fladerne er standardvisningen
+**vennekredsen** (ens private ligaer; `src/features/games/ligaFelt.js`), og
+hele feltet er et valg og en ekstra linje på facit-kortet.
 
 Firestore-regler er **ikke filtre**: kan reglen ikke afgøres for hvert dokument
 i en forespørgsel, afvises hele forespørgslen. Derfor skal klientens query

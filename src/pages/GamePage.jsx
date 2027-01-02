@@ -30,6 +30,7 @@ import { GAME_TYPE } from '../lib/constants';
 import { withTab } from '../features/games/GameTabLink';
 import { rundeOrdene } from '../lib/faser';
 import { ligaKopiDeltagTekst } from '../features/games/ligaKopiTekst';
+import { alleLigaDeltagTekst, alleLigaForladtTekst } from '../features/games/alleLigaTekst';
 
 // Faner i spillet. football: true = kun for fodbold-spil. Rækkefølgen er
 // visnings-rækkefølgen; navnene er valgt så de ikke kolliderer med top-nav
@@ -143,6 +144,11 @@ export default function GamePage() {
               <p style={{ color: 'var(--c-muted)' }}>
                 Du har forladt spillet. Din stilling står klar i arkivet — dine ligaer skal du melde dig ind i igen.
               </p>
+              {/* En tilbagevenden er ikke en ny tilmelding (D1): ligaen for
+                  alle melder man sig selv ind i igen. Kun med evnen. */}
+              {alleLigaForladtTekst(game) && (
+                <p data-testid="alle-liga-forladt">{alleLigaForladtTekst(game)}</p>
+              )}
             </>
           ) : (
             <>
@@ -156,6 +162,11 @@ export default function GamePage() {
                   forgænger), samme gate som serveren. */}
               {ligaKopiDeltagTekst(game) && (
                 <p data-testid="liga-kopi-loefte">{ligaKopiDeltagTekst(game)}</p>
+              )}
+              {/* Løftet om ligaen for alle — samme gate som triggeren
+                  (harAlleLiga): hvem der ser hvad, og at man må forlade den. */}
+              {alleLigaDeltagTekst(game) && (
+                <p data-testid="alle-liga-loefte">{alleLigaDeltagTekst(game)}</p>
               )}
             </>
           )}

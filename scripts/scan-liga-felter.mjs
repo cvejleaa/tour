@@ -29,7 +29,7 @@
 import { readFileSync } from 'fs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { ligaFejl, spoergsmaalFejl, svarFejl, beskedFejl } from './lib/ligaFelter.mjs';
+import { ligaFejl, spoergsmaalFejl, svarFejl, beskedFejl, alleLigaForudtjek } from './lib/ligaFelter.mjs';
 
 const saPath = process.env.SA;
 if (!saPath) {
@@ -67,7 +67,18 @@ async function underSpil(gruppe) {
 }
 
 const top = await scan('leagues (top-niveau)', await db.collection('leagues').get());
-const spil = await scan('games/*/leagues', await underSpil('leagues'));
+const spilLigaer = await underSpil('leagues');
+const spil = await scan('games/*/leagues', spilLigaer);
+
+// FORUDTJEK for ligaen for alle — samme læsning, ingen ny. Et dokument under
+// id'et `alle`, som ikke er vores (ownerUid OG code præcis null), er en
+// KONFLIKT: triggeren og knappen skriver intet i det. Kør før udrulningen af
+// reglen, der låser id'et, og igen lige før (docs/drift.md).
+const alle = alleLigaForudtjek(spilLigaer.docs);
+for (const k of alle.konflikt) {
+  console.log(`  ${k.sti}  ejer=${k.ejer}  → KONFLIKT: et andet dokument står under ligaen for alles id — ryd det i Firebase-konsollen med ejerens ja`);
+}
+console.log(`games/*/leagues/alle: ${alle.vores.length} er ligaen for alle, ${alle.konflikt.length} er en konflikt`);
 
 // #234: spørgsmål, svar og væg-beskeder, som reglen nu afviser ved skrivning —
 // ældre gift tåles af klienten, men et spørgsmål med ugyldig deadline eller
@@ -86,4 +97,7 @@ if (laest === 0) {
   console.log(`::warning::Scanningen læste 0 dokumenter i ${sa.project_id} — forkert projekt, sti eller filter? `
     + 'En grøn kørsel uden et eneste dokument har ikke kigget.');
 }
-process.exit(top + spil + gift > 0 ? 2 : 0);
+if (alle.konflikt.length) {
+  console.log(`  Ligaen for alle: ${alle.konflikt.length} spil har et fremmed dokument under id'et \`alle\` — triggeren og «👥 Meld alle ind» skriver intet dér, før det er ryddet.`);
+}
+process.exit(top + spil + gift + alle.konflikt.length > 0 ? 2 : 0);

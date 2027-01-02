@@ -36,4 +36,21 @@ describe('buildContactLeagues', () => {
     expect(buildContactLeagues(null, 'me')).toEqual({});
     expect(buildContactLeagues(leagues, null)).toEqual({});
   });
+
+  // LIGAEN FOR ALLE (D3) — reglen afviser den som besked-kontekst, så listen
+  // må aldrig tilbyde den. Den står FØRST, så «første liga vinder» ville tage
+  // den, hvis filteret manglede — også for vennen i den private liga.
+  it('ligaen for alle giver INGEN kontakt — og vinder aldrig over en delt privat liga', () => {
+    const map = buildContactLeagues([
+      { id: 'alle', gameId: 'g1', memberUids: ['me', 'ven', 'fremmed'] },
+      { id: 'P', gameId: 'g1', memberUids: ['me', 'ven'] },
+    ], 'me');
+    expect(map).toEqual({ ven: { leagueId: 'P', gameId: 'g1' } });
+    expect(map).not.toHaveProperty('fremmed');
+  });
+
+  it('Tour-ligaen, der tilfældigvis har id\'et `alle` (intet gameId), giver stadig kontakt', () => {
+    expect(buildContactLeagues([{ id: 'alle', memberUids: ['me', 'ven'] }], 'me'))
+      .toEqual({ ven: { leagueId: 'alle', gameId: null } });
+  });
 });

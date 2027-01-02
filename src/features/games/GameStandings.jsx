@@ -26,6 +26,11 @@ import SpillerDetalje from './football/SpillerDetalje';
 import Pokaler from './Pokaler';
 import { rundeKort, rundeOrd, rundeOrdene } from '../../lib/faser';
 import { useKlubFarver } from './football/useKlubFarver';
+import {
+  alleLigaFor, enesteLiga as enesteLigaFor, vennekredsRaekker, harSamletValg,
+} from './ligaFelt';
+import { alleLigaTomTekst } from './alleLigaTekst';
+import AlleLigaKnap from './AlleLigaKnap';
 
 // Ligaens ord — standarden for de små celler, der ikke kender spillet.
 const LIGA_ORD = rundeOrdene(null);
@@ -344,11 +349,19 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
   // dermed fjerne den sidste række. Uden vagten kunne ét skævt liga-dokument
   // tømme ens egen stilling helt. Samme defensive tjek som `leagueMateUids`
   // laver i den anden ende af kæden.
-  const enesteLiga = leagues.length === 1
-    && (leagues[0]?.memberUids || []).includes(user?.uid)
-    ? leagues[0]
-    : null;
+  //
+  // LIGAEN FOR ALLE TÆLLER IKKE MED I «ENESTE» OG I «SAMLET» (ligaFelt.js —
+  // QC + Spilfører på planen). Med én privat liga + `alle` er den private
+  // stadig den eneste: dens skala og medlemmer er standardvisningen, og hele
+  // feltet er et valg i vælgeren — ikke det første, man ser. «Samlet» er
+  // vennekredsen (de private ligaer), aldrig hele spillet.
+  const enesteLiga = enesteLigaFor(leagues, user?.uid);
+  const alleLiga = alleLigaFor(leagues, user?.uid);
   const valgt = leagues.find((l) => l.id === leagueId) || enesteLiga;
+  const kredsen = useMemo(
+    () => vennekredsRaekker(alleMine, leagues, user?.uid),
+    [alleMine, leagues, user?.uid],
+  );
   // Ligaens startrunde — eller null, når det viste felt er på spillets skala
   // («Alle mine ligaer», eller en liga uden egen startrunde). Samme
   // normalisering som ligaRanking, og ÉT udtryk for alle de steder, der
@@ -359,8 +372,8 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
   const standings = useMemo(
     () => (valgt
       ? ligaRanking(alleMine, valgt, ligaPointFor(game), harRundeVektor, vektorStemmer)
-      : alleMine),
-    [alleMine, valgt, game],
+      : kredsen),
+    [alleMine, kredsen, valgt, game],
   );
 
   // RUNDENS POINT. Regnes af det VISTE felt (standings), ikke af hele kredsen:
@@ -434,7 +447,11 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
   }
 
   // Ranglisten er jeres indbyrdes opgør: kun spillere fra dine egne ligaer.
+  // Med evnen (harAlleLiga) er der altid en vej ind: ligaen for alle. Den,
+  // der har forladt den (eller er vendt tilbage til spillet — D1), får teksten
+  // og knappen her, så fladen ikke er den gamle blindgyde.
   if (leagueCount === 0) {
+    const tomAlle = alleLigaTomTekst(game);
     return (
       <div className="empty-state">
         <div className="empty-state__icon">👥</div>
@@ -443,12 +460,19 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
           Ranglisten viser kun de spillere, du deler liga med. Opret eller tilmeld dig
           en liga — så dukker de andre op her.
         </p>
+        {tomAlle && (
+          <div data-testid="alle-liga-tom">
+            <p>{tomAlle}</p>
+            <AlleLigaKnap gameId={gameId} />
+          </div>
+        )}
         <p style={{ marginTop: '0.6rem' }}>
           <GameTabLink fane="ligaer" className="btn btn--sm">👥 Gå til Ligaer</GameTabLink>
         </p>
       </div>
     );
   }
+
 
   const meUid = user?.uid;
   const toggleUid = (uid) => setAabenUid((u) => (u === uid ? null : uid));
@@ -565,7 +589,9 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
       : `Viser de ${antal} spillere i ${valgt.name || 'ligaen'}.`)
     : (antal === 1
       ? 'Viser kun dig selv — ingen andre i dine ligaer er med endnu.'
-      : `Viser de ${antal} spillere, du deler liga med.`)) + ligaGate;
+      : (alleLiga
+        ? `Viser de ${antal} spillere i dine egne ligaer.`
+        : `Viser de ${antal} spillere, du deler liga med.`))) + ligaGate;
 
   // Opdelingen viser HELE feltet — også de tre på podiet. Byggede den på
   // listRows, ville regnskabet mangle netop de spillere, man helst vil se
@@ -604,7 +630,13 @@ export default function GameStandings({ gameId, game = null, matches = [] }) {
             style={{ width: '100%', maxWidth: '18rem' }}
             aria-label="Vis stilling for"
           >
-            <option value={ALLE}>Alle mine ligaer</option>
+            {/* «Samlet» = vennekredsen (ligaFelt.js). Med ligaen for alle
+                hedder den «Mine egne ligaer samlet» — «Alle mine ligaer» ville
+                være hele feltet og stå som en dublet af «Alle i spillet». Med
+                kun én egen liga er der intet at samle. */}
+            {harSamletValg(leagues) && (
+              <option value={ALLE}>{alleLiga ? 'Mine egne ligaer samlet' : 'Alle mine ligaer'}</option>
+            )}
             {leagues.map((l) => (
               <option key={l.id} value={l.id}>{l.name || 'Liga uden navn'}</option>
             ))}

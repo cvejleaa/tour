@@ -23,13 +23,14 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: vi.fn(),
   addDoc: (...a) => mockAddDoc(...a),
   arrayRemove: vi.fn(),
+  arrayUnion: (...v) => ({ __union: v }),
   serverTimestamp: () => ({ __ts: true }),
 }));
 
-import { setDoc, updateDoc } from 'firebase/firestore';
+import { setDoc, updateDoc, doc } from 'firebase/firestore';
 import {
   joinLeagueByCode, setLeagueStartRound, createLeagueQuestion,
-  saveLeagueQuestionAnswer, setLeagueQuestionFacit, postLeagueMessage,
+  saveLeagueQuestionAnswer, setLeagueQuestionFacit, postLeagueMessage, meldMigIndIAlleLiga,
 } from './gameLeagueActions';
 
 /** Fejl som Cloud Functions-SDK'et kaster dem: kode med 'functions/'-præfiks. */
@@ -182,3 +183,27 @@ describe('postLeagueMessage — skriver præcis de tre felter, reglen tillader',
     expect(mockAddDoc.mock.calls[0][1]).toMatchObject({ uid: 'u1', text: 'Hej liga!' });
   });
 });
+
+// Selv-indmelding i ligaen for alle: én arrayUnion med KUN min uid — reglen
+// (gren c) kræver præcis memberUids + [mig], intet andet felt.
+describe('meldMigIndIAlleLiga', () => {
+  beforeEach(() => { vi.mocked(updateDoc).mockReset(); vi.mocked(doc).mockClear(); });
+  it('skriver arrayUnion(min uid) på games/{g}/leagues/alle — intet andet felt', async () => {
+    vi.mocked(updateDoc).mockResolvedValue(undefined);
+    expect(await meldMigIndIAlleLiga({ uid: 'me', gameId: 'sl' })).toEqual({ ok: true });
+    expect(vi.mocked(doc).mock.calls.at(-1).slice(1)).toEqual(['games', 'sl', 'leagues', 'alle']);
+    expect(vi.mocked(updateDoc).mock.calls[0][1]).toEqual({ memberUids: { __union: ['me'] } });
+  });
+  it('afvist eller ingen liga: én dansk forklaring med vejen videre', async () => {
+    for (const code of ['permission-denied', 'not-found']) {
+      vi.mocked(updateDoc).mockRejectedValueOnce(Object.assign(new Error('x'), { code }));
+      const r = await meldMigIndIAlleLiga({ uid: 'me', gameId: 'sl' });
+      expect(r).toEqual({ ok: false, error: 'Du kunne ikke meldes ind i «Alle i spillet». Er du allerede med, står ligaen på Ligaer-fanen om et øjeblik; ellers er den ikke oprettet i spillet endnu — spørg en administrator.' });
+    }
+  });
+  it('mangler uid eller spil: intet kald', async () => {
+    expect(await meldMigIndIAlleLiga({ uid: '', gameId: 'sl' })).toEqual({ ok: false, error: 'Mangler oplysninger.' });
+    expect(updateDoc).not.toHaveBeenCalled();
+  });
+});
+

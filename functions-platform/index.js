@@ -74,6 +74,7 @@ async function skrivDriftStatus(st, db, opts) {
 const {
   redeemLeagueCodeCore, LEAGUE_ERR, hentLigaMedlemmer, saetLigaMedlemCore,
   kopierLigaerCore, ligaKopiVedTilmeldingCore, huskKopiAfgangCore,
+  meldAlleIndCore, alleLigaVedTilmeldingCore, huskAlleLigaAfgangCore,
 } = require('./gameLeagues');
 const { setChanceCore, chanceFejl } = require('./chanceVagt');
 const { buildTransport, sendEmail, escapeHtml, broadcastHtml, APP_URL } = require('./mailer');
@@ -294,11 +295,12 @@ exports.leagueQuestionRecapNow = onCall(
 // hvem der må se hvis point: kun spillere der deler mindst én liga. Klienten
 // må ikke skrive feltet, så serveren gør det her ved enhver liga-ændring.
 //
-// Samme trigger HUSKER AFGANGEN fra en liga-kopi (huskKopiAfgangCore,
-// gameLeagues.js): den eneste hændelse, der ser alle veje ud af en liga — så
-// «🔁 Kopiér ligaerne» aldrig melder den ind igen, der er gået. De to
-// skrivninger er uafhængige (allSettled): en fejl i den ene må ikke koste den
-// anden, og begge fejl kastes videre, så kaldet står som fejlet.
+// Samme trigger HUSKER AFGANGEN fra en liga-kopi (huskKopiAfgangCore) og fra
+// ligaen for alle (huskAlleLigaAfgangCore, begge gameLeagues.js): den eneste
+// hændelse, der ser alle veje ud af en liga — så hverken «🔁 Kopiér ligaerne»,
+// «👥 Meld alle ind» eller tilmeldings-triggeren melder den ind igen, der er
+// gået. De tre skrivninger er uafhængige (allSettled): en fejl i den ene må
+// ikke koste de andre, og alle fejl kastes videre, så kaldet står som fejlet.
 exports.syncPlayerLeagues = onDocumentWritten(
   { document: 'games/{gameId}/leagues/{leagueId}', region: REGION },
   async (event) => {
@@ -306,12 +308,13 @@ exports.syncPlayerLeagues = onDocumentWritten(
     const delta = membershipDelta(event.data?.before?.data() || null, event.data?.after?.data() || null);
     if (delta.added.length === 0 && delta.removed.length === 0) return;
     const db = getFirestore();
-    const [sync, afgang] = await Promise.allSettled([
+    const [sync, afgang, alleAfgang] = await Promise.allSettled([
       applyMembershipDelta(db, FieldValue, gameId, leagueId, delta),
       huskKopiAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),
+      huskAlleLigaAfgangCore(db, FieldValue, { gameId, leagueId, removed: delta.removed }),
     ]);
     if (sync.status === 'fulfilled') console.log(`syncPlayerLeagues(${gameId}/${leagueId}):`, JSON.stringify(sync.value));
-    for (const r of [sync, afgang]) if (r.status === 'rejected') throw r.reason;
+    for (const r of [sync, afgang, alleAfgang]) if (r.status === 'rejected') throw r.reason;
   },
 );
 
@@ -1649,6 +1652,48 @@ exports.ligaKopiVedTilmelding = onDocumentCreated(
     const { gameId, uid } = event.params;
     const out = await ligaKopiVedTilmeldingCore(getFirestore(), FieldValue, { gameId, uid });
     if (out?.oprettet || out?.meldtInd) console.log(`ligaKopiVedTilmelding(${gameId}/${uid}):`, JSON.stringify(out));
+  },
+);
+
+// ---------------------------------------------------------------------------
+// LIGAEN FOR ALLE: hvert spil har én liga (games/{g}/leagues/alle), alle nye
+// deltagere meldes ind i automatisk. Kernen og alle beslutninger bor i
+// gameLeagues.js (alleLigaPlan); her er kun rørføringen.
+//
+// meldAlleIndIAlleLiga — knappen «👥 Meld alle ind i «Alle i spillet»» under
+// Admin → 🧑‍🤝‍🧑 Liga-medlemmer: bagfyldningen for dem, der var tilmeldt, før
+// ligaen fandtes, og reparationen efter en alarm. TØR-KØRSEL ER STANDARD
+// (dryRunFraKald): kun et eksplicit dryRun:false skriver. Gaten er
+// tjekMedlemsstyringAdgang (i kernen). Kaldet tager KUN gameId — hvem der
+// meldes ind, regnes på serveren. 300 s: et spil med mange spillere skrives i
+// bidder, og hver bid gentjekkes først.
+// ---------------------------------------------------------------------------
+exports.meldAlleIndIAlleLiga = onCall({ region: REGION, timeoutSeconds: 300 }, async (request) => {
+  const uid = request.auth?.uid;
+  const gameId = String(request.data?.gameId || '').trim();
+  const dryRun = dryRunFraKald(request.data);
+  try {
+    return await meldAlleIndCore(getFirestore(), FieldValue, { uid, gameId, dryRun });
+  } catch (err) {
+    const [httpCode, msg] = LEAGUE_ERR[err.message] || ['internal', 'Kunne ikke melde spillerne ind.'];
+    if (httpCode === 'internal') console.error('meldAlleIndIAlleLiga:', err?.message || err);
+    throw new HttpsError(httpCode, msg);
+  }
+});
+
+// alleLigaVedTilmelding — en NY spiller (create, ikke write: en tilbagevenden
+// fra «forladt» er en update, der bevidst IKKE meldes ind — D1) meldes ind i
+// spillets liga for alle, som oprettes dovent ved første tilmelding. Fanger
+// alle tre veje til et nyt players-dokument: Deltag, ligakoden og admins
+// «Meld ind». Egen funktion ved siden af ligaKopiVedTilmelding: egen fejl og
+// egen alarm (`alleLiga`, i kernen — den kaster aldrig herop). Ingen løkke:
+// triggeren skriver i leagues, og syncPlayerLeagues laver en update på players.
+exports.alleLigaVedTilmelding = onDocumentCreated(
+  { document: 'games/{gameId}/players/{uid}', region: REGION },
+  async (event) => {
+    const { gameId, uid } = event.params;
+    const out = await alleLigaVedTilmeldingCore(getFirestore(), FieldValue, { gameId, uid });
+    if (out?.oprettet || out?.meldtInd) console.log(`alleLigaVedTilmelding(${gameId}/${uid}):`, JSON.stringify(out));
   },
 );
 

@@ -6,6 +6,19 @@
  * skrevne felt players/{uid}.leagueIds, så forespørgslen her filtrerer på
  * netop dét felt — regler er ikke filtre, så en bredere query ville blive
  * afvist. Sit eget deltager-dokument hentes altid, så man selv er med.
+ *
+ * LIGA-ID'ERNE KOMMER FRA MIT EGET players-DOKUMENT — samme kilde som reglen
+ * (myLeagueIds() i firestore.rules), ikke fra ligaernes memberUids
+ * (useGameLeagues). De to er to skrivepunkter med forsinkelse imellem:
+ * syncPlayerLeagues skriver leagueIds EFTER memberUids. I det vindue afviste
+ * reglen HELE forespørgslen, hvis blot ét id ikke stod i mit dokument — også
+ * de private ligaer, jeg havde adgang til — og lytteren startede aldrig igen
+ * (Security, emulator-målt: [L1, alle] nægtet, [L1] tilladt). Bagfyldningen af
+ * ligaen for alle sender alle aktive spillere gennem vinduet på én gang.
+ *
+ * INGEN slice(0, 30): array-contains-any tager højst 30 værdier, så id'erne
+ * deles i bidder à 30, én lytter pr. bid — ellers kunne en spiller med mange
+ * ligaer få ligaen for alle (sorteret sidst) skåret fra.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -36,57 +49,73 @@ export function useGameStandings(gameId) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const { leagues, loading: leaguesLoading } = useGameLeagues(gameId);
-  const leagueIds = useMemo(
-    () => leagues.map((l) => l.id).slice(0, MAX_LEAGUES_IN_QUERY),
-    [leagues],
-  );
-  const leagueKey = leagueIds.join(',');
 
   const [mates, setMates] = useState([]);
   const [me, setMe] = useState(null);
+  // Er mit eget dokument læst (eller findes der intet at læse)? Forespørgslen
+  // bygges af det, så før da står stillingen som «indlæser» — ikke tom.
+  const [meKlar, setMeKlar] = useState(false);
   const [matesLoading, setMatesLoading] = useState(true);
   const [usersById, setUsersById] = useState({});
   const [usersLoading, setUsersLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Liga-kammeraternes deltager-dokumenter.
+  // Sit eget deltager-dokument — man står altid selv på listen.
   useEffect(() => {
+    if (!gameId || !uid) { setMe(null); setMeKlar(true); return undefined; }
+    setMeKlar(false);
+    const unsub = onSnapshot(
+      doc(db, COL.GAMES, gameId, COL.GAME_PLAYERS, uid),
+      (snap) => { setMe(snap.exists() ? { ...snap.data(), uid: snap.id } : null); setMeKlar(true); },
+      (err) => { console.error('useGameStandings (mig) fejl:', err); setMeKlar(true); },
+    );
+    return unsub;
+  }, [gameId, uid]);
+
+  // Mine liga-id'er, som READEN ser dem (se filhovedet). Sorteret, så nøglen
+  // er stabil, uanset rækkefølgen serveren skrev dem i.
+  const leagueIds = useMemo(
+    () => [...new Set((Array.isArray(me?.leagueIds) ? me.leagueIds : [])
+      .filter((x) => typeof x === 'string' && x))].sort(),
+    [me],
+  );
+  const leagueKey = leagueIds.join(',');
+
+  // Liga-kammeraternes deltager-dokumenter — én lytter pr. bid à 30 id'er.
+  useEffect(() => {
+    if (!meKlar) return undefined;
     if (!gameId || leagueIds.length === 0) {
       setMates([]);
       setMatesLoading(false);
       return undefined;
     }
     setMatesLoading(true);
-    const unsub = onSnapshot(
+    setError(null);
+    const groups = chunk(leagueIds, MAX_LEAGUES_IN_QUERY);
+    const byGroup = groups.map(() => []);
+    let pending = groups.length;
+    const klar = () => { if (pending > 0) { pending -= 1; if (pending === 0) setMatesLoading(false); } };
+    const unsubs = groups.map((ids, i) => onSnapshot(
       query(
         collection(db, COL.GAMES, gameId, COL.GAME_PLAYERS),
-        where('leagueIds', 'array-contains-any', leagueIds),
+        where('leagueIds', 'array-contains-any', ids),
       ),
       (snap) => {
-        setMates(snap.docs.map((d) => ({ ...d.data(), uid: d.id })));
-        setMatesLoading(false);
+        byGroup[i] = snap.docs.map((d) => ({ ...d.data(), uid: d.id }));
+        // Samme spiller kan stå i flere bidder — players nedenfor samler pr. uid.
+        setMates(byGroup.flat());
+        klar();
       },
       (err) => {
         console.error('useGameStandings (deltagere) fejl:', err);
         setError('Kunne ikke hente stillingen.');
-        setMatesLoading(false);
+        klar();
       },
-    );
-    return unsub;
+    ));
+    return () => unsubs.forEach((u) => u());
     // leagueKey holder effekten stabil, selvom array-referencen skifter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, leagueKey]);
-
-  // Sit eget deltager-dokument — man står altid selv på listen.
-  useEffect(() => {
-    if (!gameId || !uid) { setMe(null); return undefined; }
-    const unsub = onSnapshot(
-      doc(db, COL.GAMES, gameId, COL.GAME_PLAYERS, uid),
-      (snap) => setMe(snap.exists() ? { ...snap.data(), uid: snap.id } : null),
-      (err) => console.error('useGameStandings (mig) fejl:', err),
-    );
-    return unsub;
-  }, [gameId, uid]);
+  }, [gameId, leagueKey, meKlar]);
 
   // Bruger-profiler (navn/avatar) — KUN for de spillere der faktisk vises.
   // Tidligere blev hele brugerkartoteket hentet for at slå en håndfuld navne op.
@@ -129,5 +158,7 @@ export function useGameStandings(gameId) {
 
   const standings = useMemo(() => rankStandings(players, usersById), [players, usersById]);
   // leagues gives med retur, så kaldere ikke behøver et ekstra abonnement.
-  return { standings, leagues, loading: leaguesLoading || matesLoading || usersLoading, error };
+  return {
+    standings, leagues, loading: leaguesLoading || !meKlar || matesLoading || usersLoading, error,
+  };
 }

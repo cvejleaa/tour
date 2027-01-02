@@ -9,6 +9,18 @@
 
 ## PoC-opsætning der virker (genbrug den)
 
+- **Repoets regeltests mod egen jar (2027-01-02):** `FIRESTORE_EMULATOR_HOST=127.0.0.1:8087
+  RULES_FILE=<kopi> npx vitest run --config vitest.rules.config.js --silent` fra repo-roden — 321 på
+  ~40 s; beviser at en foreslået regelrettelse ikke knækker suiten. Trigger uden functions-emulator:
+  `fns.alleLigaVedTilmelding.run({params:{gameId,uid}, data:{data:()=>({uid})}})`.
+
+- **Regel-plan-PoC med TO projekter (2027-01-02, liga for alle):** `@firebase/rules-unit-testing`
+  via `createRequire('/home/user/tour/functions/package.json')`, ét script, kørt mod to jar'er
+  (8085 = repoets regler, 8086 = python-patchet kopi med de foreslåede grene). Jar v1.19.8 ligger
+  i ~/.cache/firebase/emulators. Start dem med `(java -jar … &)` i en FORGRUNDS-Bash (subshell),
+  ikke run_in_background — ellers dør de, når baggrundsjobbet slutter. 41 checks på ~5 s.
+  Script: scratchpad sec-alle/poc.mjs (seed pr. blok, `t(navn, forventet, fn)`).
+
 - **Ægte Firestore-trigger uden functions-emulator (2026-12-27):** `const fns =
   require('/home/user/tour/functions-platform/index.js')` efter FIRESTORE_EMULATOR_HOST/GCLOUD_PROJECT,
   og `fns.syncPlayerLeagues.run({params:{gameId,leagueId}, data:{before:{data:()=>b}, after:{data:()=>a}}})`
@@ -394,6 +406,38 @@
   tilladt — se log-injektionen under "Angrebsveje der VIRKER".
 
 ## Angrebsveje der VIRKER (åbne eller kun delvist afbødet)
+
+- **[LUKKET i 3e44af3 — `affectedKeys().hasOnly(['memberUids'])` i (b) og (c); poc2.mjs mod den committede regelfil giver linje-for-linje samme 51 udfald som min beviste fixed.rules; klientens leaveLeague/meldMigInd skriver kun memberUids]** **Liga-opdaterings-grenene har ingen nøgle-hvidliste (BEKRÆFTET 45c21f0, 2027-01-02).** Forlad (b)
+  og «liga for alle»-selv-indmelding (c) pinner kun ownerUid/code/name/startRound/memberUids/id —
+  `createdAt` og VILKÅRLIGE nye felter går igennem (900 KB polstring tilladt). På `alle` kan enhver
+  deltager gentage det (forlad/meld ind i løkke), ingen ejer rydder op, og alle N lyttere henter
+  dokumentet ved hver ændring; tæt på 1 MiB fejler serverens arrayUnion → nye spillere kommer ikke ind.
+  Rettelse (bevist, 321 regeltests stadig grønne): `diff(resource.data).affectedKeys().hasOnly(['memberUids'])`
+  i (b) og (c). Script: scratchpad sec-alle/poc2.mjs + fixed.rules.
+- **[LUKKET i 3e44af3 — status-gate i (c), emulator: N nægtet i afsluttet spil, legitim selv-ind i åbent spil tilladt]** **D5 omgås via selv-indmelding (BEKRÆFTET 45c21f0):** players-create har ingen status-gate, og gren
+  (c) tjekker ikke spillets status → ny bruger tilmelder sig et AFSLUTTET spil direkte og melder sig ind
+  i dets `alle` → hele historikken. Rettelse: `get(games/$(gameId)).data.get('status',null) != 'finished'`
+  i (c) (bevist på fixed.rules).
+
+- **[LUKKET i 45c21f0 — useGameStandings bygger nu af `me.leagueIds`, chunk à 30; emulator: [L1,alle] for B tilladt, [alle,L1] for A nægtet som forventet]** **Stillingens query bygger liga-id'er fra `leagues`-samlingen, reglen fra `players.leagueIds`
+  (BEKRÆFTET 2027-01-02, emulator; MIDDEL-tilgængelighed).** useGameStandings.js:40-66
+  tager `useGameLeagues` (memberUids) → `array-contains-any`; players-read (rules ~795) kræver
+  `hasAny(myLeagueIds())` = eget players-dok. I sync-vinduet (memberUids opdateret, syncPlayerLeagues
+  ikke færdig) afvises HELE queryen — også `[L1, ny]`, hvor L1 alene ville virke — og lytteren
+  genstartes ikke (deps gameId/leagueKey) → «Kunne ikke hente stillingen» til reload. I dag rammer
+  det den enkelte ved kode-indløsning/kopi-trigger; en bagfyldning af en liga for alle rammer HELE
+  spillet i minutter. useMatchLeagueBets er ramt IKKE (FootballTip.jsx:1353 giver `me.leagueIds`).
+  Rettelse: byg queryen af `me.leagueIds` (samme kilde som reglen), chunk à 30 i stedet for slice.
+- **Liga-id `alle` (og ethvert fast id) kan kapres i dag (BEKRÆFTET 2027-01-02):** create-reglen
+  (~1208) tillader vilkårligt id. Plan «liga for alle» lukker med `leagueId != 'alle'` (bevist på
+  patchet kopi). En server-oprettet ejerløs liga på NUVÆRENDE regler har åben væg uden moderator
+  (ownerUid null ⇒ ingen ejer-slet, ingen admin-gren) og åbner DM til hele spillet via
+  bothShareLeague — begge BEKRÆFTET åbne på repoets regler, lukket på kopien. Rækkefølge: regler før
+  første dokument.
+- **players-create har ingen spil-/invitations-gate (BEKRÆFTET 2027-01-02):** en godkendt bruger kan
+  oprette `games/<vilkårligt id>/players/{mig}`, også for et spil, der ikke findes. Hver
+  onDocumentCreated-trigger på players skal derfor selv kræve, at spillet findes. Og «tilmeldt
+  spillet» = «godkendt på platformen + ét klik» — en liga for alle gør det til synlighedsgrænsen.
 
 - **[LUKKET i #268 (0172fae) — efterprøvet 2026-12-28 mod be88708: `kopiFindes` kræver
   `kopi.ownerUid === ejerUid`, og create-reglen L1208 kræver ownerUid == auth.uid, så B kan
@@ -1089,6 +1133,17 @@
 
 ## Angrebsveje der IKKE virker (afprøvet, gentag ikke)
 
+- **Ejerløs spil-liga (`ownerUid:null, code:null`, 2027-01-02, emulator):** omdøb, startRound, code,
+  ownerUid=mig, slet, fjern andre, forlad+omdøb og liga-spørgsmål er alle NÆGTET for medlem; forlad
+  virker. Mangler felterne i stedet for at være null, kan INGEN forlade (evaluation error) — serveren
+  skal skrive null eksplicit. `redeemLeagueCodeCore` kan aldrig ramme `code:null` (normalizeCode +
+  længde ≥ 4, gameLeagues.js:63-65). Selv-indmeldings-grenen (`concat([mig])` + erAktivDeltager):
+  ikke-medlem KAN sende arrayUnion uden læseret (lykkes), men +anden uid, +smid ud, +omdøb, +owner,
+  +code, forladt, afvist, uden players-dok og almindelig liga er alle NÆGTET. Et medlems no-op
+  arrayUnion(mig) er NÆGTET (ingen gren passer) — klienten skal tåle det.
+- **Kendt privat liga-id fra `players.leagueIds` giver intet:** læsning af ligaen nægtet (kun
+  metadata: hvem er i liga sammen).
+
 - **Liga-kopiens VALG (be88708, 2026-12-28, emulator + ægte kerner/callable, 56/56 grøn):**
   `games/{g}/ligaKopiValg/*` lukket for spiller, kilde-ejer, globalAdmin- og owner-klient
   (create/get/list/update/delete). `kopierLigaerCore` med valg afviser player, kilde-ejer,
@@ -1343,6 +1398,29 @@
   '', null, 'finale' → NaN → filtreret FØR tolkning.
 
 ## Afprøvet og RENT (gentag ikke arbejdet uden grund)
+
+- **«Liga for alle» rettelser 3e44af3 (2027-01-02):** sec-alle/poc2.mjs mod `git show 3e44af3:firestore.rules`
+  (port 8089) = identiske 51 udfald som fixed.rules; kontroller (legitim forlad/selv-ind, tips efter kickoff,
+  stilling [L1,alle]) stadig tilladt. Server-diffen i 3e44af3 er kun kommentarer. Runbookens ja-punkt om
+  synlig `leagueIds` står i docs/drift.md. Genkør ikke — kun ved ny ændring af liga-update-grenene.
+
+- **«Liga for alle» kode 45c21f0 (2027-01-02, emulator 51 regel-checks + 28 ægte callable/trigger-checks):**
+  ejerløs `alle` kan ikke omdøbes/kode/owner/startRound/slettes/id-felt; væg skrive/slet-bot nægtet (D2);
+  DM via alle nægtet med og uden gameId (D3); kapring af id nægtet (findes/findes ikke); pending/afvist/
+  forladt/+anden uid nægtet ved selv-ind; tips FØR kickoff lukket (getDoc+query); andet spils `alle`
+  (samme id!) giver intet — myLeagueIds er sti-bundet, collectionGroup players/bets nægtet;
+  alleLigaAfgang server-only. Callable `meldAlleIndIAlleLiga`: null/player/pending/afvist nægtet, tør er
+  standard (også dryRun:'false'), uids i kaldet ignoreres, afsluttet/ukendt spil skriver intet. Trigger:
+  ukendt/afsluttet spil, udmeldt, afvist, uid uden players-dok → ingen indmelding; kapret doc (owner sat
+  ELLER code sat) → konflikt+alarm; afgang huskes kun for `alle`. Script: scratchpad sec-alle/srv.cjs.
+
+- **Plan «liga for alle» (2027-01-02, emulator på repoets + patchede regler):** tips FØR kickoff
+  forbliver lukkede ved delt liga (getDoc og query m. matchId+array-contains-any); ikke-medlem kan
+  ikke læse players/ligaen; `tjekMedlemsstyringAdgang` = approved + owner/globalAdmin; e-mail bor i
+  userContacts (ikke på players/users); liga-kopien kan ikke oprette en kopi af en ejerløs kilde
+  (ejerUid null ⇒ venter-paa-ejer, gameLeagues.js:583-588) — filteret er støjdæmpning, ikke sikkerhed.
+  Fund til planen: query-kilden (se VIRKER), D2/D3 SKAL i PR1, trigger-gate på spil findes,
+  selv-indmelding gør admins «Meld ud» ikke-varig, join/forlad-loop = 1+B skrivninger pr. tur.
 
 - **Liga-kopiens valg, læk (be88708):** logs `Liga-kopi: valg TIL/FRA spil= kilde=/id af=uid`
   — kun ids; `hentEjerensLigaer` logger kun fejlbesked. Tør-svaret har ingen `code` (regex på
